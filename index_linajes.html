@@ -452,7 +452,7 @@ return s;
   function fotoHTML(f,n){return imgOk(f)?'<img src="'+f+'" alt="'+esc(n)+'" loading="lazy">':SILUETA;}
   /* Aviso en rojo «Sin biografía»: solo en personajes relevantes (no reyes) y solo para quien puede escribirla (cronista/archivero) */
   function sinBio(r){return !(BIOS[r.id]&&BIOS[r.id].texto);}
-  function avisaBio(){return BIOS_OK&&puedeGestionarFicha();}
+  function avisaBio(){return BIOS_OK&&BIOS_FIABLES&&puedeGestionarFicha();}
   function nSinBio(lista){return lista.filter(sinBio).length;}
   function retratos(lista,pie,marca){
     var av=!!marca&&avisaBio();
@@ -636,12 +636,20 @@ return s;
     if($('tilesCat')&&!$('tilesCat').hidden){var q=valor('buscarPers')||'';pintarPortadaPers();if(q&&$('buscarPers')){$('buscarPers').value=q;filtraPers(q);}}
     else if($('galPers')&&!$('galPers').hidden)filtraPers(valor('buscarPers')||'');
   }
+  /* BIOS_FIABLES: solo es true si las biografías se han leído de verdad (Drive conectado y sin error).
+     Si no, una lista vacía no significa «nadie tiene biografía» y no se marca nada en rojo. */
+  var BIOS_FIABLES=false;
   function cargarBiografias(){
     var o=opener_();
-    if(!o||typeof o.linajesBiografiasCargar!=='function'){BIOS_OK=true;return Promise.resolve();}
-    return Promise.resolve().then(function(){return o.linajesBiografiasCargar();}).then(function(m){
-      if(m&&typeof m==='object'){var nuevo={};Object.keys(m).forEach(function(k){var v=m[k];if(v&&typeof v.texto==='string')nuevo[k]=v;});BIOS=nuevo;}
-    }).catch(function(){}).then(function(){BIOS_OK=true;if($('dlg').open&&$('bioEdit').hidden)pintarBio();repintarAvisos();});
+    if(!o||typeof o.linajesBiografiasCargar!=='function'){BIOS_OK=true;BIOS_FIABLES=false;return Promise.resolve();}
+    function fin(){BIOS_OK=true;if($('dlg').open&&$('bioEdit').hidden)pintarBio();repintarAvisos();}
+    return Promise.resolve().then(function(){return typeof o.linajesDriveEstado==='function'?o.linajesDriveEstado():true;}).then(function(conectado){
+      if(!conectado){BIOS_FIABLES=false;return;}
+      return Promise.resolve().then(function(){return o.linajesBiografiasCargar();}).then(function(m){
+        if(m&&typeof m==='object'){var nuevo={};Object.keys(m).forEach(function(k){var v=m[k];if(v&&typeof v.texto==='string')nuevo[k]=v;});BIOS=nuevo;BIOS_FIABLES=true;}
+        else BIOS_FIABLES=false;
+      });
+    }).catch(function(){BIOS_FIABLES=false;}).then(fin);
   }
   function abrirEdicionBio(){
     var b=(FICHA&&BIOS[FICHA.id])||{};
