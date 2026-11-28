@@ -94,6 +94,11 @@ nav button{padding:8px 14px}
 .retrato .pie{font-size:13px;line-height:1.25}
 .retrato .pie b{display:block;font-family:Georgia,'Times New Roman',serif;font-weight:700;font-size:14px;line-height:1.2}
 .retrato .pie small{color:var(--muted);font-size:11.5px}
+.retrato.sinbio .foto{border-color:#D23B3B;box-shadow:0 0 0 2px rgba(210,59,59,.28)}
+.retrato.sinbio .pie b{color:#D23B3B}
+.retrato .pie .falta{display:block;margin-top:2px;color:#D23B3B;font-size:11px;font-weight:700}
+.az-dat .falta,.cab-reino .falta{color:#D23B3B;font-weight:700}
+.cab-reino .falta{display:block;font-size:12px;margin-top:2px}
 .ayuda-cat{margin-top:22px;font-size:12.5px;color:var(--muted);line-height:1.6;border:1.5px dashed var(--border);border-radius:12px;padding:12px 16px}
 .ayuda-cat b{color:var(--text)}
 
@@ -445,10 +450,15 @@ return s;
   function escudoHTML(n){var u=ESCUDOS[slug(n)];return imgOk(u)?'<img src="'+u+'" alt="Escudo de '+esc(n)+'">':escudoProvisional(n);}
   var SILUETA='<svg viewBox="0 0 60 80" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="60" height="80" style="fill:var(--bg)"/><circle cx="30" cy="30" r="12" style="fill:var(--border)"/><path d="M6 80C6 56 20 48 30 48C40 48 54 56 54 80Z" style="fill:var(--border)"/></svg>';
   function fotoHTML(f,n){return imgOk(f)?'<img src="'+f+'" alt="'+esc(n)+'" loading="lazy">':SILUETA;}
-  function retratos(lista,pie){
+  /* Aviso en rojo «Sin biografía»: solo en personajes relevantes (no reyes) y solo para quien puede escribirla (cronista/archivero) */
+  function sinBio(r){return !(BIOS[r.id]&&BIOS[r.id].texto);}
+  function avisaBio(){return BIOS_OK&&puedeGestionarFicha();}
+  function nSinBio(lista){return lista.filter(sinBio).length;}
+  function retratos(lista,pie,marca){
+    var av=!!marca&&avisaBio();
     return lista.map(function(r,i){
-      var p=pie(r);
-      return '<button type="button" class="retrato" data-i="'+i+'"><span class="foto">'+fotoHTML(r.foto,r.nombre)+'</span><span class="pie"><b>'+esc(r.nombre||('Ficha '+r.id))+'</b>'+(p?'<small>('+esc(p)+')</small>':'')+'</span></button>';
+      var p=pie(r),sb=av&&sinBio(r);
+      return '<button type="button" class="retrato'+(sb?' sinbio':'')+'" data-i="'+i+'"><span class="foto">'+fotoHTML(r.foto,r.nombre)+'</span><span class="pie"><b>'+esc(r.nombre||('Ficha '+r.id))+'</b>'+(p?'<small>('+esc(p)+')</small>':'')+(sb?'<span class="falta"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Sin biografía</span>':'')+'</span></button>';
     }).join('');
   }
   function icoCat(c){return '<span class="cat-ico"><i class="fa-solid '+c.icono+'" aria-hidden="true"></i></span>';}
@@ -541,7 +551,7 @@ return s;
     cont.innerHTML='<div class="herram"><input type="search" id="buscarPers" placeholder="Buscar un personaje en todas las categorías…" aria-label="Buscar personaje"><span class="res">'+nPers(PERS.length)+'</span></div>'+
       '<div id="tilesCat" class="azulejos">'+CAT_LISTA.filter(function(x){return x.personas.length;}).map(function(x){
         var k=x.personas.length;
-        return '<button type="button" class="azulejo'+(k?'':' vacio')+'" data-cat="'+esc(slug(x.cat.clave))+'">'+icoCat(x.cat)+'<span><span class="az-nom">'+esc(x.cat.plural)+'</span><span class="az-dat">'+(k?nPers(k):'Sin personajes todavía')+'</span></span></button>';
+        return '<button type="button" class="azulejo'+(k?'':' vacio')+'" data-cat="'+esc(slug(x.cat.clave))+'">'+icoCat(x.cat)+'<span><span class="az-nom">'+esc(x.cat.plural)+'</span><span class="az-dat">'+(k?nPers(k):'Sin personajes todavía')+(k&&avisaBio()&&nSinBio(x.personas)?' · <span class="falta">'+nSinBio(x.personas)+' sin biografía</span>':'')+'</span></span></button>';
       }).join('')+'</div>'+
       '<div class="galeria" id="galPers" hidden></div>'+
       (conCat?'':'<p class="ayuda-cat">Para que un personaje aparezca en una categoría, en su ficha pulsa «Editar» en Etiquetas, elige la categoría en la lista (Santo, Escritor…) y pulsa <b>Marcar como personaje relevante</b>. Si encaja en varias, repítelo con cada una. Sin categoría irá a «Otros personajes».</p>');
@@ -552,12 +562,12 @@ return s;
     if(!f){$('tilesCat').hidden=false;$('galPers').hidden=true;return;}
     GAL=PERS.filter(function(r){return sin(r.nombre).indexOf(f)>=0;});
     $('tilesCat').hidden=true;$('galPers').hidden=false;
-    $('galPers').innerHTML=GAL.length?retratos(GAL,function(r){return aniosTxt(r.nac,r.def);}):'<p class="res">Nadie coincide con la búsqueda.</p>';
+    $('galPers').innerHTML=GAL.length?retratos(GAL,function(r){return aniosTxt(r.nac,r.def);},true):'<p class="res">Nadie coincide con la búsqueda.</p>';
   }
   function pintarCategoria(x){
     var cont=$('personajesCont');
     cont.innerHTML='<div class="reyes-bar"><button type="button" class="pill" id="btnCats"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Categorías</button></div>'+
-      '<div class="cab-reino">'+icoCat(x.cat)+'<div><h2>'+esc(x.cat.plural)+'</h2><div class="res">'+nPers(x.personas.length)+'</div></div></div>'+
+      '<div class="cab-reino">'+icoCat(x.cat)+'<div><h2>'+esc(x.cat.plural)+'</h2><div class="res">'+nPers(x.personas.length)+'</div>'+(avisaBio()&&nSinBio(x.personas)?'<span class="falta"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> '+nSinBio(x.personas)+' sin biografía</span>':'')+'</div></div>'+
       '<div class="galeria" id="galCat"></div>';
     cont.dataset.cat=x.cat.clave;
     galeriaCat('');
@@ -566,7 +576,7 @@ return s;
   function galeriaCat(q){
     var x=CAT_LISTA.filter(function(y){return y.cat.clave===$('personajesCont').dataset.cat;})[0],f=sin(q);
     GAL=(x?x.personas:[]).filter(function(r){return !f||sin(r.nombre).indexOf(f)>=0;});
-    $('galCat').innerHTML=GAL.length?retratos(GAL,function(r){return aniosTxt(r.nac,r.def);}):'<p class="res">'+(f?'Nadie coincide con la búsqueda.':'Todavía no hay personajes en esta categoría.')+'</p>';
+    $('galCat').innerHTML=GAL.length?retratos(GAL,function(r){return aniosTxt(r.nac,r.def);},true):'<p class="res">'+(f?'Nadie coincide con la búsqueda.':'Todavía no hay personajes en esta categoría.')+'</p>';
   }
 
   /* ===== Ficha de persona ===== */
@@ -617,12 +627,21 @@ return s;
     var pe=puedeEditarBio();$('bioEditar').hidden=!pe;
     Array.prototype.forEach.call(document.querySelectorAll('#bioVer .bioWiki'),function(b){b.hidden=!pe;});
   }
+  function repintarAvisos(){
+    if(!CARGADO)return;
+    var y=window.pageYOffset;try{repintar_();}catch(e){}window.scrollTo(0,y);
+  }
+  function repintar_(){
+    if($('personajesCont')&&$('personajesCont').dataset.cat&&$('galCat')){pintarCategoria(CAT_LISTA.filter(function(y){return y.cat.clave===$('personajesCont').dataset.cat;})[0]);return;}
+    if($('tilesCat')&&!$('tilesCat').hidden){var q=valor('buscarPers')||'';pintarPortadaPers();if(q&&$('buscarPers')){$('buscarPers').value=q;filtraPers(q);}}
+    else if($('galPers')&&!$('galPers').hidden)filtraPers(valor('buscarPers')||'');
+  }
   function cargarBiografias(){
     var o=opener_();
     if(!o||typeof o.linajesBiografiasCargar!=='function'){BIOS_OK=true;return Promise.resolve();}
     return Promise.resolve().then(function(){return o.linajesBiografiasCargar();}).then(function(m){
       if(m&&typeof m==='object'){var nuevo={};Object.keys(m).forEach(function(k){var v=m[k];if(v&&typeof v.texto==='string')nuevo[k]=v;});BIOS=nuevo;}
-    }).catch(function(){}).then(function(){BIOS_OK=true;if($('dlg').open&&$('bioEdit').hidden)pintarBio();});
+    }).catch(function(){}).then(function(){BIOS_OK=true;if($('dlg').open&&$('bioEdit').hidden)pintarBio();repintarAvisos();});
   }
   function abrirEdicionBio(){
     var b=(FICHA&&BIOS[FICHA.id])||{};
@@ -641,7 +660,7 @@ return s;
     $('bioGuardar').disabled=true;bioEst('Guardando en Drive…');
     Promise.resolve().then(function(){return o.linajesBiografiaGuardar(r.id,e);}).then(function(res){
       if(res&&typeof res==='object'&&typeof res.texto==='string')e=res;   /* la app puede añadir el autor */
-      BIOS[r.id]=e;if(FICHA===r)pintarBio();
+      BIOS[r.id]=e;if(FICHA===r)pintarBio();repintarAvisos();
     }).catch(function(err){bioEst('No se pudo guardar: '+(err&&err.message?err.message:err));}).then(function(){$('bioGuardar').disabled=false;});
   });
 
