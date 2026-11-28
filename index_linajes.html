@@ -245,10 +245,7 @@ html[data-tema="relieve"] .nav-hist-btn:hover{border-color:var(--accent);color:v
       <button class="pill" id="dAbrir" type="button" hidden><i class="fa-solid fa-sitemap" aria-hidden="true"></i> Abrir en el árbol</button>
       <div class="foto-acc" id="fotoAcc" hidden>
         <a class="pill" id="fotoGoogle" target="_blank" rel="noopener noreferrer" href="#"><i class="fa-brands fa-google" aria-hidden="true"></i> Buscar imagen en Google</a>
-        <button class="pill" id="fotoPegar" type="button"><i class="fa-solid fa-paste" aria-hidden="true"></i> Pegar del portapapeles</button>
-        <button class="pill" id="fotoSubir" type="button"><i class="fa-solid fa-image" aria-hidden="true"></i> Usar una imagen…</button>
-        <input type="file" id="fotoFile" accept="image/*" hidden>
-        <span class="res" id="fotoEst" role="status">Elige la imagen en Google, cópiala y pégala aquí (Ctrl+V), o súbela.</span>
+        <span class="res" id="fotoEst" role="status">Para poner la foto: ve a la ficha del personaje en el árbol y pégala allí.</span>
       </div>
     </div>
     <section class="bio" id="dBio" aria-label="Biografía">
@@ -716,56 +713,6 @@ return s;
     if(!ok)return;
     $('fotoGoogle').href='https://www.google.com/search?tbm=isch&q='+encodeURIComponent(consultaWiki(FICHA)||FICHA.nombre||'');
   }
-  function fotoEst(t){$('fotoEst').textContent=t||'';}
-  function aplicarFoto(id,d){
-    Object.keys(REINOS).forEach(function(k){REINOS[k].forEach(function(r){if(r.id===id)r.foto=d;});});
-    PERS.forEach(function(r){if(r.id===id)r.foto=d;});
-    if(FICHA&&FICHA.id===id){FICHA.foto=d;$('dFoto').innerHTML=fotoHTML(d,FICHA.nombre);}
-    if($('galReino'))galeriaReino('');
-    if($('galCat'))galeriaCat('');
-    if($('galPers')&&!$('galPers').hidden)filtraPers(valor('buscarPers')||'');
-  }
-  function procesarFoto(file){
-    var o=opener_(),r=FICHA;
-    if(!r||!puedeGestionarFicha())return;
-    if(!o||typeof o.linajesFotoGuardar!=='function'){fotoEst('La app todavía no permite guardar la foto desde aquí.');return;}
-    var url=URL.createObjectURL(file),im=new Image();
-    im.onload=function(){
-      var k=Math.min(1,480/Math.max(im.width,im.height)),c=document.createElement('canvas'),x;
-      c.width=Math.max(1,Math.round(im.width*k));c.height=Math.max(1,Math.round(im.height*k));
-      x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);
-      URL.revokeObjectURL(url);
-      var d=c.toDataURL('image/jpeg',0.85);
-      if(!imgOk(d)||d.length<200){fotoEst('No se pudo preparar la imagen.');return;}
-      fotoEst('Guardando la foto…');
-      Promise.resolve().then(function(){return o.linajesFotoGuardar(r.id,d);}).then(function(){
-        aplicarFoto(r.id,d);fotoEst('Foto guardada: es la que verás en la ficha del índice.');
-      }).catch(function(e){fotoEst('No se pudo guardar la foto: '+(e&&e.message?e.message:e));});
-    };
-    im.onerror=function(){URL.revokeObjectURL(url);fotoEst('No se pudo leer esa imagen.');};
-    im.src=url;
-  }
-  $('fotoPegar').addEventListener('click',function(){
-    if(!navigator.clipboard||typeof navigator.clipboard.read!=='function'){fotoEst('Este navegador no deja leer el portapapeles: usa Ctrl+V o sube la imagen.');return;}
-    navigator.clipboard.read().then(function(items){
-      for(var i=0;i<items.length;i++){
-        var t=items[i].types.filter(function(x){return x.indexOf('image/')===0;})[0];
-        if(t){items[i].getType(t).then(procesarFoto);return;}
-      }
-      fotoEst('No hay ninguna imagen en el portapapeles. En Google, pulsa con el botón derecho sobre la imagen y elige «Copiar imagen».');
-    }).catch(function(){fotoEst('No se pudo leer el portapapeles (¿permiso denegado?). Prueba con Ctrl+V.');});
-  });
-  $('fotoSubir').addEventListener('click',function(){$('fotoFile').click();});
-  $('fotoFile').addEventListener('change',function(ev){var f=ev.target.files&&ev.target.files[0];ev.target.value='';if(f)procesarFoto(f);});
-  $('dlg').addEventListener('paste',function(ev){
-    if(!FICHA||!puedeGestionarFicha())return;
-    if(ev.target&&/^(TEXTAREA|INPUT)$/.test(ev.target.tagName))return;
-    var it=(ev.clipboardData&&ev.clipboardData.items)||[];
-    for(var i=0;i<it.length;i++){
-      if(it[i].type&&it[i].type.indexOf('image/')===0){var f=it[i].getAsFile();if(f){ev.preventDefault();procesarFoto(f);return;}}
-    }
-  });
-
   /* ===== Abeja de Drive (cabecera): conectada o no, y se puede conectar desde aquí ===== */
   var DRIVE=null;   /* true conectado · false desconectado · null sin app abierta */
   function drvBeeSvg(){var b=pbBeeSvg();b.setAttribute('class','drv-bee');var w=document.createElement('div');w.appendChild(b);return w.innerHTML;}
