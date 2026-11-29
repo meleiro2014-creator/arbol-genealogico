@@ -7230,6 +7230,13 @@ async function linajesDriveConectar(){
 try{await conectarGoogleDrive();}catch(e){}
 return linajesDriveEstado();
 }
+/* Permiso para que la galería (index_linajes.html) haga ELLA MISMA las peticiones a Drive de biografías y fotos desde su pestaña.
+   Así el guardado no depende de esta pestaña, que el móvil deja dormida mientras se usa la galería. Solo devuelve el token si
+   hay sesión de Drive válida y carpeta raíz; puedeBio/puedeFoto reflejan los mismos permisos que las funciones de arriba. */
+function linajesDriveContexto(){
+var ok=!!(driveRootFolderId&&tokenDriveValido());
+return {token:ok?driveAccessToken:null,expira:ok?(driveTokenExpira||0):0,raiz:driveRootFolderId||null,nombreDatos:DRIVE_DATOS_FOLDER_NOMBRE,autor:(googleIdentidad&&(googleIdentidad.name||googleIdentidad.email))||'',puedeBio:linajesBiografiaPuedeEditar(),puedeFoto:!!(linajesEsCronistaOArchivero()&&ok)};
+}
 async function linajesFotoGuardar(id,dataUrl){
 if(!linajesEsCronistaOArchivero())throw new Error('solo el Archivero o el Cronista pueden cambiar fotos');
 if(!linajesDriveEstado())throw new Error('hay que conectar con Drive');
