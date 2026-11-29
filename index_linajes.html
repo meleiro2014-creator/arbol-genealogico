@@ -135,6 +135,29 @@ nav button{padding:8px 14px}
 .cel.hueca .cel-hex::after{content:'';position:absolute;inset:3px;background:var(--bg);clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
 .insig{position:absolute;top:12%;right:14%;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:#D23B3B;color:#fff;font:700 12px/22px Lato,sans-serif;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.4);z-index:3}
 .panal-n{text-align:center;margin-top:14px;font-family:var(--serif);font-style:italic;font-size:15px}
+/* Celda de reino: escudo dentro del panal, con el nombre debajo */
+.cel-in.esc{background:var(--card)}
+.cel-esc{position:absolute;left:0;right:0;top:13%;height:42%;display:flex;align-items:center;justify-content:center}
+.cel-esc img,.cel-esc svg{width:auto;height:100%;max-width:70%;object-fit:contain;display:block;filter:drop-shadow(0 2px 3px rgba(0,0,0,.3))}
+.cel-nom{position:absolute;left:9%;right:9%;bottom:17%;text-align:center;color:var(--text)}
+.cel-nom b{display:block;font-family:var(--serif);font-weight:600;font-size:15.5px;line-height:1.1}
+.cel-nom small{display:block;font-size:11px;color:var(--muted);margin-top:2px}
+.panal+.grupo-t,.panal-n+.grupo-t{margin-top:18px}
+
+/* ===== «Personaje del día» (cabecera de Reyes): retrato grande ===== */
+.dia{display:flex;align-items:center;justify-content:center;gap:24px;width:100%;max-width:640px;margin:22px auto 0;padding:0;background:none;border:0;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.dia:focus-visible{outline-offset:6px}
+.dia-foto{flex:none;display:block;width:min(230px,44vw);aspect-ratio:3/4;background:var(--card);border:2px solid var(--accent);padding:7px;border-radius:120px 120px 12px 12px;box-shadow:0 10px 22px rgba(80,50,20,.28);transition:transform .2s,box-shadow .2s}
+.dia:hover .dia-foto,.dia:focus-visible .dia-foto{transform:translateY(-3px);box-shadow:0 14px 26px rgba(80,50,20,.36)}
+.dia-foto img,.dia-foto svg{width:100%;height:100%;object-fit:cover;display:block;border-radius:112px 112px 6px 6px}
+.dia-txt{display:block;min-width:0}
+.dia-etq{display:block;font-family:Lato,sans-serif;font-weight:700;font-size:11.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--accent)}
+.dia-nom{display:block;font-family:Georgia,'Times New Roman',serif;font-weight:700;font-size:clamp(24px,4.4vw,34px);line-height:1.12;margin:6px 0 8px}
+.dia-reino{display:block;font-family:var(--serif);font-style:italic;font-size:18px;line-height:1.3}
+.dia-vida{display:block;font-size:13px;color:var(--muted);margin-top:4px}
+.dia-ver{margin-top:12px}
+@media(max-width:640px){.dia{flex-direction:column;text-align:center;gap:14px}.dia-foto{width:min(230px,62vw)}}
+@media (prefers-reduced-motion:reduce){.dia-foto{transition:none}}
 @media (prefers-reduced-motion:reduce){.guia-abeja,.guia-abeja.zumba,.cel{animation:none}}
 
 /* ===== Ficha de persona ===== */
@@ -275,6 +298,7 @@ html[data-tema="relieve"] .nav-hist-btn:hover{border-color:var(--accent);color:v
     <div class="hero">
       <h1>Galería de Ilustres</h1>
       <p>Figuras de la historia y reyes ligados a tu árbol</p>
+      <button type="button" class="dia" id="heroDia" hidden></button>
       <div class="guia"><button type="button" class="guia-abeja" id="guiaBee" aria-label="Tócame y te cuento algo de tus ancestros"></button><div class="guia-globo" id="guiaTxt" role="status"></div></div>
     </div>
     <div class="view active" id="v-personajes" role="tabpanel"><div id="personajesCont"></div></div>
@@ -534,7 +558,7 @@ return s;
   function icoCat(c){return '<span class="cat-ico"><i class="fa-solid '+c.icono+'" aria-hidden="true"></i></span>';}
 
   /* ===== Abeja guía: saluda al Guardián y, al tocarla, le enseña a un ilustre al azar ===== */
-  var SALUDO={personajes:'Bienvenido, Guardián de los ancestros. Soy tu abeja: toca una celda del panal y te llevo con quienes ilustran tu linaje.',reyes:'Estos son los reinos que gobernaron tus antepasados. Entra en uno y verás a sus reyes.'};
+  var SALUDO={personajes:'Bienvenido, Guardián de los ancestros. Soy tu abeja: toca una celda del panal y te llevo con quienes ilustran tu linaje.',reyes:'Estos son los reinos que gobernaron tus antepasados. Toca la celda de uno y verás a sus reyes.'};
   function saludar(v){var e=$('guiaTxt');if(e&&e.dataset.v!==v){e.dataset.v=v;e.textContent=SALUDO[v];}}
   function iniciarGuia(){
     var b=$('guiaBee');if(!b)return;
@@ -562,6 +586,7 @@ return s;
     activarTab(enPers?'personajes':'reyes');
     saludar(enPers?'personajes':'reyes');
     if(!CARGADO)return;
+    pintarDia(!enPers);
     if(enPers){
       var c=pt[1]?catPorSlug(decodeURIComponent(pt[1])):null;
       if(c)pintarCategoria(c);else pintarPortadaPers();
@@ -581,27 +606,74 @@ return s;
   ];
   function grupoDe(n){var k=sin(n);for(var i=0;i<GRUPOS_BASE.length;i++){for(var j=0;j<GRUPOS_BASE[i].l.length;j++){if(sin(GRUPOS_BASE[i].l[j])===k)return i;}}return GRUPOS_BASE.length;}
   function span(l){return {a:Math.min.apply(null,l.map(function(r){return r.desde;})),b:Math.max.apply(null,l.map(function(r){return r.hasta;}))};}
-  function pintarReinos(){
+  var REY_COLS=0;
+  var HUECA='<span class="cel hueca" aria-hidden="true"><span class="cel-hex"></span></span>';
+  function panalFilas(celdas,cols){
+    var filas='';
+    for(var i=0;i<celdas.length;i+=cols){
+      var f=celdas.slice(i,i+cols);
+      while(f.length<cols)f.push(HUECA);
+      filas+='<div class="fila">'+f.join('')+'</div>';
+    }
+    return filas;
+  }
+  function celdaReino(n,i){
+    var l=REINOS[n],k=l.length,s=span(l),tx=k+(k===1?' reinado':' reinados'),sg=rangoSiglos(s.a,s.b);
+    return '<button type="button" class="cel" style="animation-delay:'+(i*45)+'ms" data-reino="'+esc(n)+'" title="'+esc(cap(n)+' · '+sg)+'" aria-label="'+esc(cap(n)+', '+tx+', '+sg)+'"><span class="cel-hex"><span class="cel-in esc"></span><span class="cel-esc">'+escudoHTML(n)+'</span><span class="cel-nom"><b>'+esc(cap(n))+'</b><small>'+tx+'</small></span></span></button>';
+  }
+  function pintarReinos(sinScroll){
     REINO_ACTUAL=null;
     var cont=$('reyesCont'),nombres=Object.keys(REINOS);
     if(!nombres.length){
       cont.innerHTML='<div class="lam-wrap"><div class="ico"><i class="fa-solid fa-crown" aria-hidden="true"></i></div><h2>Todavía no hay reyes</h2><p class="lam-msg">En la ficha de una persona, pulsa «Editar» en Etiquetas y elige <b>Rey / Reina</b>, el reino y los años de reinado. Aparecerán aquí agrupados por reino.</p></div>';
       return;
     }
+    var cols=panalCols(),n=0;
+    REY_COLS=cols;
     var grupos=[];
-    nombres.forEach(function(n){var g=grupoDe(n);(grupos[g]=grupos[g]||[]).push(n);});
+    nombres.forEach(function(nm){var g=grupoDe(nm);(grupos[g]=grupos[g]||[]).push(nm);});
     var h='';
     grupos.forEach(function(lista,g){
       if(!lista)return;
       lista.sort(function(a,b){return REINOS[a][0].desde-REINOS[b][0].desde||a.localeCompare(b,'es');});
-      h+='<h3 class="grupo-t">'+esc(g<GRUPOS_BASE.length?GRUPOS_BASE[g].g:'Otros reinos')+'</h3><div class="azulejos">'+lista.map(function(n){
-        var l=REINOS[n],k=l.length,s=span(l);
-        return '<button type="button" class="azulejo" data-reino="'+esc(n)+'"><span class="escudo">'+escudoHTML(n)+'</span><span><span class="az-nom">'+esc(cap(n))+'</span><span class="az-dat">'+k+(k===1?' reinado':' reinados')+' · '+rangoSiglos(s.a,s.b)+'</span></span></button>';
-      }).join('')+'</div>';
+      h+='<h3 class="grupo-t">'+esc(g<GRUPOS_BASE.length?GRUPOS_BASE[g].g:'Otros reinos')+'</h3><div class="panal">'+panalFilas(lista.map(function(nm){return celdaReino(nm,n++);}),cols)+'</div>';
     });
-    cont.innerHTML=h;
-    window.scrollTo(0,0);
+    cont.innerHTML=h+'<p class="res panal-n">'+nombres.length+(nombres.length===1?' reino':' reinos')+' en la galería</p>';
+    if(!sinScroll)window.scrollTo(0,0);
   }
+
+  /* ===== Cabecera de Reyes: «personaje del día» (un rey distinto cada día, el mismo todo el día) ===== */
+  var DIA={k:0,id:null},DIA_REC=null;
+  function reyDelDia(){
+    var vistos={},pool=[];
+    Object.keys(REINOS).forEach(function(nm){REINOS[nm].forEach(function(r){
+      if(!r.nombre)return;
+      var e=vistos[r.id];
+      if(!e){e=vistos[r.id]={rec:r,reinados:[]};pool.push(e);}
+      e.reinados.push(r);
+    });});
+    if(!pool.length)return null;
+    var d=new Date(),k=d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate();
+    if(DIA.k===k&&vistos[DIA.id])return vistos[DIA.id];   /* ya elegido hoy: no cambia aunque se añadan fotos */
+    var conFoto=pool.filter(function(e){return imgOk(e.rec.foto);});
+    if(conFoto.length)pool=conFoto;                        /* se prefieren los que tienen retrato */
+    pool.sort(function(a,b){return a.rec.id<b.rec.id?-1:a.rec.id>b.rec.id?1:0;});
+    var e2=pool[(Math.imul(k,2654435761)>>>0)%pool.length];
+    DIA={k:k,id:e2.rec.id};
+    return e2;
+  }
+  function pintarDia(mostrar){
+    var b=$('heroDia');if(!b)return;
+    var e=mostrar?reyDelDia():null;
+    if(!e){b.hidden=true;DIA_REC=null;return;}
+    var r=e.rec;DIA_REC=r;
+    var reinado=e.reinados.map(function(x){return x.titulo+' de '+cap(x.reino)+' ('+(x.desde===x.hasta?x.desde:x.desde+'–'+x.hasta)+')';}).join(' · ');
+    var v=aniosTxt(r.nac,r.def);
+    b.innerHTML='<span class="dia-foto">'+fotoHTML(r.foto,r.nombre)+'</span><span class="dia-txt"><span class="dia-etq">Personaje del día</span><span class="dia-nom">'+esc(r.nombre)+'</span><span class="dia-reino">'+esc(reinado)+'</span>'+(v?'<span class="dia-vida">Vida: '+esc(v)+'</span>':'')+'<span class="pill dia-ver"><i class="fa-solid fa-book-open" aria-hidden="true"></i> Ver ficha</span></span>';
+    b.setAttribute('aria-label','Personaje del día: '+r.nombre+'. Abrir su ficha');
+    b.hidden=false;
+  }
+  $('heroDia').addEventListener('click',function(){if(DIA_REC)abrirFicha(DIA_REC);});
 
   /* ===== Reyes: página de un reino (enlace #reino/<nombre>) ===== */
   /* Cronista o archivero: si la app expone linajesEsCronistaOArchivero() manda ese perfil; si no, se mantienen los permisos anteriores. */
@@ -635,7 +707,7 @@ return s;
   function nPers(n){return n+(n===1?' personaje':' personajes');}
   var PANAL_COLS=0;
   function panalCols(){
-    var w=$('personajesCont').clientWidth||(window.innerWidth-28),W=window.innerWidth<=640?128:148,p=W+8;
+    var c=document.querySelector('.contenedor'),w=(c&&c.clientWidth)||(window.innerWidth-28),W=window.innerWidth<=640?128:148,p=W+8;
     return Math.max(1,Math.floor((w-p/2)/p));
   }
   function celdaHTML(x,n){
@@ -646,11 +718,7 @@ return s;
     var cont=$('personajesCont'),cats=CAT_LISTA.filter(function(x){return x.personas.length;}),cols=panalCols(),filas='',n=0;
     PANAL_COLS=cols;
     var conCat=CAT_LISTA.some(function(x){return x.cat!==OTROS&&x.personas.length;});
-    for(var i=0;i<cats.length;i+=cols){
-      var f=cats.slice(i,i+cols).map(function(x){return celdaHTML(x,n++);});
-      while(f.length<cols)f.push('<span class="cel hueca" aria-hidden="true"><span class="cel-hex"></span></span>');
-      filas+='<div class="fila">'+f.join('')+'</div>';
-    }
+    filas=panalFilas(cats.map(function(x){return celdaHTML(x,n++);}),cols);
     cont.innerHTML='<div id="tilesCat" class="panal">'+filas+'</div><p class="res panal-n">'+nPers(PERS.length)+' en la galería</p>'+
       (conCat?'':'<p class="ayuda-cat">Para que un personaje aparezca en una categoría, en su ficha pulsa «Editar» en Etiquetas, elige la categoría en la lista (Santo, Escritor…) y pulsa <b>Marcar como personaje relevante</b>. Si encaja en varias, repítelo con cada una. Sin categoría irá a «Otros personajes».</p>');
     window.scrollTo(0,0);
@@ -658,6 +726,7 @@ return s;
   var rsT;
   window.addEventListener('resize',function(){clearTimeout(rsT);rsT=setTimeout(function(){
     if(CARGADO&&$('tilesCat')&&$('v-personajes').classList.contains('active')&&panalCols()!==PANAL_COLS){var y=window.pageYOffset;pintarPortadaPers();window.scrollTo(0,y);}
+    else if(CARGADO&&REINO_ACTUAL===null&&$('v-reyes').classList.contains('active')&&$('reyesCont').querySelector('.panal')&&panalCols()!==REY_COLS){var y2=window.pageYOffset;pintarReinos(true);window.scrollTo(0,y2);}
   },180);});
   function filtraPers(q){
     var f=sin(q);
@@ -894,6 +963,7 @@ return s;
       if(REINO_ACTUAL!==null&&$('galReino'))galeriaReino('');
       if($('galCat')&&$('personajesCont').dataset.cat)galeriaCat('');
       if($('galPers')&&!$('galPers').hidden)filtraPers(valor('buscarPers')||'');
+      if(!$('heroDia').hidden)pintarDia(true);
     }catch(e){}
     window.scrollTo(0,y);
   }
@@ -1006,7 +1076,7 @@ return s;
   /* ===== Escudos (Drive: Genealogia/escudos/<reino>.png, gestionado por la app) ===== */
   function estado(t,trabajando){var e=$('estEscudo');if(e)e.innerHTML=esc(t||'')+(trabajando?'<span class="est-bee">'+barraAbeja()+'</span>':'');}
   function refrescarEscudo(n){
-    if(REINO_ACTUAL===null){if(CARGADO&&(location.hash||'#personajes').indexOf('#personajes')!==0)pintarReinos();}
+    if(REINO_ACTUAL===null){if(CARGADO&&(location.hash||'#personajes').indexOf('#personajes')!==0)pintarReinos(true);}
     else if(REINO_ACTUAL===n&&$('escReino'))$('escReino').innerHTML=escudoHTML(n);
   }
   function cargarEscudos(){
@@ -1051,7 +1121,7 @@ return s;
   /* ===== Eventos ===== */
   function clickRetrato(t){var r=t.closest&&t.closest('.retrato');if(r&&GAL[+r.getAttribute('data-i')]){abrirFicha(GAL[+r.getAttribute('data-i')]);return true;}return false;}
   $('reyesCont').addEventListener('click',function(ev){
-    var t=ev.target,c=t.closest&&t.closest('.azulejo');
+    var t=ev.target,c=t.closest&&t.closest('.cel[data-reino],.azulejo');
     if(c){irHash('reino/'+slug(c.getAttribute('data-reino')));return;}
     if(t.closest&&t.closest('#btnReinos')){irHash('reyes');return;}
     if(t.closest&&t.closest('#btnEscudo')){$('fileEscudo').click();return;}
