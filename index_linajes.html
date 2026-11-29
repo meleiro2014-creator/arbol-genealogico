@@ -854,21 +854,164 @@ return s;
   }
   $('bioEditar').addEventListener('click',function(){conDrive(function(){abrirEdicionBio();$('bioTa').focus();});});
   $('bioCancelar').addEventListener('click',pintarBio);
+  /*DRV-INICIO*/
+  /* ===== Guardado directo en Drive DESDE ESTA PESTAÑA =====
+     Antes, guardar una biografía o una foto obligaba a la pestaña de la app (oculta mientras estás aquí) a hacer todo el trabajo,
+     y en el móvil el navegador la deja dormida: el guardado se quedaba «guardando» sin terminar. Ahora la app solo presta el
+     permiso (token de Drive y carpeta raíz, con linajesDriveContexto) y las peticiones a Drive se hacen desde esta pestaña,
+     que es la que tienes delante. Además los errores salen con su causa real (p. ej. «Drive respondió 403»). */
+  var DRV='https://www.googleapis.com',BIO_MAX=2000;
+  function drvCtx(){
+    var o=opener_();
+    if(!o||typeof o.linajesDriveContexto!=='function')return null;
+    try{var c=o.linajesDriveContexto();return (c&&typeof c==='object')?c:null;}catch(e){return null;}
+  }
+  function drvFetch(c,url,op,ms){
+    op=op||{};
+    var h={Authorization:'Bearer '+c.token};
+    if(op.headers)Object.keys(op.headers).forEach(function(k){h[k]=op.headers[k];});
+    op.headers=h;
+    var ctl=window.AbortController?new AbortController():null;
+    if(ctl)op.signal=ctl.signal;
+    var tm=setTimeout(function(){if(ctl)ctl.abort();},ms||30000);
+    return fetch(url,op).then(function(r){
+      clearTimeout(tm);
+      if(r.status===401)throw new Error('sesion_caducada');
+      return r;
+    },function(e){
+      clearTimeout(tm);
+      throw new Error(e&&e.name==='AbortError'?'Drive tarda demasiado en responder':'no hay conexión con Drive');
+    });
+  }
+  function drvJson(r,txt){
+    if(!r.ok)throw new Error('Drive respondió '+r.status+(txt?' al '+txt:''));
+    return r.json();
+  }
+  function drvQ(t){return String(t).replace(/\\/g,'\\\\').replace(/'/g,"\\'");}
+  function drvBuscar(c,q){
+    return drvFetch(c,DRV+'/drive/v3/files?q='+encodeURIComponent(q)+'&fields=files(id,name)&spaces=drive').then(function(r){return drvJson(r,'buscar en Drive');}).then(function(d){return d.files||[];});
+  }
+  function drvCarpeta(c,nombre,crear){
+    return drvBuscar(c,"'"+c.raiz+"' in parents and name='"+drvQ(nombre)+"' and mimeType='application/vnd.google-apps.folder' and trashed=false").then(function(l){
+      if(l.length)return l[0].id;
+      if(!crear)return null;
+      return drvFetch(c,DRV+'/drive/v3/files',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:nombre,parents:[c.raiz],mimeType:'application/vnd.google-apps.folder'})})
+        .then(function(r){return drvJson(r,'crear la carpeta '+nombre);}).then(function(d){return d.id;});
+    });
+  }
+  function drvArchivo(c,carpeta,nombre){
+    return drvBuscar(c,"'"+carpeta+"' in parents and name='"+drvQ(nombre)+"' and trashed=false").then(function(l){return l.length?l[0]:null;});
+  }
+  /* Sube sin dejar nunca un archivo vacío y comprueba que Drive guardó los mismos bytes (igual que hace la app) */
+  function drvSubir(c,carpeta,nombre,blob,mime,fileId){
+    if(!blob||!blob.size)return Promise.reject(new Error('el archivo a subir está vacío'));
+    var p;
+    if(fileId){
+      p=drvFetch(c,DRV+'/upload/drive/v3/files/'+fileId+'?uploadType=media&fields=id,size',{method:'PATCH',headers:{'Content-Type':mime},body:blob},60000);
+    }else{
+      var b='galeria_'+Date.now()+'_'+Math.random().toString(36).slice(2);
+      var cab=new Blob(['--'+b+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+JSON.stringify({name:nombre,parents:[carpeta],mimeType:mime})+'\r\n--'+b+'\r\nContent-Type: '+mime+'\r\n\r\n']),pie=new Blob(['\r\n--'+b+'--']);
+      p=drvFetch(c,DRV+'/upload/drive/v3/files?uploadType=multipart&fields=id,size',{method:'POST',headers:{'Content-Type':'multipart/related; boundary="'+b+'"'},body:new Blob([cab,blob,pie])},60000);
+    }
+    return p.then(function(r){return drvJson(r,'subir el archivo');}).then(function(d){
+      if(String(d.size)!==String(blob.size)){
+        if(!fileId&&d.id){try{drvFetch(c,DRV+'/drive/v3/files/'+d.id,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({trashed:true})}).catch(function(){});}catch(e){}}
+        throw new Error('Drive guardó '+(d.size||0)+' bytes en lugar de '+blob.size);
+      }
+      return d;
+    });
+  }
+  /* Un reintento si falla por red o por un error temporal de Drive; nunca si caducó la sesión o es un error de permisos */
+  function drvReintentar(fn,n){
+    return fn().catch(function(e){
+      var m=e&&e.message||'';
+      if(n<=1||m==='sesion_caducada'||/Drive respondió (400|401|403|404)\b/.test(m)||/formato esperado|vacío/.test(m))throw e;
+      return new Promise(function(ok){setTimeout(ok,1200);}).then(function(){return drvReintentar(fn,n-1);});
+    });
+  }
+  function drvGuardarBio(c,id,e){
+    return drvCarpeta(c,c.nombreDatos||'Datos',true).then(function(carpeta){
+      if(!carpeta)throw new Error('no se encontró la carpeta Datos');
+      return drvArchivo(c,carpeta,'biografias.json').then(function(ex){
+        if(!ex)return {carpeta:carpeta,fileId:null,mapa:{}};
+        return drvFetch(c,DRV+'/drive/v3/files/'+ex.id+'?alt=media').then(function(r){
+          if(!r.ok)throw new Error('Drive respondió '+r.status+' al leer biografias.json');
+          return r.text();
+        }).then(function(t){
+          var mapa={};
+          if(t.trim()){
+            var x=null;try{x=JSON.parse(t);}catch(er){}
+            /* si el archivo existe pero no se entiende, se falla: así nunca se sobrescribe con uno casi vacío */
+            if(!x||typeof x!=='object'||!x.biografias||typeof x.biografias!=='object')throw new Error('biografias.json no tiene el formato esperado; no se modifica');
+            mapa=x.biografias;
+          }
+          return {carpeta:carpeta,fileId:ex.id,mapa:mapa};
+        });
+      });
+    }).then(function(d){
+      d.mapa[id]=e;   /* se vuelve a leer y solo se cambia la entrada de esta persona: dos personas no se pisan */
+      var blob=new Blob([JSON.stringify({version:1,biografias:d.mapa})],{type:'application/json'});
+      return drvSubir(c,d.carpeta,'biografias.json',blob,'application/json',d.fileId);
+    });
+  }
+  function dataUrlABlob(u){
+    var m=/^data:([^;,]+);base64,(.*)$/.exec(String(u||''));
+    if(!m)throw new Error('imagen no válida');
+    var bin=atob(m[2]),a=new Uint8Array(bin.length);
+    for(var i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);
+    return new Blob([a],{type:m[1]});
+  }
+  function drvGuardarFoto(c,id,dataUrl){
+    var blob=dataUrlABlob(dataUrl),nombre=String(id)+'.jpg';
+    return drvCarpeta(c,'FOTO',true).then(function(carpeta){
+      if(!carpeta)throw new Error('no se encontró la carpeta FOTO');
+      return drvArchivo(c,carpeta,nombre).then(function(ex){return drvSubir(c,carpeta,nombre,blob,'image/jpeg',ex?ex.id:null);});
+    });
+  }
+  /*DRV-FIN*/
+  var SIN_RESPUESTA_BIO='La app no responde: en el móvil el navegador duerme la pestaña de la app mientras estás en esta. Vuelve a la pestaña de la app, espera unos segundos, regresa aquí y pulsa otra vez «Guardar» (tu texto sigue aquí).';
+  /* Devuelve un permiso de Drive válido (pidiendo conectar solo si hace falta) */
+  function drvPermiso(msgTiempo){
+    var c=drvCtx();
+    if(c&&c.token&&c.expira-Date.now()>30000)return Promise.resolve(c);
+    return conLimite(asegurarDrive(),90000,msgTiempo).then(function(ok){
+      if(!ok)throw new Error(SIN_DRIVE);
+      var c2=drvCtx();
+      return c2&&c2.token?c2:null;   /* null: app antigua sin linajesDriveContexto → camino antiguo */
+    });
+  }
+  function guardarBioVia(o,r,e){
+    return drvPermiso(SIN_RESPUESTA_BIO).then(function(c){
+      if(!c)return conLimite(o.linajesBiografiaGuardar(r.id,e),60000,SIN_RESPUESTA_BIO);   /* camino antiguo */
+      if(!c.puedeBio)throw new Error('Solo el Archivero o el Cronista pueden editar biografías, con Drive conectado.');
+      e.texto=e.texto.replace(/\r\n?/g,'\n').trim();e.fuente=e.fuente.slice(0,300);
+      if(e.texto.length>BIO_MAX)throw new Error('La biografía es demasiado larga: '+e.texto.length+' caracteres (máximo '+BIO_MAX+').');
+      e.autor=c.autor||'';
+      return drvReintentar(function(){return drvGuardarBio(c,r.id,e);},2).then(function(){return e;});
+    });
+  }
+  function textoErrorGuardar(err,pref){
+    var m=err&&err.message?err.message:String(err);
+    if(m===SIN_DRIVE||m===SIN_RESPUESTA_BIO||m===SIN_RESPUESTA)return m;
+    if(m==='sesion_caducada')return 'La sesión de Google ha caducado. En la app toca la pastilla de Drive para confirmarla y vuelve a pulsar Guardar (tu texto sigue aquí).';
+    return pref+m;
+  }
   $('bioGuardar').addEventListener('click',function(){
+    if(GUARDANDO)return;
     var o=opener_(),r=FICHA;
     if(!r)return;
-    if(!o||typeof o.linajesBiografiaGuardar!=='function'){bioEst('Abre esta página desde la app para guardar biografías.');return;}
+    if(!o||(typeof o.linajesBiografiaGuardar!=='function'&&typeof o.linajesDriveContexto!=='function')){bioEst('Abre esta página desde la app para guardar biografías.');return;}
     var texto=$('bioTa').value.trim(),fuente=$('bioFu').value.trim();
     if(!texto){bioEst('Escribe el texto de la biografía.');return;}
     var e={texto:texto,fuente:fuente,fecha:new Date().toISOString()};
-    $('bioGuardar').disabled=true;bioEst('Guardando…');
-    asegurarDrive().then(function(ok){
-      if(!ok)throw new Error(SIN_DRIVE);
-      return o.linajesBiografiaGuardar(r.id,e);
-    }).then(function(res){
-      if(res&&typeof res==='object'&&typeof res.texto==='string')e=res;   /* la app puede añadir el autor */
-      BIOS[r.id]=e;if(FICHA===r)pintarBio();repintarAvisos();
-    }).catch(function(err){bioEst(err&&err.message===SIN_DRIVE?SIN_DRIVE:'No se pudo guardar: '+(err&&err.message?err.message:err));}).then(function(){$('bioGuardar').disabled=false;});
+    GUARDANDO=true;$('bioGuardar').disabled=true;$('bioCancelar').disabled=true;bioEst('Guardando…');
+    guardarBioVia(o,r,e).then(function(res){
+      if(res&&typeof res==='object'&&typeof res.texto==='string')e=res;
+      BIOS[r.id]=e;
+      GUARDANDO=false;
+      $('dlg').close();   /* guardada: se cierra la ficha */
+      repintarAvisos();
+    }).catch(function(err){bioEst(textoErrorGuardar(err,'No se pudo guardar: '));}).then(function(){GUARDANDO=false;$('bioGuardar').disabled=false;$('bioCancelar').disabled=false;});
   });
 
   /* ===== Buscar una biografía breve en Wikipedia (es) ===== */
@@ -1047,22 +1190,33 @@ return s;
     if(f)fotoRecibida(f);
   });
   $('fotoNo').addEventListener('click',fotoDescartar);
+  /* La foto se sube a Drive desde esta pestaña (rápido y con el error real si falla); después se avisa a la app para que la
+     aplique en el árbol. Si la app está dormida (móvil), no se espera a que termine: la foto ya está en Drive. */
+  function guardarFotoVia(o,r,d){
+    return drvPermiso(SIN_RESPUESTA).then(function(c){
+      if(!c)return conLimite(o.linajesFotoGuardar(r.id,d),60000,SIN_RESPUESTA).then(function(){return {via:'app'};});   /* camino antiguo */
+      if(!c.puedeFoto)throw new Error('Solo el Archivero o el Cronista pueden cambiar fotos, con Drive conectado.');
+      return drvReintentar(function(){return drvGuardarFoto(c,r.id,d);},2).then(function(){
+        if(typeof o.linajesFotoGuardar!=='function')return {via:'drive'};
+        return conLimite(o.linajesFotoGuardar(r.id,d),15000,'tarde').then(function(){return {via:'app'};},function(er){
+          return {via:'drive',aviso:(er&&er.message&&er.message!=='tarde')?er.message:''};
+        });
+      });
+    });
+  }
   $('fotoOk').addEventListener('click',function(){
     if(GUARDANDO)return;
     var o=opener_(),r=FICHA,d=FOTO_PEND;
     if(!r||!d)return;
-    if(!o||typeof o.linajesFotoGuardar!=='function'){fotoEst('Abre esta página desde la app para guardar fotos (y actualiza la app si ya lo hiciste).');return;}
+    if(!o||(typeof o.linajesFotoGuardar!=='function'&&typeof o.linajesDriveContexto!=='function')){fotoEst('Abre esta página desde la app para guardar fotos (y actualiza la app si ya lo hiciste).');return;}
     GUARDANDO=true;$('fotoOk').disabled=true;$('fotoNo').disabled=true;fotoEst('Guardando la foto…');
-    conLimite(asegurarDrive(),90000,SIN_RESPUESTA).then(function(ok){
-      if(!ok)throw new Error(SIN_DRIVE);
-      return conLimite(o.linajesFotoGuardar(r.id,d),60000,SIN_RESPUESTA);
-    }).then(function(){
+    guardarFotoVia(o,r,d).then(function(res){
       GUARDANDO=false;
       FOTO_PEND=null;$('fotoConf').hidden=true;
       fotoActualizada(r.id,d);
       if(FICHA===r)$('dFoto').innerHTML=fotoHTML(d,r.nombre);
-      fotoEst('Foto guardada.');
-    }).catch(function(e){fotoEst(e&&e.message===SIN_DRIVE?SIN_DRIVE:(e&&e.message===SIN_RESPUESTA?SIN_RESPUESTA:'No se pudo guardar la foto: '+(e&&e.message?e.message:e)));}).then(function(){GUARDANDO=false;$('fotoOk').disabled=false;$('fotoNo').disabled=false;});
+      fotoEst(res.via==='app'?'Foto guardada.':(res.aviso?'Foto subida a Drive, pero la app no pudo aplicarla en el árbol: '+res.aviso:'Foto subida a Drive. El árbol de la app se actualizará al volver a ella.'));
+    }).catch(function(e){fotoEst(textoErrorGuardar(e,'No se pudo guardar la foto: '));}).then(function(){GUARDANDO=false;$('fotoOk').disabled=false;$('fotoNo').disabled=false;});
   });
 
   /* ===== Drive: barra de aviso con botón «Conectar con Drive» (solo aparece si falta la conexión) ===== */
