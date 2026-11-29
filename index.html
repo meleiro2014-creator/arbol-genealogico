@@ -2001,7 +2001,7 @@ var APP_VERSION = '2026.11.29.1';
 var APP_CHANGELOG = [
   { version:'2026.11.29.1', fecha:'2026-11-29', cambios:[
     'Chapa de Guardián de los Ancestros: se retira por completo. Desaparece el aviso de la portada y la ventana de reserva, y en Herramientas ya no está «Peticiones de chapas» del Archivero. El hueco vuelve a ser para la frase de la portada.',
-    'Herramientas: «Linajes y personajes» pasa a llamarse «Galería de Ilustres».'
+    'Herramientas: «Linajes y personajes» pasa a llamarse «Galería de Ilustres». En la galería, el Cronista puede pegar o elegir la foto de un personaje y guardarla ahí mismo, sin pasar por la ficha del árbol; el aviso de Drive es ahora una barra clara con botón «Conectar con Drive» (antes era una abeja gris).'
   ]},
   { version:'2026.11.28.2', fecha:'2026-11-28', cambios:[
     'Etiquetas de la ficha: «Personaje relevante» ahora lleva categoría (Santo, Escritor, Militar…). Se elige en una lista antes de marcarlo; Archivero y Cronista pueden crear categorías nuevas. Una persona puede tener varias.',
@@ -7219,6 +7219,38 @@ return e;
 }catch(eI){ultimo=eI;if(eI&&eI.message==='sesion_caducada')break;await esperarMs(900*(intento+1));}
 }
 throw ultimo||new Error('no se pudo guardar');
+}
+/* ===== PUENTE CON index_linajes.html («Galería de Ilustres») =====
+   La galería (otra pestaña, normalmente en el móvil) llama a estas funciones de la ventana de la app.
+   Sirven para que un Cronista pueda, sin volver a esta pestaña, ver si hay Drive, conectarlo y poner la
+   foto de un personaje (la guarda igual que «Editar foto» de la ficha y deja el cambio registrado). */
+function linajesEsCronistaOArchivero(){return !!(esAdministrador()||esColaborador());}
+function linajesDriveEstado(){return !!(driveRootFolderId&&tokenDriveValido());}
+async function linajesDriveConectar(){
+try{await conectarGoogleDrive();}catch(e){}
+return linajesDriveEstado();
+}
+async function linajesFotoGuardar(id,dataUrl){
+if(!linajesEsCronistaOArchivero())throw new Error('solo el Archivero o el Cronista pueden cambiar fotos');
+if(!linajesDriveEstado())throw new Error('hay que conectar con Drive');
+id=String(id==null?'':id);
+var p=PI[id];
+if(!p)throw new Error('persona no encontrada');
+dataUrl=String(dataUrl||'');
+if(!/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(dataUrl)||dataUrl.length<500||dataUrl.length>1500000)throw new Error('imagen no válida');
+if(!(await exigirIdentidadGoogle()))throw new Error('hace falta la identidad de Google');
+var antesCambio=clonarPersona(p);
+var antesGuardadoParcial=mapaPersonas(D);
+p.FOTO=dataUrl;p.TIENEFOTO='Sí';p.FOTO_FECHA=new Date().toISOString();
+p.FOTO_RECON='';p.FOTO_BASE='';   /* una foto nueva no es una reconstrucción */
+bIdx(D);
+await sDesdeSnapshot(antesGuardadoParcial);
+subirFotoPersonaADrive(id,dataUrl);
+FICHA_ULTIMO_GUARDADO[id]={estado:esAdministrador()?'guardado':'pendiente',ts:Date.now()};
+rStats();
+try{await registrarCambiosDesdeSnapshots([antesCambio],[p],'editar');}
+catch(eR){throw new Error('la foto se guardó aquí, pero no se pudo registrar el cambio ('+(eR&&eR.message?eR.message:eR)+')');}
+return true;
 }
 function verFichasConEtiqueta(tag){
 sv('bus');
