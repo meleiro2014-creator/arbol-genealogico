@@ -374,7 +374,7 @@ html[data-tema="relieve"] .nav-hist-btn:hover{border-color:var(--accent);color:v
   function romano(n){var r=[[10,'X'],[9,'IX'],[5,'V'],[4,'IV'],[1,'I']],o='';r.forEach(function(p){while(n>=p[0]){o+=p[1];n-=p[0];}});return o;}
   function siglo(y){return Math.max(1,Math.ceil(y/100));}
   function rangoSiglos(a,b){var x=siglo(a),y=siglo(b);return x===y?'siglo '+romano(x):'siglos '+romano(x)+'–'+romano(y);}
-  function aniosTxt(a,b){return (a!==null||b!==null)?((a!==null?a:'?')+'–'+(b!==null?b:'?')):'';}
+  function aniosTxt(a,b,vivo){if(vivo&&b===null&&a!==null)return 'n. '+a;return (a!==null||b!==null)?((a!==null?a:'?')+'–'+(b!==null?b:'?')):'';}
   function entero(v){var n=parseInt(v,10);return isNaN(n)?null:n;}
 
   /* ===== Abeja (la misma que en las barras de progreso del índice) ===== */
@@ -488,8 +488,7 @@ return s;
       if(!p||!p.ETIQUETAS||!/(Rey|Reina) de /.test(p.ETIQUETAS))return;
       etqs(p).forEach(function(t){
         var r=parseReinado(t);if(!r)return;
-        if(String(p.FALLECIDO)==='0'&&r.hasta>1920)return;   /* solo históricos */
-        (m[r.reino]=m[r.reino]||[]).push({id:String(p.ID),nombre:nombreDe(p),titulo:r.titulo,reino:r.reino,desde:r.desde,hasta:r.hasta,nac:entero(p.NACA),def:entero(p.DEFA),foto:p.FOTO});
+        (m[r.reino]=m[r.reino]||[]).push({id:String(p.ID),nombre:nombreDe(p),titulo:r.titulo,reino:r.reino,desde:r.desde,hasta:r.hasta,nac:entero(p.NACA),def:entero(p.DEFA),vivo:String(p.FALLECIDO)==='0',foto:p.FOTO});
       });
     });
     Object.keys(m).forEach(function(k){m[k].sort(function(a,b){return a.desde-b.desde||a.hasta-b.hasta;});});
@@ -499,8 +498,9 @@ return s;
     var lista=[],mapa={};
     personas.forEach(function(p){
       if(!p||!p.ETIQUETAS)return;
-      if(String(p.FALLECIDO)==='0')return;   /* solo históricos */
-      var sinCat=false,cats=[],marcado=false;
+      /* Antes se descartaba a todo el que tuviera FALLECIDO=0 («solo históricos»), y así desaparecían los políticos vivos
+         aunque llevaran la etiqueta. Quien lleva «Personaje relevante» está marcado a propósito, así que se muestra. */
+      var vivo=String(p.FALLECIDO)==='0',sinCat=false,cats=[],marcado=false;
       etqs(p).forEach(function(t){
         var r=parsePersonaje(t);if(!r)return;
         marcado=true;
@@ -508,7 +508,7 @@ return s;
       });
       if(!marcado)return;
       if(!cats.length&&sinCat)cats.push(OTROS);
-      var rec={id:String(p.ID),nombre:nombreDe(p),nac:entero(p.NACA),def:entero(p.DEFA),foto:p.FOTO,cats:cats.map(function(c){return c.clave;})};
+      var rec={id:String(p.ID),nombre:nombreDe(p),nac:entero(p.NACA),def:entero(p.DEFA),foto:p.FOTO,vivo:vivo,cats:cats.map(function(c){return c.clave;})};
       lista.push(rec);
       cats.forEach(function(c){(mapa[c.clave]=mapa[c.clave]||{cat:c,personas:[]}).personas.push(rec);});
     });
@@ -674,7 +674,7 @@ return s;
     if(!e){b.hidden=true;DIA_REC=null;return;}
     var r=e.rec;DIA_REC=r;
     var reinado=e.reinados.map(function(x){return x.titulo+' de '+cap(x.reino)+' ('+(x.desde===x.hasta?x.desde:x.desde+'–'+x.hasta)+')';}).join(' · ');
-    var v=aniosTxt(r.nac,r.def);
+    var v=aniosTxt(r.nac,r.def,r.vivo);
     b.innerHTML='<span class="dia-foto">'+fotoHTML(r.foto,r.nombre)+'</span><span class="dia-txt"><span class="dia-etq">Personaje del día</span><span class="dia-nom">'+esc(r.nombre)+'</span><span class="dia-reino">'+esc(reinado)+'</span>'+(v?'<span class="dia-vida">Vida: '+esc(v)+'</span>':'')+'<span class="pill dia-ver"><i class="fa-solid fa-book-open" aria-hidden="true"></i> Ver ficha</span></span>';
     b.setAttribute('aria-label','Personaje del día: '+r.nombre+'. Abrir su ficha');
     b.hidden=false;
@@ -756,7 +756,7 @@ return s;
     if(!f){$('tilesCat').hidden=false;$('galPers').hidden=true;return;}
     GAL=PERS.filter(function(r){return sin(r.nombre).indexOf(f)>=0;});
     $('tilesCat').hidden=true;$('galPers').hidden=false;
-    $('galPers').innerHTML=GAL.length?retratos(GAL,function(r){return aniosTxt(r.nac,r.def);},true):'<p class="res">Nadie coincide con la búsqueda.</p>';
+    $('galPers').innerHTML=GAL.length?retratos(GAL,function(r){return aniosTxt(r.nac,r.def,r.vivo);},true):'<p class="res">Nadie coincide con la búsqueda.</p>';
   }
   function pintarCategoria(x){
     var cont=$('personajesCont');
@@ -770,7 +770,7 @@ return s;
   function galeriaCat(q){
     var x=CAT_LISTA.filter(function(y){return y.cat.clave===$('personajesCont').dataset.cat;})[0],f=sin(q);
     GAL=(x?x.personas:[]).filter(function(r){return !f||sin(r.nombre).indexOf(f)>=0;});
-    $('galCat').innerHTML=GAL.length?retratos(GAL,function(r){return aniosTxt(r.nac,r.def);},true):'<p class="res">'+(f?'Nadie coincide con la búsqueda.':'Todavía no hay personajes en esta categoría.')+'</p>';
+    $('galCat').innerHTML=GAL.length?retratos(GAL,function(r){return aniosTxt(r.nac,r.def,r.vivo);},true):'<p class="res">'+(f?'Nadie coincide con la búsqueda.':'Todavía no hay personajes en esta categoría.')+'</p>';
   }
 
   /* ===== Ficha de persona ===== */
@@ -781,16 +781,17 @@ return s;
     var sub=[];
     if(r.titulo&&r.reino)sub.push(r.titulo+' de '+cap(r.reino)+' · '+(r.desde===r.hasta?r.desde:r.desde+'–'+r.hasta));
     if(r.cats&&r.cats.length)sub.push('Personaje relevante · '+r.cats.join(', '));
-    var v=aniosTxt(r.nac,r.def);if(v)sub.push('Vida: '+v);
+    var v=aniosTxt(r.nac,r.def,r.vivo);if(v)sub.push((r.vivo&&r.def===null?'Nacimiento: ':'Vida: ')+(v.indexOf('n. ')===0?v.slice(3):v));
     $('dSub').innerHTML=sub.map(esc).join('<br>');
     $('dAbrir').hidden=!opener_();
     pintarBio();
     pintarFotoAcc();
     $('dlg').showModal();
   }
-  $('dCerrar').addEventListener('click',function(){$('dlg').close();});
+  $('dCerrar').addEventListener('click',function(){if(GUARDANDO)return;$('dlg').close();});
+  $('dlg').addEventListener('cancel',function(e){if(GUARDANDO)e.preventDefault();});
   $('dlg').addEventListener('close',function(){FOTO_PEND=null;$('fotoConf').hidden=true;});
-  $('dlg').addEventListener('click',function(e){if(e.target===$('dlg'))$('dlg').close();});
+  $('dlg').addEventListener('click',function(e){if(e.target===$('dlg')&&!GUARDANDO&&!FOTO_PEND)$('dlg').close();});
   $('dAbrir').addEventListener('click',function(){
     var o=opener_();
     if(o&&FICHA){try{o.irAFicha(FICHA.id);o.focus();}catch(e){}}
@@ -936,6 +937,14 @@ return s;
      «Copiar imagen»), se vuelve aquí y se pulsa «Pegar foto». Si el navegador no deja leer el portapapeles,
      se descarga la imagen y se usa «Elegir archivo» (también ofrece la cámara). Antes de guardar hay vista previa. */
   var FOTO_PEND=null;
+  var GUARDANDO=false;   /* true mientras se guarda la foto: no se cierra la ficha ni se repinta por detrás */
+  function conLimite(pr,ms,msg){
+    return new Promise(function(ok,ko){
+      var t=setTimeout(function(){ko(new Error(msg));},ms);
+      Promise.resolve(pr).then(function(v){clearTimeout(t);ok(v);},function(e){clearTimeout(t);ko(e);});
+    });
+  }
+  var SIN_RESPUESTA='La app no responde: en el móvil el navegador duerme la pestaña de la app mientras estás en esta. Vuelve a la pestaña de la app, espera unos segundos, regresa aquí y pulsa otra vez «Guardar esta foto» (la foto sigue aquí).';
   var FOTO_AYUDA='Pulsa «Foto de Wikipedia» y te propongo una. Si no hay o no es buena, en Google mantén pulsada la imagen, «Copiar imagen», vuelve aquí y pulsa «Pegar foto» (o descárgala y usa «Elegir archivo»).';
   var SIN_DRIVE='Falta conectar con Drive. Cierra esta ficha y toca «Conectar con Drive» en la barra de arriba, o conéctate desde la app.';
   function fotoEst(t){$('fotoEst').textContent=t||'';}
@@ -1039,19 +1048,21 @@ return s;
   });
   $('fotoNo').addEventListener('click',fotoDescartar);
   $('fotoOk').addEventListener('click',function(){
+    if(GUARDANDO)return;
     var o=opener_(),r=FICHA,d=FOTO_PEND;
     if(!r||!d)return;
     if(!o||typeof o.linajesFotoGuardar!=='function'){fotoEst('Abre esta página desde la app para guardar fotos (y actualiza la app si ya lo hiciste).');return;}
-    $('fotoOk').disabled=true;fotoEst('Guardando la foto…');
-    asegurarDrive().then(function(ok){
+    GUARDANDO=true;$('fotoOk').disabled=true;$('fotoNo').disabled=true;fotoEst('Guardando la foto…');
+    conLimite(asegurarDrive(),90000,SIN_RESPUESTA).then(function(ok){
       if(!ok)throw new Error(SIN_DRIVE);
-      return o.linajesFotoGuardar(r.id,d);
+      return conLimite(o.linajesFotoGuardar(r.id,d),60000,SIN_RESPUESTA);
     }).then(function(){
+      GUARDANDO=false;
       FOTO_PEND=null;$('fotoConf').hidden=true;
       fotoActualizada(r.id,d);
       if(FICHA===r)$('dFoto').innerHTML=fotoHTML(d,r.nombre);
       fotoEst('Foto guardada.');
-    }).catch(function(e){fotoEst(e&&e.message===SIN_DRIVE?SIN_DRIVE:'No se pudo guardar la foto: '+(e&&e.message?e.message:e));}).then(function(){$('fotoOk').disabled=false;});
+    }).catch(function(e){fotoEst(e&&e.message===SIN_DRIVE?SIN_DRIVE:(e&&e.message===SIN_RESPUESTA?SIN_RESPUESTA:'No se pudo guardar la foto: '+(e&&e.message?e.message:e)));}).then(function(){GUARDANDO=false;$('fotoOk').disabled=false;$('fotoNo').disabled=false;});
   });
 
   /* ===== Drive: barra de aviso con botón «Conectar con Drive» (solo aparece si falta la conexión) ===== */
@@ -1071,7 +1082,7 @@ return s;
   function actualizarDrive(){
     return leerDrive().then(function(v){
       var cambio=(v!==DRIVE);DRIVE=v;pintarDrive();
-      if(cambio){permisosUI();if(v===true&&CARGADO)refrescar();}
+      if(cambio){permisosUI();if(v===true&&CARGADO&&!GUARDANDO)refrescar();}
     });
   }
   /* Devuelve true si hay Drive; si no, intenta conectarlo a través de la app (una sola pulsación para el cronista) */
@@ -1093,38 +1104,93 @@ return s;
       msgBarra(ok?'Drive conectado.':'No se pudo conectar desde aquí. Abre la app, toca la pastilla de Drive y vuelve.',6000);
     });
   });
-  window.addEventListener('focus',actualizarDrive);
-  setInterval(actualizarDrive,5000);
+  window.addEventListener('focus',function(){if(!GUARDANDO)actualizarDrive();});
+  setInterval(function(){if(!GUARDANDO&&!document.hidden)actualizarDrive();},5000);
 
   /* ===== Escudos (Drive: Genealogia/escudos/<reino>.png, gestionado por la app) ===== */
   function estado(t,trabajando){var e=$('estEscudo');if(e)e.innerHTML=esc(t||'')+(trabajando?'<span class="est-bee">'+barraAbeja()+'</span>':'');}
-  function refrescarEscudo(n){
-    if(REINO_ACTUAL===null){if(CARGADO&&(location.hash||'#personajes').indexOf('#personajes')!==0)pintarReinos(true);}
-    else if(REINO_ACTUAL===n&&$('escReino'))$('escReino').innerHTML=escudoHTML(n);
+  /* ----- Caché local de escudos (IndexedDB del navegador): salen al instante y Drive solo los renueva por detrás ----- */
+  var ESC_DB=null;
+  function escDB(){
+    if(!ESC_DB)ESC_DB=new Promise(function(res){
+      try{
+        var r=indexedDB.open('GaleriaEscudos',1);
+        r.onupgradeneeded=function(){try{r.result.createObjectStore('escudos');}catch(e){}};
+        r.onsuccess=function(){res(r.result);};
+        r.onerror=function(){res(null);};r.onblocked=function(){res(null);};
+      }catch(e){res(null);}
+    });
+    return ESC_DB;
   }
+  function escCacheLeer(){
+    return escDB().then(function(db){
+      if(!db)return {};
+      return new Promise(function(res){
+        var out={};
+        try{
+          var c=db.transaction('escudos','readonly').objectStore('escudos').openCursor();
+          c.onsuccess=function(ev){var cur=ev.target.result;if(cur){if(imgOk(cur.value))out[cur.key]=cur.value;cur.continue();}else res(out);};
+          c.onerror=function(){res(out);};
+        }catch(e){res(out);}
+      });
+    });
+  }
+  function escCacheGuardar(k,d){
+    escDB().then(function(db){if(!db)return;try{db.transaction('escudos','readwrite').objectStore('escudos').put(d,k);}catch(e){}});
+  }
+  /* Repinta SOLO el escudo de un reino (sin reconstruir la portada, que reiniciaba la animación y parpadeaba) */
+  function pintarEscudoSlug(k){
+    var n=REINO_POR_SLUG[k];if(!n||!ESCUDOS[k])return;
+    if(REINO_ACTUAL===null){
+      Array.prototype.forEach.call(document.querySelectorAll('#reyesCont .cel[data-reino]'),function(c){
+        if(slug(c.getAttribute('data-reino'))===k){var e=c.querySelector('.cel-esc');if(e)e.innerHTML=escudoHTML(n);}
+      });
+    }else if(REINO_ACTUAL===n&&$('escReino'))$('escReino').innerHTML=escudoHTML(n);
+  }
+  function repintarEscudosTodos(){Object.keys(ESCUDOS).forEach(pintarEscudoSlug);}
+  function refrescarEscudo(n){if(n!==null&&n!==undefined)pintarEscudoSlug(slug(n));}
+  var ESC_CACHE=null;
+  function cargarCacheEscudos(){
+    if(!ESC_CACHE)ESC_CACHE=escCacheLeer().then(function(m){
+      Object.keys(m).forEach(function(k){if(!ESCUDOS[k])ESCUDOS[k]=m[k];});
+      repintarEscudosTodos();
+    }).catch(function(){});
+    return ESC_CACHE;
+  }
+  /* Drive: en lotes pequeños y en el orden en que se ven en pantalla; cada escudo se pinta en cuanto llega */
   function cargarEscudos(){
     var o=opener_();
     if(!o||typeof o.linajesEscudosCargar!=='function')return Promise.resolve();
     var nombres=Object.keys(REINOS);if(!nombres.length)return Promise.resolve();
-    return Promise.resolve().then(function(){return o.linajesEscudosCargar(nombres.map(slug));}).then(function(m){
-      if(m&&typeof m==='object')Object.keys(m).forEach(function(k){if(imgOk(m[k]))ESCUDOS[k]=m[k];});
-      refrescarEscudo(REINO_ACTUAL);
-    }).catch(function(){});
+    nombres.sort(function(a,b){return grupoDe(a)-grupoDe(b)||REINOS[a][0].desde-REINOS[b][0].desde;});
+    var slugs=nombres.map(slug),lotes=[];
+    for(var i=0;i<slugs.length;i+=8)lotes.push(slugs.slice(i,i+8));
+    return lotes.reduce(function(prev,lote){
+      return prev.then(function(){
+        return Promise.resolve().then(function(){return o.linajesEscudosCargar(lote);}).then(function(m){
+          if(m&&typeof m==='object')Object.keys(m).forEach(function(k){
+            if(imgOk(m[k])&&ESCUDOS[k]!==m[k]){ESCUDOS[k]=m[k];escCacheGuardar(k,m[k]);pintarEscudoSlug(k);}
+          });
+        }).catch(function(){});
+      });
+    },Promise.resolve());
   }
-  /* Solo se piden al entrar en «Reyes» (tardan): Personajes sale sin esperarlos. */
+  /* Con caché salen al instante; Drive los renueva por detrás. Además se precargan unos segundos después de arrancar. */
   var ESC_PEDIDOS=false;
-  function pedirEscudos(){
+  function pedirEscudos(silencioso){
+    cargarCacheEscudos();
     if(ESC_PEDIDOS||!CARGADO||DRIVE===false)return;
     ESC_PEDIDOS=true;
-    if(!REFRESCANDO){$('actTxt').textContent='Cargando los escudos…';$('actBee').innerHTML=barraAbeja();$('actBar').hidden=false;}
-    cargarEscudos().catch(function(){}).then(function(){if(!REFRESCANDO){$('actBee').innerHTML='';$('actBar').hidden=true;}});
+    var barra=silencioso!==true&&!REFRESCANDO&&(location.hash||'#personajes').indexOf('#personajes')!==0&&!Object.keys(ESCUDOS).length;
+    if(barra){$('actTxt').textContent='Cargando los escudos…';$('actBee').innerHTML=barraAbeja();$('actBar').hidden=false;}
+    cargarEscudos().catch(function(){}).then(function(){if(barra&&!REFRESCANDO){$('actBee').innerHTML='';$('actBar').hidden=true;}});
   }
   function guardarEscudo(n,d){
     var o=opener_();
     if(!o||typeof o.linajesEscudoGuardar!=='function'){estado('Abre esta página desde la app para guardar escudos.');return;}
     estado('Guardando el escudo…',true);
     Promise.resolve().then(function(){return o.linajesEscudoGuardar(slug(n),d);}).then(function(){
-      ESCUDOS[slug(n)]=d;estado('Escudo guardado.');refrescarEscudo(n);
+      ESCUDOS[slug(n)]=d;escCacheGuardar(slug(n),d);estado('Escudo guardado.');refrescarEscudo(n);
     }).catch(function(e){estado('No se pudo guardar el escudo: '+(e&&e.message?e.message:e));});
   }
   function procesarEscudo(file,n){
@@ -1223,6 +1289,8 @@ return s;
   }
   cargarPersonas().then(arranque).catch(function(){CARGADO=true;PERS=[];REINOS={};render();});
   actualizarDrive();
+  cargarCacheEscudos();                                   /* escudos guardados en el navegador: listos antes de abrir Reyes */
+  setTimeout(function(){pedirEscudos(true);},2500);       /* y Drive los renueva por detrás, sin esperar a entrar en Reyes */
 
   /* «Volver»: si se abrió desde la app (pestaña nueva), cierra esta pestaña y enfoca la app. */
   var desdeApp=false;
