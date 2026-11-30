@@ -11272,6 +11272,393 @@ return true;
 toast('El reino se ha marcado, pero no se pudo guardar su grupo en Drive; de momento quedará en «'+ETQ_GRUPO_OTROS+'»',true);
 return false;
 }
+/* ===== Gestor de etiquetas (solo Archivero) =====
+   Permite renombrar y eliminar reinos, grupos y categorías de «Personaje relevante»,
+   y reasignar el grupo de un reino existente (lo que NO se puede hacer desde la ficha:
+   allí el grupo solo se elige al crear un reino nuevo). Los cambios se propagan a todas
+   las fichas afectadas (campo ETIQUETAS) y se guardan en Drive (reinos-grupos.json y
+   categorias-personajes.json) y en este dispositivo. */
+function etqFichasConReino(reino){
+var k=normTxt(reino),out=[];
+D.forEach(function(p){if(!p||!p.ETIQUETAS||String(p.ETIQUETAS).indexOf(reino)<0)return;out.push(p);});
+return out.filter(function(p){return etiquetasArray(p).some(function(t){var x=etqParse(t);return x.tipo==='reinado'&&normTxt(x.reino)===k;});});
+}
+function etqFichasConCat(cat){
+var k=normTxt(cat),out=[];
+D.forEach(function(p){if(!p||!p.ETIQUETAS||String(p.ETIQUETAS).indexOf('Personaje relevante')<0)return;out.push(p);});
+return out.filter(function(p){return etiquetasArray(p).some(function(t){var x=etqParse(t);return x.tipo==='personaje'&&x.cat&&normTxt(x.cat)===k;});});
+}
+/* Escribe el mapa COMPLETO de {reino:grupo} en reinos-grupos.json (para renombrar/eliminar
+   grupos y reinos de golpe, donde etqGuardarGrupoReino —que toca una sola entrada— no basta). */
+async function etqGuardarMapaGruposCompleto(nuevoMapa){
+if(!etqPuedeEditarReinos()||!driveRootFolderId||!tokenDriveValido())return false;
+for(var intento=0;intento<3;intento++){
+try{
+var d=await leerReinosGruposDrive(true);
+if(!d.carpeta)throw new Error('no se encontró la carpeta Datos');
+var limpio={};
+Object.keys(nuevoMapa||{}).forEach(function(k){if(typeof nuevoMapa[k]==='string'&&nuevoMapa[k].trim())limpio[k]=nuevoMapa[k].trim();});
+var blob=new Blob([JSON.stringify({version:1,grupos:limpio})],{type:'application/json'});
+await subirArchivoDriveVerificado(REINOS_GRUPOS_ARCHIVO,blob,'application/json',d.carpeta,d.fileId);
+return true;
+}catch(e){if(e&&e.message==='sesion_caducada')break;await esperarMs(900*(intento+1));}
+}
+return false;
+}
+async function etqGuardarCategoriasCompleto(nuevaLista){
+if(!etqPuedeEditarReinos()||!driveRootFolderId||!tokenDriveValido())return false;
+for(var intento=0;intento<3;intento++){
+try{
+var d=await leerCategoriasPersonajesDrive(true);
+if(!d.carpeta)throw new Error('no se encontró la carpeta Datos');
+var limpia=(nuevaLista||[]).filter(function(c){return typeof c==='string'&&c.trim();}).map(function(c){return c.trim();});
+var blob=new Blob([JSON.stringify({version:1,categorias:limpia})],{type:'application/json'});
+await subirArchivoDriveVerificado(CATS_PERSONAJES_ARCHIVO,blob,'application/json',d.carpeta,d.fileId);
+return true;
+}catch(e){if(e&&e.message==='sesion_caducada')break;await esperarMs(900*(intento+1));}
+}
+return false;
+}
+function gestorEtiqEsReinoBase(reino){var k=normTxt(reino);return ETQ_REINOS_BASE.some(function(g){return g.l.some(function(r){return normTxt(r)===k;});});}
+function gestorEtiqEsGrupoBase(grupo){var k=normTxt(grupo);return ETQ_REINOS_BASE.some(function(g){return normTxt(g.g)===k;});}
+function gestorEtiqEsCatBase(cat){var k=normTxt(cat);return ETQ_CATS_PERSONAJE.some(function(x){return normTxt(x.c)===k||x.al.some(function(a){return normTxt(a)===k;});});}
+function gestorEtiqGrupoDeReino(R,reino){var k=normTxt(reino);var g=R.grupos.filter(function(x){return x.l.some(function(r){return normTxt(r)===k;});})[0];return (g&&g.g)||ETQ_GRUPO_OTROS;}
+function abrirGestorEtiquetas(){
+if(!esAdministrador()){toast('Solo el Archivero puede gestionar el catálogo de etiquetas',true);return;}
+var m=document.getElementById('modalGestorEtiquetas');if(m)m.style.display='flex';
+gestorEtiqRender();
+}
+function cerrarGestorEtiquetas(){var m=document.getElementById('modalGestorEtiquetas');if(m)m.style.display='none';}
+async function gestorEtiqRecargar(){
+if(!driveRootFolderId||!tokenDriveValido()){toast('Conecta Google Drive para recargar el catálogo desde la carpeta compartida',true);return;}
+mostrarProgresoAccion('Recargando el catálogo desde Drive…');
+try{await etqRefrescarGruposReinos();gestorEtiqRender();toast('Catálogo actualizado');}
+catch(e){toast('No se pudo recargar: '+(e&&e.message||e),true);}
+finally{ocultarProgresoAccion();}
+}
+function gestorEtiqRender(){
+var cont=document.getElementById('gestorEtiqBody');
+if(!cont)return;
+var R=etqReinosDisponibles();
+var filtroEl=document.getElementById('gestorEtiqFiltroReinos');
+var filtroReinos=filtroEl?filtroEl.value:'';
+var reinosTodos=[];
+R.grupos.forEach(function(g){g.l.forEach(function(r){reinosTodos.push({reino:r,grupo:g.g});});});
+reinosTodos.sort(function(a,b){return a.reino.localeCompare(b.reino,'es');});
+var fk=normTxt(filtroReinos);
+var reinos=fk?reinosTodos.filter(function(x){return normTxt(x.reino).indexOf(fk)>=0;}):reinosTodos;
+var gruposOpts=etqNombresGrupos(R);
+var htmlReinos=reinos.map(function(it){
+var n=etqFichasConReino(it.reino).length;
+var esBase=gestorEtiqEsReinoBase(it.reino);
+var opts=gruposOpts.map(function(g){return '<option value="'+escAttr(g)+'"'+(normTxt(g)===normTxt(it.grupo)?' selected':'')+'>'+esc(g)+'</option>';}).join('');
+var idReino=escAttr(JSON.stringify(it.reino));
+return '<tr>'
++'<td class="ge-nom">'+esc(it.reino)+(esBase?' <span class="ge-base" title="Reino de la lista base, siempre presente en el desplegable">base</span>':'')+'</td>'
++'<td class="ge-grp"><select class="ge-sel" onchange="gestorEtiqCambiarGrupo('+idReino+',this.value)" aria-label="Grupo del reino '+escAttr(it.reino)+'">'+opts+'<option value="__nuevo__">➕ Nuevo grupo…</option></select></td>'
++'<td class="ge-cnt">'+n+'</td>'
++'<td class="ge-acc"><button type="button" class="ef-btn ghost ge-btn" onclick="gestorEtiqRenombrarReino('+idReino+')">Renombrar</button> <button type="button" class="ef-btn ghost ge-btn ge-del" onclick="gestorEtiqEliminarReino('+idReino+')">Eliminar</button></td>'
++'</tr>';
+}).join('');
+var gruposTodos=gruposOpts.slice();
+var htmlGrupos=gruposTodos.map(function(g){
+var esOtros=normTxt(g)===normTxt(ETQ_GRUPO_OTROS);
+var esBase=gestorEtiqEsGrupoBase(g);
+var nr=reinosTodos.filter(function(x){return normTxt(x.grupo)===normTxt(g);}).length;
+var idGrupo=escAttr(JSON.stringify(g));
+var acc='—';
+if(!esOtros){
+acc='<button type="button" class="ef-btn ghost ge-btn" onclick="gestorEtiqRenombrarGrupo('+idGrupo+')">Renombrar</button>';
+if(!esBase)acc+=' <button type="button" class="ef-btn ghost ge-btn ge-del" onclick="gestorEtiqEliminarGrupo('+idGrupo+')">Eliminar</button>';
+}
+return '<tr>'
++'<td class="ge-nom">'+esc(g)+(esOtros?' <span class="ge-base" title="Grupo por defecto, no se puede eliminar ni renombrar">fijo</span>':(esBase?' <span class="ge-base" title="Grupo de la lista base, no se puede renombrar ni eliminar">base</span>':''))+'</td>'
++'<td class="ge-cnt">'+nr+' reino'+(nr===1?'':'s')+'</td>'
++'<td class="ge-acc">'+acc+'</td>'
++'</tr>';
+}).join('');
+var cats=etqCategoriasDisponibles();
+var htmlCats=cats.map(function(c){
+var n=etqFichasConCat(c).length;
+var esBase=gestorEtiqEsCatBase(c);
+var idCat=escAttr(JSON.stringify(c));
+var acc='<button type="button" class="ef-btn ghost ge-btn" onclick="gestorEtiqRenombrarCat('+idCat+')">Renombrar</button>';
+if(!esBase)acc+=' <button type="button" class="ef-btn ghost ge-btn ge-del" onclick="gestorEtiqEliminarCat('+idCat+')">Eliminar</button>';
+return '<tr>'
++'<td class="ge-nom">'+esc(c)+(esBase?' <span class="ge-base" title="Categoría de la lista base, no se puede eliminar">base</span>':'')+'</td>'
++'<td class="ge-cnt">'+n+'</td>'
++'<td class="ge-acc">'+acc+'</td>'
++'</tr>';
+}).join('');
+cont.innerHTML=
+'<div class="ge-section"><div class="ge-section-head"><span>Reinos ('+reinos.length+' de '+reinosTodos.length+')</span><input type="search" id="gestorEtiqFiltroReinos" class="ef-input ge-filtro" placeholder="Filtrar reinos…" value="'+escAttr(filtroReinos)+'" oninput="gestorEtiqRender()"></div>'
++'<div class="ge-tab-wrap"><table class="ge-tab"><thead><tr><th>Reino</th><th>Grupo</th><th>Fichas</th><th>Acciones</th></tr></thead><tbody>'+htmlReinos+'</tbody></table></div></div>'
++'<div class="ge-section"><div class="ge-section-head"><span>Grupos ('+gruposTodos.length+')</span></div>'
++'<div class="ge-tab-wrap"><table class="ge-tab"><thead><tr><th>Grupo</th><th>Reinos</th><th>Acciones</th></tr></thead><tbody>'+htmlGrupos+'</tbody></table></div></div>'
++'<div class="ge-section"><div class="ge-section-head"><span>Categorías de «Personaje relevante» ('+cats.length+')</span></div>'
++'<div class="ge-tab-wrap"><table class="ge-tab"><thead><tr><th>Categoría</th><th>Fichas</th><th>Acciones</th></tr></thead><tbody>'+htmlCats+'</tbody></table></div></div>';
+var nf=document.getElementById('gestorEtiqFiltroReinos');
+if(nf&&document.activeElement!==nf&&nf.value===filtroReinos){try{nf.focus();}catch(e){}}
+}
+/* --- Cambiar el grupo de un reino existente (el caso «Dos Sicilias» → «Resto de Europa»). --- */
+async function gestorEtiqCambiarGrupo(reino,valor){
+if(!esAdministrador()){toast('Solo el Archivero puede cambiar el grupo',true);gestorEtiqRender();return;}
+if(valor==='__nuevo__'){
+var n=prompt('Nombre del grupo nuevo para «'+reino+'»:','');
+if(n===null){gestorEtiqRender();return;}
+n=efNombreNuevoValido(n,/^\s*grupo\s*:?\s*/i);
+if(!n){gestorEtiqRender();return;}
+var Rn=etqReinosDisponibles();
+var ya=etqNombresGrupos(Rn).filter(function(x){return normTxt(x)===normTxt(n);})[0];
+valor=ya||(n.charAt(0).toUpperCase()+n.slice(1));
+}
+if(!valor||valor==='__nuevo__'){gestorEtiqRender();return;}
+var R=etqReinosDisponibles();
+var actual=gestorEtiqGrupoDeReino(R,reino);
+if(normTxt(actual)===normTxt(valor)){gestorEtiqRender();return;}
+if(gestorEtiqEsReinoBase(reino)){
+var gBase=ETQ_REINOS_BASE.filter(function(g){return g.l.some(function(r){return normTxt(r)===normTxt(reino);});})[0];
+if(gBase&&normTxt(gBase.g)!==normTxt(valor))toast('«'+reino+'» es un reino de la lista base y su grupo («'+gBase.g+'») no se puede cambiar',true);
+gestorEtiqRender();return;
+}
+if(!(await exigirIdentidadGoogle())){gestorEtiqRender();return;}
+mostrarProgresoAccion('Moviendo «'+reino+'» al grupo «'+valor+'»…');
+try{
+await cederPantalla();
+Object.keys(etqGruposExtra).forEach(function(k){if(k!==reino&&normTxt(k)===normTxt(reino))delete etqGruposExtra[k];});
+etqGruposExtra[reino]=valor;
+var ok=await etqGuardarGrupoReino(reino,valor);
+await cederPantalla();
+gestorEtiqRender();
+toast('«'+reino+'» pasa al grupo «'+valor+'»'+(ok?'':' (no se pudo guardar en Drive; inténtalo otra vez)'));
+}catch(e){toast('No se pudo cambiar el grupo: '+(e&&e.message||e),true);gestorEtiqRender();}
+finally{ocultarProgresoAccion();}
+}
+async function gestorEtiqRenombrarReino(reinoViejo){
+if(!esAdministrador()){toast('Solo el Archivero puede renombrar etiquetas',true);return;}
+if(!(await exigirIdentidadGoogle()))return;
+var nuevo=prompt('Nuevo nombre del reino «'+reinoViejo+'»:',reinoViejo);
+if(nuevo===null)return;
+nuevo=efNombreNuevoValido(nuevo,/^(reino|rey|reina)\s+de\s+/i);
+if(!nuevo)return;
+if(normTxt(nuevo)===normTxt(reinoViejo)){toast('El nombre no ha cambiado',true);return;}
+var R=etqReinosDisponibles();
+var colision=R.mapa[normTxt(nuevo)];
+if(colision&&normTxt(colision)!==normTxt(reinoViejo)){
+if(!(await confirmarApp('Ya existe el reino «'+colision+'». ¿Renombrar «'+reinoViejo+'» a «'+colision+'» y fusionar sus fichas en esa misma etiqueta?',{titulo:'Fusionar reinos',textoAceptar:'Fusionar',textoCancelar:'Cancelar'})))return;
+nuevo=colision;
+}
+var afectadas=etqFichasConReino(reinoViejo);
+var grupo=gestorEtiqGrupoDeReino(R,reinoViejo);
+if(!(await confirmarApp('Se va a renombrar «'+reinoViejo+'» a «'+nuevo+'».\n\nGrupo: «'+grupo+'» (se conserva).\nFichas afectadas: '+afectadas.length+'.\nSe actualizarán sus reinados y se guardará todo (Drive + dispositivo).',{titulo:'Renombrar reino',textoAceptar:'Renombrar',textoCancelar:'Cancelar'})))return;
+mostrarProgresoAccion('Renombrando el reino…');
+try{
+await cederPantalla();
+var kV=normTxt(reinoViejo);
+afectadas.forEach(function(p){
+var arr=etiquetasArray(p),mod=false;
+arr=arr.map(function(t){var x=etqParse(t);if(x.tipo==='reinado'&&normTxt(x.reino)===kV){mod=true;return x.titulo+' de '+nuevo+' ('+x.desde+'-'+x.hasta+')';}return t;});
+if(mod)p.ETIQUETAS=arr.join('|');
+});
+bIdx(D);
+var enBaseNuevo=ETQ_REINOS_BASE.some(function(g){return g.l.some(function(r){return normTxt(r)===normTxt(nuevo);});});
+Object.keys(etqGruposExtra).forEach(function(k){if(normTxt(k)===kV)delete etqGruposExtra[k];});
+if(!enBaseNuevo)etqGruposExtra[nuevo]=grupo;
+actualizarProgresoAccion('Guardando el catálogo en Drive…');
+await cederPantalla();
+var okDrive=await etqGuardarMapaGruposCompleto(etqGruposExtra);
+actualizarProgresoAccion('Guardando las fichas ('+afectadas.length+')…');
+await cederPantalla();
+await sAll(D);
+if(typeof actualizarDatalistEtiquetas==='function')actualizarDatalistEtiquetas();
+rStats();doSrch(document.getElementById('si')?document.getElementById('si').value:'');if(cid)rFic(cid);
+gestorEtiqRender();
+toast('Reino renombrado a «'+nuevo+'»'+(okDrive?'':' (Drive no actualizado)'));
+}catch(err){toast('No se pudo renombrar: '+(err&&err.message||err),true);}
+finally{ocultarProgresoAccion();}
+}
+async function gestorEtiqEliminarReino(reino){
+if(!esAdministrador()){toast('Solo el Archivero puede eliminar etiquetas',true);return;}
+if(!(await exigirIdentidadGoogle()))return;
+var afectadas=etqFichasConReino(reino);
+var esBase=gestorEtiqEsReinoBase(reino);
+var msg='Se va a quitar «'+reino+'» del catálogo.';
+if(esBase)msg='«'+reino+'» es un reino de la lista base: seguirá apareciendo en el desplegable, pero se le quita el grupo asignado en Drive.';
+if(afectadas.length)msg+='\n\n'+afectadas.length+' ficha(s) tienen un reinado de «'+reino+'».';
+var quitar=false;
+if(afectadas.length){
+var r=await confirmarApp(msg,{titulo:'Eliminar reino',textoAceptar:'Quitar también de las fichas',textoCancelar:'Solo del catálogo'});
+quitar=r;
+if(!r&&!esBase)return;
+}else{
+if(!(await confirmarApp(msg,{titulo:'Eliminar reino',textoAceptar:'Eliminar',textoCancelar:'Cancelar'})))return;
+}
+mostrarProgresoAccion('Eliminando el reino…');
+try{
+await cederPantalla();
+var kV=normTxt(reino);
+if(quitar){
+afectadas.forEach(function(p){
+var arr=etiquetasArray(p);
+var filtr=arr.filter(function(t){var x=etqParse(t);return !(x.tipo==='reinado'&&normTxt(x.reino)===kV);});
+if(filtr.length!==arr.length)p.ETIQUETAS=filtr.join('|');
+});
+bIdx(D);
+}
+Object.keys(etqGruposExtra).forEach(function(k){if(normTxt(k)===kV)delete etqGruposExtra[k];});
+actualizarProgresoAccion('Guardando el catálogo en Drive…');
+await cederPantalla();
+var okDrive=await etqGuardarMapaGruposCompleto(etqGruposExtra);
+if(quitar){
+actualizarProgresoAccion('Guardando las fichas…');
+await cederPantalla();
+await sAll(D);
+if(typeof actualizarDatalistEtiquetas==='function')actualizarDatalistEtiquetas();
+rStats();doSrch(document.getElementById('si')?document.getElementById('si').value:'');if(cid)rFic(cid);
+}
+gestorEtiqRender();
+toast('Reino «'+reino+'» eliminado'+(quitar?' (y quitado de '+afectadas.length+' ficha'+(afectadas.length===1?'':'s')+')':'')+(okDrive?'':' (Drive no actualizado)'));
+}catch(err){toast('No se pudo eliminar: '+(err&&err.message||err),true);}
+finally{ocultarProgresoAccion();}
+}
+async function gestorEtiqRenombrarGrupo(grupoViejo){
+if(!esAdministrador()){toast('Solo el Archivero puede renombrar grupos',true);return;}
+if(normTxt(grupoViejo)===normTxt(ETQ_GRUPO_OTROS)){toast('El grupo «Otros» no se puede renombrar',true);return;}
+if(gestorEtiqEsGrupoBase(grupoViejo)){toast('Los grupos de la lista base («'+grupoViejo+'») no se pueden renombrar',true);return;}
+if(!(await exigirIdentidadGoogle()))return;
+var nuevo=prompt('Nuevo nombre del grupo «'+grupoViejo+'»:',grupoViejo);
+if(nuevo===null)return;
+nuevo=efNombreNuevoValido(nuevo,/^\s*grupo\s*:?\s*/i);
+if(!nuevo)return;
+if(normTxt(nuevo)===normTxt(grupoViejo)){toast('El nombre no ha cambiado',true);return;}
+var R=etqReinosDisponibles();
+var ya=etqNombresGrupos(R).filter(function(x){return normTxt(x)===normTxt(nuevo);})[0];
+if(ya&&normTxt(ya)!==normTxt(grupoViejo)){
+if(!(await confirmarApp('Ya existe el grupo «'+ya+'». ¿Mover todos los reinos de «'+grupoViejo+'» a «'+ya+'»?',{titulo:'Fusionar grupos',textoAceptar:'Fusionar',textoCancelar:'Cancelar'})))return;
+nuevo=ya;
+}
+var nr=0;
+Object.keys(etqGruposExtra).forEach(function(k){if(normTxt(etqGruposExtra[k])===normTxt(grupoViejo))nr++;});
+if(!(await confirmarApp('Se va a renombrar el grupo «'+grupoViejo+'» a «'+nuevo+'».\n\nReinos afectados: '+nr+' (los que estaban en este grupo en Drive).\nLos reinos de la lista base no se mueven.',{titulo:'Renombrar grupo',textoAceptar:'Renombrar',textoCancelar:'Cancelar'})))return;
+mostrarProgresoAccion('Renombrando el grupo…');
+try{
+await cederPantalla();
+Object.keys(etqGruposExtra).forEach(function(k){if(normTxt(etqGruposExtra[k])===normTxt(grupoViejo))etqGruposExtra[k]=nuevo;});
+actualizarProgresoAccion('Guardando en Drive…');
+await cederPantalla();
+var ok=await etqGuardarMapaGruposCompleto(etqGruposExtra);
+gestorEtiqRender();
+toast('Grupo renombrado a «'+nuevo+'»'+(ok?'':' (Drive no actualizado)'));
+}catch(e){toast('No se pudo renombrar el grupo: '+(e&&e.message||e),true);}
+finally{ocultarProgresoAccion();}
+}
+async function gestorEtiqEliminarGrupo(grupo){
+if(!esAdministrador()){toast('Solo el Archivero puede eliminar grupos',true);return;}
+if(normTxt(grupo)===normTxt(ETQ_GRUPO_OTROS)){toast('El grupo «Otros» no se puede eliminar',true);return;}
+if(gestorEtiqEsGrupoBase(grupo)){toast('Los grupos de la lista base no se pueden eliminar',true);return;}
+if(!(await exigirIdentidadGoogle()))return;
+var nr=0;
+Object.keys(etqGruposExtra).forEach(function(k){if(normTxt(etqGruposExtra[k])===normTxt(grupo))nr++;});
+if(!(await confirmarApp('Se va a eliminar el grupo «'+grupo+'».\n\n'+nr+' reino'+(nr===1?'':'s')+' de Drive que lo usaban pasarán a «'+ETQ_GRUPO_OTROS+'».\nNinguna ficha se modifica: solo cambia dónde aparecen los reinos en el desplegable.',{titulo:'Eliminar grupo',textoAceptar:'Eliminar',textoCancelar:'Cancelar'})))return;
+mostrarProgresoAccion('Eliminando el grupo…');
+try{
+await cederPantalla();
+Object.keys(etqGruposExtra).forEach(function(k){if(normTxt(etqGruposExtra[k])===normTxt(grupo))etqGruposExtra[k]=ETQ_GRUPO_OTROS;});
+actualizarProgresoAccion('Guardando en Drive…');
+await cederPantalla();
+var ok=await etqGuardarMapaGruposCompleto(etqGruposExtra);
+gestorEtiqRender();
+toast('Grupo «'+grupo+'» eliminado'+(ok?'':' (Drive no actualizado)'));
+}catch(e){toast('No se pudo eliminar el grupo: '+(e&&e.message||e),true);}
+finally{ocultarProgresoAccion();}
+}
+async function gestorEtiqRenombrarCat(catVieja){
+if(!esAdministrador()){toast('Solo el Archivero puede renombrar categorías',true);return;}
+if(!(await exigirIdentidadGoogle()))return;
+var nuevo=prompt('Nuevo nombre de la categoría «'+catVieja+'»:',catVieja);
+if(nuevo===null)return;
+nuevo=efNombreNuevoValido(nuevo,/^(categor[ií]a|personaje relevante)\s*:?\s*/i);
+if(!nuevo)return;
+if(normTxt(nuevo)===normTxt(catVieja)){toast('El nombre no ha cambiado',true);return;}
+var cats=etqCategoriasDisponibles();
+var colision=cats.filter(function(c){return normTxt(c)===normTxt(nuevo);})[0];
+if(colision&&normTxt(colision)!==normTxt(catVieja)){
+if(!(await confirmarApp('Ya existe la categoría «'+colision+'». ¿Renombrar «'+catVieja+'» a «'+colision+'» y fusionar sus fichas?',{titulo:'Fusionar categorías',textoAceptar:'Fusionar',textoCancelar:'Cancelar'})))return;
+nuevo=colision;
+}
+var afectadas=etqFichasConCat(catVieja);
+if(!(await confirmarApp('Se va a renombrar la categoría «'+catVieja+'» a «'+nuevo+'».\n\nFichas afectadas: '+afectadas.length+'.\nSe actualizarán y se guardará todo (Drive + dispositivo).',{titulo:'Renombrar categoría',textoAceptar:'Renombrar',textoCancelar:'Cancelar'})))return;
+mostrarProgresoAccion('Renombrando la categoría…');
+try{
+await cederPantalla();
+var kV=normTxt(catVieja);
+afectadas.forEach(function(p){
+var arr=etiquetasArray(p),mod=false;
+arr=arr.map(function(t){var x=etqParse(t);if(x.tipo==='personaje'&&x.cat&&normTxt(x.cat)===kV){mod=true;return ETQ_PERSONAJE+' ('+nuevo+')';}return t;});
+if(mod)p.ETIQUETAS=arr.join('|');
+});
+bIdx(D);
+var idx=etqCatsExtra.findIndex(function(c){return normTxt(c)===kV;});
+if(idx>=0)etqCatsExtra[idx]=nuevo;else etqCatsExtra.push(nuevo);
+actualizarProgresoAccion('Guardando el catálogo en Drive…');
+await cederPantalla();
+var okDrive=await etqGuardarCategoriasCompleto(etqCatsExtra);
+actualizarProgresoAccion('Guardando las fichas ('+afectadas.length+')…');
+await cederPantalla();
+await sAll(D);
+if(typeof actualizarDatalistEtiquetas==='function')actualizarDatalistEtiquetas();
+if(typeof etqRepintarSelCat==='function')etqRepintarSelCat();
+rStats();doSrch(document.getElementById('si')?document.getElementById('si').value:'');if(cid)rFic(cid);
+gestorEtiqRender();
+toast('Categoría renombrada a «'+nuevo+'»'+(okDrive?'':' (Drive no actualizado)'));
+}catch(err){toast('No se pudo renombrar: '+(err&&err.message||err),true);}
+finally{ocultarProgresoAccion();}
+}
+async function gestorEtiqEliminarCat(cat){
+if(!esAdministrador()){toast('Solo el Archivero puede eliminar categorías',true);return;}
+if(gestorEtiqEsCatBase(cat)){toast('Las categorías de la lista base no se pueden eliminar',true);return;}
+if(!(await exigirIdentidadGoogle()))return;
+var afectadas=etqFichasConCat(cat);
+var msg='Se va a eliminar la categoría «'+cat+'» del catálogo.';
+if(afectadas.length)msg+='\n\n'+afectadas.length+' ficha(s) la usan.';
+var quitar=false;
+if(afectadas.length){
+var r=await confirmarApp(msg,{titulo:'Eliminar categoría',textoAceptar:'Quitar también de las fichas',textoCancelar:'Solo del catálogo'});
+quitar=r;
+if(!r)return;
+}else{
+if(!(await confirmarApp(msg,{titulo:'Eliminar categoría',textoAceptar:'Eliminar',textoCancelar:'Cancelar'})))return;
+}
+mostrarProgresoAccion('Eliminando la categoría…');
+try{
+await cederPantalla();
+var kV=normTxt(cat);
+if(quitar){
+afectadas.forEach(function(p){
+var arr=etiquetasArray(p);
+var filtr=arr.filter(function(t){var x=etqParse(t);return !(x.tipo==='personaje'&&x.cat&&normTxt(x.cat)===kV);});
+if(filtr.length!==arr.length)p.ETIQUETAS=filtr.join('|');
+});
+bIdx(D);
+}
+var idx=etqCatsExtra.findIndex(function(c){return normTxt(c)===kV;});
+if(idx>=0)etqCatsExtra.splice(idx,1);
+actualizarProgresoAccion('Guardando el catálogo en Drive…');
+await cederPantalla();
+var okDrive=await etqGuardarCategoriasCompleto(etqCatsExtra);
+if(quitar){
+actualizarProgresoAccion('Guardando las fichas…');
+await cederPantalla();
+await sAll(D);
+if(typeof actualizarDatalistEtiquetas==='function')actualizarDatalistEtiquetas();
+if(typeof etqRepintarSelCat==='function')etqRepintarSelCat();
+rStats();doSrch(document.getElementById('si')?document.getElementById('si').value:'');if(cid)rFic(cid);
+}
+gestorEtiqRender();
+toast('Categoría «'+cat+'» eliminada'+(quitar?' (y quitada de '+afectadas.length+' ficha'+(afectadas.length===1?'':'s')+')':'')+(okDrive?'':' (Drive no actualizado)'));
+}catch(err){toast('No se pudo eliminar: '+(err&&err.message||err),true);}
+finally{ocultarProgresoAccion();}
+}
 function efRenderEtiquetas(){
 var cont=document.getElementById('efEtiquetasChips');
 if(!cont)return;
@@ -23406,6 +23793,7 @@ if(estabaCargando&&document.getElementById('vCam').classList.contains('active'))
 
 <div class="herr-subhead">Datos</div>
 <button class="herr-item" onclick="cerrarHerramientas();sv('ges')"><div class="herr-icon"><i class="fa-solid fa-list-check"></i></div><div class="herr-text"><div class="herr-title">Gestor de datos</div><div class="herr-desc">Discrepancias, inconsistencias, posibles duplicados, lugares y años estimados pendientes</div></div></button>
+<button class="herr-item herr-req-drive" onclick="cerrarHerramientas();abrirGestorEtiquetas()"><div class="herr-icon"><i class="fa-solid fa-tags"></i></div><div class="herr-text"><div class="herr-title">Gestor de etiquetas</div><div class="herr-desc">Renombrar o eliminar reinos, grupos y categorías, y mover un reino de grupo (por ejemplo, pasar «Dos Sicilias» de «Otros» a «Resto de Europa»). Propaga los cambios a todas las fichas afectadas y los guarda en Drive</div></div></button>
 <button class="herr-item herr-req-drive" onclick="cerrarHerramientas();document.getElementById('inpImportarCambios').click()"><div class="herr-icon"><i class="fa-solid fa-file-import"></i></div><div class="herr-text"><div class="herr-title">Importar archivo de cambios</div><div class="herr-desc">Aplica tu cambios-arbol.json directamente a tu árbol, sin pasar por el registro de Drive: no toca lo pendiente de los Cronistas y reserva los IDs de las fichas nuevas</div></div></button>
 <button class="herr-item" onclick="cerrarHerramientas();copiarPromptAmpliacionIA()"><div class="herr-icon"><i class="fa-solid fa-copy"></i></div><div class="herr-text"><div class="herr-title">Copiar prompt de ampliación (IA)</div><div class="herr-desc">Copia al portapapeles el prompt para que una IA enlace una persona con tu árbol y amplíe la rama sin duplicar ni dejar a nadie aislado</div></div></button>
 <button class="herr-item" onclick="cerrarHerramientas();abrirModalEstimaciones()"><div class="herr-icon"><i class="fa-solid fa-calculator"></i></div><div class="herr-text"><div class="herr-title">Estimaciones (ANOCALC / LUGARCALC)</div><div class="herr-desc">Recalcular años y lugares estimados y configurar las medias de edad</div></div></button>
@@ -23458,6 +23846,35 @@ if(estabaCargando&&document.getElementById('vCam').classList.contains('active'))
 </div>
 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><button type="button" class="ef-btn ghost" onclick="aportCargarLista()"><i class="fa-solid fa-rotate"></i> Actualizar</button><button type="button" class="ef-btn ghost" onclick="aportAbrirCarpetaDrive()"><i class="fa-brands fa-google-drive"></i> Abrir carpeta en Drive</button><button type="button" id="aportBtnAcceso" class="ef-btn ghost" onclick="reforzarAccesosDriveUI()" title="Comparte APORTACIONES con los usuarios que ya estaban en la lista"><i class="fa-solid fa-user-check"></i> Dar acceso a todos</button></div>
 <div id="aportLista"></div>
+</div>
+</div>
+<style>
+.ge-section{margin-bottom:18px}
+.ge-section-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;font-size:13px;font-weight:700;color:var(--accent);font-family:'Cinzel',serif}
+.ge-filtro{font-size:12px;padding:4px 8px;width:auto;max-width:220px}
+.ge-tab-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:8px}
+.ge-tab{width:100%;border-collapse:collapse;font-size:12px}
+.ge-tab th{text-align:left;padding:5px 8px;border-bottom:1px solid var(--border);color:var(--muted);font-weight:600;font-size:10px;text-transform:uppercase;letter-spacing:.4px;white-space:nowrap;background:rgba(125,125,125,.06)}
+.ge-tab td{padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:middle}
+.ge-tab tbody tr:last-child td{border-bottom:none}
+.ge-nom{font-weight:600;white-space:nowrap}
+.ge-grp{white-space:nowrap}
+.ge-cnt{text-align:center;color:var(--muted);white-space:nowrap}
+.ge-acc{white-space:nowrap;text-align:right}
+.ge-btn{padding:3px 8px!important;font-size:11px!important}
+.ge-del{color:#b00}
+.ge-sel{font-size:11px;padding:3px 6px;max-width:210px}
+.ge-base{display:inline-block;font-size:9px;font-weight:700;color:var(--muted);background:rgba(125,125,125,.15);padding:1px 5px;border-radius:6px;margin-left:4px;text-transform:uppercase;letter-spacing:.3px;vertical-align:middle}
+</style>
+<div id="modalGestorEtiquetas" role="dialog" aria-modal="true" aria-labelledby="modalGestorEtiquetasTitulo" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:245;align-items:center;justify-content:center;padding:20px;">
+<div style="background:var(--card);border:2px solid var(--border);border-radius:18px;padding:22px;max-width:680px;width:100%;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,0.2);">
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+<h2 id="modalGestorEtiquetasTitulo" style="font-family:'Cinzel',serif;font-size:17px"><i class="fa-solid fa-tags" aria-hidden="true" style="color:var(--accent)"></i> Gestor de etiquetas</h2>
+<button class="ef-nbtn" aria-label="Cerrar" onclick="cerrarGestorEtiquetas()">×</button>
+</div>
+<p style="font-size:12px;color:var(--muted);line-height:1.5;margin-bottom:10px">Renombrar o eliminar reinos, grupos y categorías de «Personaje relevante», y <strong>mover un reino de grupo</strong> (lo que no se puede hacer desde la ficha). Los cambios se propagan a todas las fichas afectadas y se guardan en Drive (<code>reinos-grupos.json</code> y <code>categorias-personajes.json</code>) y en este dispositivo. Los reinos y grupos marcados como <span class="ge-base">base</span> forman parte de la lista fija de la aplicación y no se pueden renombrar ni eliminar.</p>
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"><button type="button" class="ef-btn ghost" onclick="gestorEtiqRecargar()"><i class="fa-solid fa-rotate"></i> Recargar de Drive</button></div>
+<div id="gestorEtiqBody" style="overflow:auto;padding-right:2px;flex:1"></div>
 </div>
 </div>
 <div id="modalEstimaciones" role="dialog" aria-modal="true" aria-labelledby="modalEstimacionesTitulo" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:235;align-items:center;justify-content:center;padding:20px;">
@@ -23637,7 +24054,8 @@ var MODAL_CLOSERS={
 'modalDepuracionLUGARCALC':function(){if(typeof cerrarDepuracionLUGARCALC==='function')cerrarDepuracionLUGARCALC();},
 'modalUsuarios':function(){if(typeof cerrarGestionUsuarios==='function')cerrarGestionUsuarios();},
 'modalConexiones':function(){if(typeof cerrarRegistroConexiones==='function')cerrarRegistroConexiones();},
-'modalPromptLimpiezaIA':function(){if(typeof cerrarPromptLimpiezaIA==='function')cerrarPromptLimpiezaIA();}
+'modalPromptLimpiezaIA':function(){if(typeof cerrarPromptLimpiezaIA==='function')cerrarPromptLimpiezaIA();},
+'modalGestorEtiquetas':function(){if(typeof cerrarGestorEtiquetas==='function')cerrarGestorEtiquetas();}
 };
 var lastFocused=null;
 function esVisible(m){return m&&getComputedStyle(m).display!=='none';}
