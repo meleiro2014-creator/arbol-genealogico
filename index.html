@@ -7185,7 +7185,7 @@ throw ultimo||new Error('no se pudo subir');
    (el Guardián tiene Datos en solo lectura). Al guardar se vuelve a leer el archivo y solo se cambia la entrada de esa persona,
    de modo que dos personas editando biografías distintas no se pisan. */
 var BIOGRAFIAS_ARCHIVO='biografias.json';
-var BIOGRAFIAS_MAX_TEXTO=2000;
+var BIOGRAFIAS_MAX_TEXTO=20000;
 function linajesBiografiaPuedeEditar(){return !!((esAdministrador()||esColaborador())&&driveRootFolderId&&tokenDriveValido());}
 async function leerBiografiasDrive(crearCarpeta){
 var carpeta=await obtenerCarpetaDatosId(!!crearCarpeta);
@@ -7241,6 +7241,8 @@ throw ultimo||new Error('no se pudo guardar');
    Sirven para que un Cronista pueda, sin volver a esta pestaña, ver si hay Drive, conectarlo y poner la
    foto de un personaje (la guarda igual que «Editar foto» de la ficha y deja el cambio registrado). */
 function linajesEsCronistaOArchivero(){return !!(esAdministrador()||esColaborador());}
+/* Solo Archivero: la galeria muestra con esto las «Biografías en bloque» (importar, listado y plantilla). */
+function linajesEsArchivero(){return !!esAdministrador();}
 function linajesDriveEstado(){return !!(driveRootFolderId&&tokenDriveValido());}
 async function linajesDriveConectar(){
 try{await conectarGoogleDrive();}catch(e){}
