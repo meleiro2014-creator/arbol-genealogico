@@ -247,6 +247,20 @@ dialog{max-height:94vh;overflow:auto}
 a.pill{text-decoration:none}
 .ficha .foto-acc .pill.prim{background:var(--accent);border-color:var(--accent);color:#fff}
 
+/* ===== Biografías en bloque (solo archivero) ===== */
+.bio-herr{background:var(--card);border:1.5px solid var(--border);border-radius:14px;margin:0 0 16px;padding:0 14px}
+.bio-herr summary{cursor:pointer;padding:12px 0;font-size:13px;font-weight:700;color:var(--muted)}
+.bio-herr[open]{padding-bottom:14px}
+.bio-herr .acc{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.bio-herr .pill.prim{background:var(--accent);border-color:var(--accent);color:#fff}
+.bio-herr .pill:disabled{opacity:.5;cursor:default}
+.bio-herr .res{margin-top:10px;line-height:1.5}
+.bio-herr .previa{margin-top:12px;border:1.5px dashed var(--accent);border-radius:12px;padding:12px;font-size:13px;line-height:1.5}
+.bio-herr .previa details{margin-top:8px}
+.bio-herr .previa summary{padding:2px 0;color:var(--text)}
+.bio-herr .previa ul{max-height:220px;overflow:auto;margin:6px 0 0 18px;font-size:12.5px;color:var(--muted)}
+.bio-herr .previa .acc{margin-top:12px}
+
 /* ===== Araña en reposo (la misma que en el índice) ===== */
 #aranaOverlay{position:fixed;inset:0;pointer-events:none;z-index:9000;opacity:0;visibility:hidden;transition:opacity 1.8s ease,visibility 0s linear 1.8s}
 #aranaOverlay.activa{opacity:1;visibility:visible;transition:opacity 1.8s ease}
@@ -382,6 +396,17 @@ button,.pill,.retrato,.cel,.dia{touch-action:manipulation;-webkit-tap-highlight-
       <button type="button" class="dia" id="heroDia" hidden></button>
       <div class="guia"><button type="button" class="guia-abeja" id="guiaBee" aria-label="Tócame y te cuento algo de tus ancestros"></button><div class="guia-globo" id="guiaTxt" role="status"></div></div>
     </div>
+    <details class="bio-herr" id="bioHerr" hidden>
+      <summary><i class="fa-solid fa-book" aria-hidden="true"></i> Biografías en bloque</summary>
+      <div class="acc">
+        <button class="pill prim" id="bhImportar" type="button"><i class="fa-solid fa-file-import" aria-hidden="true"></i> Importar JSON…</button>
+        <input type="file" id="bhFile" accept=".json,application/json" hidden>
+        <button class="pill" id="bhListado" type="button"><i class="fa-solid fa-list-check" aria-hidden="true"></i> Quién tiene biografía (CSV)</button>
+        <button class="pill" id="bhPlantilla" type="button"><i class="fa-solid fa-file-arrow-down" aria-hidden="true"></i> Plantilla de las que faltan</button>
+      </div>
+      <div class="res" id="bhEst" role="status"></div>
+      <div class="previa" id="bhPrevia" hidden></div>
+    </details>
     <div class="view active" id="v-personajes" role="tabpanel"><div id="personajesCont"></div></div>
     <div class="view" id="v-reyes" role="tabpanel"><div id="reyesCont"></div></div>
   </div>
@@ -704,6 +729,7 @@ return s;
     activarTab(enPers?'personajes':'reyes');
     saludar(enPers?'personajes':'reyes');
     if(!CARGADO)return;
+    pintarHerrBio();
     if(v==='persona'){pintarPersonaHash(decodeURIComponent(pt[1]||''));return;}
     pintarDia(!enPers);
     if(enPers){
@@ -1029,7 +1055,7 @@ return s;
      y en el móvil el navegador la deja dormida: el guardado se quedaba «guardando» sin terminar. Ahora la app solo presta el
      permiso (token de Drive y carpeta raíz, con linajesDriveContexto) y las peticiones a Drive se hacen desde esta pestaña,
      que es la que tienes delante. Además los errores salen con su causa real (p. ej. «Drive respondió 403»). */
-  var DRV='https://www.googleapis.com',BIO_MAX=2000;
+  var DRV='https://www.googleapis.com',BIO_MAX=20000;
   function drvCtx(){
     var o=opener_();
     if(!o||typeof o.linajesDriveContexto!=='function')return null;
@@ -1098,29 +1124,36 @@ return s;
       return new Promise(function(ok){setTimeout(ok,1200);}).then(function(){return drvReintentar(fn,n-1);});
     });
   }
-  function drvGuardarBio(c,id,e){
-    return drvCarpeta(c,c.nombreDatos||'Datos',true).then(function(carpeta){
-      if(!carpeta)throw new Error('no se encontró la carpeta Datos');
+  /* Lee biografias.json. Con crear=false no crea nada en Drive (para listados y vista previa). */
+  function drvLeerBios(c,crear){
+    return drvCarpeta(c,c.nombreDatos||'Datos',crear).then(function(carpeta){
+      if(!carpeta){if(!crear)return {carpeta:null,fileId:null,mapa:{},texto:''};throw new Error('no se encontró la carpeta Datos');}
       return drvArchivo(c,carpeta,'biografias.json').then(function(ex){
-        if(!ex)return {carpeta:carpeta,fileId:null,mapa:{}};
+        if(!ex)return {carpeta:carpeta,fileId:null,mapa:{},texto:''};
         return drvFetch(c,DRV+'/drive/v3/files/'+ex.id+'?alt=media').then(function(r){
           if(!r.ok)throw new Error('Drive respondió '+r.status+' al leer biografias.json');
           return r.text();
         }).then(function(t){
           var mapa={};
           if(t.trim()){
-            var x=null;try{x=JSON.parse(t);}catch(er){}
+            var x=null;try{x=JSON.parse(t.replace(/^\uFEFF/,''));}catch(er){}
             /* si el archivo existe pero no se entiende, se falla: así nunca se sobrescribe con uno casi vacío */
-            if(!x||typeof x!=='object'||!x.biografias||typeof x.biografias!=='object')throw new Error('biografias.json no tiene el formato esperado; no se modifica');
+            if(!x||typeof x!=='object'||!x.biografias||typeof x.biografias!=='object'||Array.isArray(x.biografias))throw new Error('biografias.json no tiene el formato esperado; no se modifica');
             mapa=x.biografias;
           }
-          return {carpeta:carpeta,fileId:ex.id,mapa:mapa};
+          return {carpeta:carpeta,fileId:ex.id,mapa:mapa,texto:t};
         });
       });
-    }).then(function(d){
+    });
+  }
+  function drvEscribirBios(c,d){
+    var blob=new Blob([JSON.stringify({version:1,biografias:d.mapa})],{type:'application/json'});
+    return drvSubir(c,d.carpeta,'biografias.json',blob,'application/json',d.fileId);
+  }
+  function drvGuardarBio(c,id,e){
+    return drvLeerBios(c,true).then(function(d){
       d.mapa[id]=e;   /* se vuelve a leer y solo se cambia la entrada de esta persona: dos personas no se pisan */
-      var blob=new Blob([JSON.stringify({version:1,biografias:d.mapa})],{type:'application/json'});
-      return drvSubir(c,d.carpeta,'biografias.json',blob,'application/json',d.fileId);
+      return drvEscribirBios(c,d);
     });
   }
   function dataUrlABlob(u){
@@ -1181,6 +1214,259 @@ return s;
       $('dlg').close();   /* guardada: se cierra la ficha */
       repintarAvisos();
     }).catch(function(err){bioEst(textoErrorGuardar(err,'No se pudo guardar: '));}).then(function(){GUARDANDO=false;$('bioGuardar').disabled=false;$('bioCancelar').disabled=false;});
+  });
+
+  /* ===== Biografías en bloque: importación, listado y plantilla (SOLO archivero) =====
+     Exige que la app exponga linajesEsArchivero(). Si no existe, el apartado no se muestra a nadie. */
+  var IMP_MAX_BYTES=10*1024*1024, IMP=null, BH_OCUPADO=false;
+  var IMP_EXTRAS=['reinado','reino','padre','madre','sobrenombre'];
+  function esArchivero(){var o=opener_();try{return !!(o&&typeof o.linajesEsArchivero==='function'&&o.linajesEsArchivero()===true);}catch(e){return false;}}
+  function bhEst(t){$('bhEst').textContent=t||'';}
+  function bhCerrarPrevia(){IMP=null;$('bhPrevia').hidden=true;$('bhPrevia').innerHTML='';}
+  function pintarHerrBio(){
+    var ver=CARGADO&&esArchivero();
+    $('bioHerr').hidden=!ver;
+    if(!ver&&!BH_OCUPADO){bhCerrarPrevia();bhEst('');}
+  }
+  function descargar(nombre,contenido,tipo){
+    var u=URL.createObjectURL(new Blob([contenido],{type:tipo})),a=document.createElement('a');
+    a.href=u;a.download=nombre;document.body.appendChild(a);a.click();a.remove();
+    setTimeout(function(){URL.revokeObjectURL(u);},60000);
+  }
+  function sello(conHora){
+    var d=new Date(),z=function(n){return (n<10?'0':'')+n;},f=d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate());
+    return conHora?f+'_'+z(d.getHours())+z(d.getMinutes())+z(d.getSeconds()):f;
+  }
+  function tiene(m,id){return Object.prototype.hasOwnProperty.call(m,id)&&!!m[id]&&typeof m[id].texto==='string'&&!!m[id].texto.trim();}
+  /* Reyes y personajes de la Galería, una fila por persona */
+  function censo(){
+    var m=Object.create(null),l=[];
+    function de(r){var x=m[r.id];if(!x){x=m[r.id]={id:r.id,nombre:r.nombre,nac:r.nac,def:r.def,vivo:r.vivo,reinados:[],cats:[],personaje:false};l.push(x);}return x;}
+    Object.keys(REINOS).forEach(function(n){REINOS[n].forEach(function(r){de(r).reinados.push(r.titulo+' de '+r.reino+' ('+r.desde+'-'+r.hasta+')');});});
+    PERS.forEach(function(r){var x=de(r);x.personaje=true;x.cats=r.cats;});
+    return l.sort(function(a,b){return a.nombre.localeCompare(b.nombre,'es');});
+  }
+  function nombresArbol(){
+    var m=Object.create(null);
+    PERSONAS_BRUTAS.forEach(function(p){if(p&&p.ID!==undefined&&p.ID!==null)m[String(p.ID)]=nombreDe(p);});
+    return m;
+  }
+  function celdaCsv(v){
+    var t=String(v===null||v===undefined?'':v);
+    if(/^[=+\-@\t\r]/.test(t))t="'"+t;
+    return '"'+t.replace(/"/g,'""')+'"';
+  }
+  function listadoCsv(mapa){
+    var gente=censo(),vistos=Object.create(null),nombres=nombresArbol();
+    var filas=[['ID','Nombre','Tiene biografía','Tipo','Reinados','Categorías','Nacimiento','Defunción','Caracteres','Fuente','Fecha','Autor']];
+    function fila(x,tipo){
+      var si=tiene(mapa,x.id),b=si?mapa[x.id]:{};
+      return [x.id,x.nombre,si?'SÍ':'NO',tipo,(x.reinados||[]).join(' | '),(x.cats||[]).join(' | '),x.nac,x.def,si?b.texto.length:0,b.fuente,String(b.fecha||'').slice(0,10),b.autor];
+    }
+    gente.sort(function(a,b){return tiene(mapa,a.id)-tiene(mapa,b.id);});   /* primero los que faltan */
+    var con=0;
+    gente.forEach(function(x){
+      vistos[x.id]=1;if(tiene(mapa,x.id))con++;
+      var rey=x.reinados.length>0;
+      filas.push(fila(x,rey&&x.personaje?'Rey/Reina y personaje':(rey?'Rey/Reina':'Personaje')));
+    });
+    Object.keys(mapa).forEach(function(id){
+      if(!vistos[id]&&tiene(mapa,id))filas.push(fila({id:id,nombre:nombres[id]||''},id in nombres?'Fuera de la Galería':'ID que no está en el árbol'));
+    });
+    return {csv:'﻿'+filas.map(function(f){return f.map(celdaCsv).join(';');}).join('\r\n')+'\r\n',total:gente.length,con:con};
+  }
+  function plantillaDe(mapa){
+    var b={},n=0;
+    censo().forEach(function(x){
+      if(tiene(mapa,x.id))return;
+      var d=x.reinados.slice();
+      if(x.cats.length)d.push(x.cats.join(', '));
+      var v=aniosTxt(x.nac,x.def,x.vivo);if(v)d.push(v);
+      b[x.id]={nombre:x.nombre,datos:d.join(' · '),texto:'',fuente:''};n++;
+    });
+    return {json:JSON.stringify({version:1,biografias:b},null,2),n:n};
+  }
+  /* IDs escritos dos veces dentro de "biografias" (JSON.parse se quedaría con el último sin avisar). El texto ya es JSON válido. */
+  function idsRepetidos(t){
+    var re=/"(?:[^"\\]|\\.)*"|[{}\[\]:,]/g,m,pila=[],ult=null,vistos=Object.create(null),rep=Object.create(null);
+    while((m=re.exec(t))){
+      var k=m[0];
+      if(k==='{'||k==='['){pila.push(ult);ult=null;}
+      else if(k==='}'||k===']'){pila.pop();ult=null;}
+      else if(k===':'){
+        if(ult!==null&&pila.length===2&&pila[1]==='biografias'){if(vistos[ult])rep[ult]=1;vistos[ult]=1;}
+      }else if(k===',')ult=null;
+      else{try{ult=JSON.parse(k);}catch(e){ult=null;}}
+    }
+    return rep;
+  }
+  function palabras(n){return sin(n).split(/[^a-z0-9]+/).filter(function(w){return w.length>2&&!/^(del|las|los|don|dona|san|santa|[ivx]+)$/.test(w);});}
+  /* Valida el texto del archivo contra las personas del árbol. Lanza un error si el archivo entero no vale. */
+  function validarImport(texto,nombres,enGaleria,autor){
+    texto=texto.replace(/^﻿/,'');
+    var x;
+    try{x=JSON.parse(texto);}catch(e){
+      var p=/position (\d+)/.exec(e.message),l=/line (\d+)/.exec(e.message),donde='';
+      if(l)donde=' (línea '+l[1]+')';else if(p)donde=' (línea '+texto.slice(0,+p[1]).split('\n').length+')';
+      throw new Error('El archivo no es un JSON válido'+donde+'. Detalle: '+e.message);
+    }
+    if(!x||typeof x!=='object'||Array.isArray(x)||!x.biografias||typeof x.biografias!=='object'||Array.isArray(x.biografias))throw new Error('Falta el objeto "biografias". El formato es {"version":1,"biografias":{"ID":{"texto":"…"}}}.');
+    if(x.version!==undefined&&x.version!==1)throw new Error('"version" debe ser el número 1.');
+    var rep=idsRepetidos(texto),res={entradas:Object.create(null),ids:[],rechazadas:[],avisos:[],vacias:0},ahora=new Date().toISOString();
+    Object.keys(x.biografias).forEach(function(id){
+      var v=x.biografias[id],conocido=id in nombres,quien=(conocido&&nombres[id])||(v&&typeof v.nombre==='string'&&v.nombre)||'sin nombre';
+      function no(m){res.rechazadas.push({id:id,nombre:quien,motivo:m});}
+      function aviso(m){res.avisos.push({id:id,nombre:quien,motivo:m});}
+      if(!v||typeof v!=='object'||Array.isArray(v)){no('la entrada no es un objeto { }');return;}
+      if(v.texto===undefined||v.texto===null||(typeof v.texto==='string'&&!v.texto.trim())){res.vacias++;return;}
+      if(typeof v.texto!=='string'){no('"texto" no es texto');return;}
+      if(rep[id]){no('ID repetido en el archivo');return;}
+      if(!conocido){no('el ID no existe en el árbol');return;}
+      var malo=['fuente','autor'].concat(IMP_EXTRAS).filter(function(k){return v[k]!==undefined&&v[k]!==null&&typeof v[k]!=='string';})[0];
+      if(malo){no('"'+malo+'" no es texto');return;}
+      var t=v.texto.replace(/\r\n?/g,'\n').trim();
+      if(t.length>BIO_MAX){no('texto demasiado largo: '+t.length+' caracteres (máximo '+BIO_MAX+')');return;}
+      if(t.indexOf('�')>=0){no('el texto tiene caracteres estropeados (�)');return;}
+      if(typeof v.nombre==='string'&&v.nombre.trim()&&nombres[id]){
+        var a=palabras(v.nombre),b=palabras(nombres[id]);
+        if(a.length&&b.length&&!a.some(function(w){return b.indexOf(w)>=0;})){no('el ID es de «'+nombres[id]+'» pero el archivo dice «'+v.nombre.trim()+'»');return;}
+        if(sin(v.nombre).replace(/\s+/g,' ').trim()!==sin(nombres[id]).replace(/\s+/g,' ').trim())aviso('en el archivo se llama «'+v.nombre.trim()+'»');
+      }
+      var fu=(v.fuente||'').trim();
+      if(fu.length>300){fu=fu.slice(0,300);aviso('fuente recortada a 300 caracteres');}
+      var fe=ahora;
+      if(v.fecha!==undefined&&v.fecha!==null&&v.fecha!==''){
+        var d=new Date(v.fecha);
+        if(typeof v.fecha==='string'&&/^\d{4}-\d{2}-\d{2}/.test(v.fecha)&&!isNaN(d))fe=d.toISOString();
+        else aviso('fecha no válida: se pone la de hoy');
+      }
+      var e={texto:t,fuente:fu,fecha:fe,autor:((v.autor||'').trim()||autor||'').slice(0,200)};
+      IMP_EXTRAS.forEach(function(k){if(typeof v[k]==='string')e[k]=v[k].trim().slice(0,200);});
+      if(!enGaleria[id])aviso('no es rey ni personaje relevante: se guarda pero no se verá en la Galería');
+      res.entradas[id]=e;res.ids.push(id);
+    });
+    return res;
+  }
+  /* Biografías recién leídas. Nunca devuelve una lista vacía por error: si no se pueden leer, falla. */
+  function bhLeer(){
+    return drvPermiso(SIN_RESPUESTA_BIO).then(function(c){
+      if(c)return drvReintentar(function(){return drvLeerBios(c,false);},2).then(function(d){return {c:c,mapa:d.mapa};});
+      var o=opener_();
+      if(!o||typeof o.linajesBiografiasCargar!=='function')throw new Error('actualiza la app para usar esta función.');
+      return conLimite(o.linajesBiografiasCargar(),60000,SIN_RESPUESTA_BIO).then(function(m){
+        if(!m||typeof m!=='object')throw new Error('no se han podido leer las biografías.');
+        return {c:null,mapa:m};
+      });
+    });
+  }
+  function bhOcupado(v){
+    BH_OCUPADO=v;
+    Array.prototype.forEach.call(document.querySelectorAll('#bioHerr button'),function(b){b.disabled=v;});
+  }
+  function bhTarea(msg,fn){
+    if(BH_OCUPADO)return;
+    bhOcupado(true);bhEst(msg);
+    asegurarDrive().then(function(ok){if(!ok)throw new Error(SIN_DRIVE);return fn();})
+      .catch(function(e){
+        var m=e&&e.message?e.message:String(e);
+        bhEst(m===SIN_DRIVE?'Falta conectar con Drive: toca «Conectar con Drive» en la barra de arriba, o conéctate desde la app.':m==='sesion_caducada'?'La sesión de Google ha caducado. Confírmala en la app y vuelve a intentarlo.':'No se pudo completar: '+m);
+      }).then(function(){bhOcupado(false);});
+  }
+  $('bhListado').addEventListener('click',function(){
+    if(!esArchivero()){pintarHerrBio();return;}
+    bhTarea('Preparando el listado…',function(){
+      return bhLeer().then(function(d){
+        var r=listadoCsv(d.mapa);
+        descargar('quien-tiene-biografia_'+sello()+'.csv',r.csv,'text/csv;charset=utf-8');
+        bhEst('Listado descargado: '+r.total+' en la Galería · '+r.con+' con biografía · '+(r.total-r.con)+' sin biografía.');
+      });
+    });
+  });
+  $('bhPlantilla').addEventListener('click',function(){
+    if(!esArchivero()){pintarHerrBio();return;}
+    bhTarea('Preparando la plantilla…',function(){
+      return bhLeer().then(function(d){
+        var r=plantillaDe(d.mapa);
+        if(!r.n){bhEst('No falta ninguna biografía.');return;}
+        descargar('biografias-pendientes_'+sello()+'.json',r.json,'application/json');
+        bhEst('Plantilla descargada con '+r.n+' personas sin biografía.');
+      });
+    });
+  });
+  $('bhImportar').addEventListener('click',function(){
+    if(!esArchivero()){pintarHerrBio();return;}
+    $('bhFile').click();
+  });
+  function listaPrevia(titulo,items,abierta){
+    if(!items.length)return '';
+    return '<details'+(abierta?' open':'')+'><summary>'+esc(titulo)+' ('+items.length+')</summary><ul>'+items.map(function(t){return '<li>'+esc(t)+'</li>';}).join('')+'</ul></details>';
+  }
+  function pintarPrevia(r,mapa,nombres){
+    var nuevas=[],pisan=[];
+    r.ids.forEach(function(id){(tiene(mapa,id)?pisan:nuevas).push((nombres[id]||'sin nombre')+' · ID '+id);});
+    function linea(x){return x.nombre+' · ID '+x.id+': '+x.motivo;}
+    var p=$('bhPrevia');
+    p.innerHTML='<b>«'+esc(IMP.archivo)+'»: todavía no se ha guardado nada.</b><br>'+
+      nuevas.length+' nuevas · '+pisan.length+' se machacarán · '+r.rechazadas.length+' rechazadas · '+r.vacias+' sin texto (se ignoran)'+
+      listaPrevia('Rechazadas',r.rechazadas.map(linea),true)+listaPrevia('Avisos',r.avisos.map(linea),true)+
+      listaPrevia('Se machacarán',pisan)+listaPrevia('Nuevas',nuevas)+
+      '<div class="acc">'+(r.ids.length?'<button type="button" class="pill prim" id="bhOk">Importar '+r.ids.length+(r.ids.length===1?' biografía':' biografías')+'</button>':'')+'<button type="button" class="pill" id="bhNo">Cancelar</button></div>';
+    p.hidden=false;
+  }
+  $('bhFile').addEventListener('change',function(ev){
+    var f=ev.target.files&&ev.target.files[0];ev.target.value='';
+    if(!f||!esArchivero())return;
+    bhCerrarPrevia();
+    bhTarea('Comprobando el archivo…',function(){
+      if(f.size>IMP_MAX_BYTES)throw new Error('el archivo pesa más de 10 MB. Divídelo.');
+      return f.arrayBuffer().then(function(buf){
+        var texto;
+        try{texto=new TextDecoder('utf-8',{fatal:true}).decode(buf);}catch(e){throw new Error('el archivo no está en UTF-8. Guárdalo con esa codificación.');}
+        return drvPermiso(SIN_RESPUESTA_BIO).then(function(c){
+          if(!c)throw new Error('actualiza la app para poder importar.');
+          if(!c.puedeBio||!esArchivero())throw new Error('solo el Archivero puede importar biografías.');
+          return drvReintentar(function(){return drvLeerBios(c,false);},2).then(function(d){
+            var nombres=nombresArbol(),galeria=Object.create(null);
+            censo().forEach(function(x){galeria[x.id]=1;});
+            var r=validarImport(texto,nombres,galeria,c.autor);
+            IMP={archivo:f.name,res:r};
+            pintarPrevia(r,d.mapa,nombres);
+            bhEst(r.ids.length?'Revisa el resumen y confirma.':'No hay ninguna biografía que importar.');
+          });
+        });
+      });
+    });
+  });
+  function importar(){
+    if(!IMP||!IMP.res.ids.length||GUARDANDO)return;
+    var imp=IMP,copiada=false,total=0,pisadas=0,final=null;
+    bhTarea('Importando… no cierres esta pestaña.',function(){
+      GUARDANDO=true;
+      return drvPermiso(SIN_RESPUESTA_BIO).then(function(c){
+        if(!c||!c.puedeBio||!esArchivero())throw new Error('solo el Archivero puede importar biografías.');
+        return drvReintentar(function(){
+          return drvLeerBios(c,true).then(function(d){
+            if(!copiada){
+              if(d.texto.trim())descargar('biografias-copia_'+sello(true)+'.json',d.texto,'application/json');
+              copiada=true;
+              pisadas=imp.res.ids.filter(function(id){return tiene(d.mapa,id);}).length;
+            }
+            imp.res.ids.forEach(function(id){d.mapa[id]=imp.res.entradas[id];});
+            return drvEscribirBios(c,d).then(function(){final=d.mapa;total=imp.res.ids.length;});
+          });
+        },2);
+      }).then(function(){
+        var m={};Object.keys(final).forEach(function(k){if(final[k]&&typeof final[k].texto==='string')m[k]=final[k];});
+        BIOS=m;BIOS_OK=true;BIOS_FIABLES=true;
+        bhCerrarPrevia();repintarAvisos();
+        bhEst('Importación terminada: '+(total-pisadas)+' nuevas y '+pisadas+' reemplazadas. Se ha descargado la copia de seguridad del archivo anterior.');
+      }).then(function(){GUARDANDO=false;},function(e){GUARDANDO=false;throw e;});
+    });
+  }
+  $('bhPrevia').addEventListener('click',function(ev){
+    var t=ev.target;
+    if(t.closest('#bhOk'))importar();
+    else if(t.closest('#bhNo')&&!BH_OCUPADO){bhCerrarPrevia();bhEst('Importación cancelada.');}
   });
 
   /* ===== Buscar una biografía breve en Wikipedia (es) ===== */
@@ -1404,7 +1690,7 @@ return s;
   }
   function actualizarDrive(){
     return leerDrive().then(function(v){
-      var cambio=(v!==DRIVE);DRIVE=v;pintarDrive();
+      var cambio=(v!==DRIVE);DRIVE=v;pintarDrive();pintarHerrBio();
       if(cambio){permisosUI();if(v===true&&CARGADO&&!GUARDANDO)refrescar();}
     });
   }
