@@ -4284,7 +4284,14 @@ return sPersonas(ids,opciones);
 function leerEstadoANOCALC(){return new Promise(function(res){if(!db||!db.objectStoreNames.contains(CFG)){res({datosVersion:0,calculoVersion:0});return;}var r=db.transaction(CFG,'readonly').objectStore(CFG).get('anocalcEstado');r.onsuccess=function(){var e=r.result||{};res({datosVersion:Number(e.datosVersion)||0,calculoVersion:Number(e.calculoVersion)||0});};r.onerror=function(){res({datosVersion:0,calculoVersion:0});};});}
 function anocalcPendiente(){return leerEstadoANOCALC().then(function(e){return e.datosVersion!==e.calculoVersion;});}
 /* ===== REGISTRO DE CAMBIOS MULTIUSUARIO ===== */
-var CAMPOS_CONYUGE=['M1','M2','M3','M4','M5','M6'];
+/* Máximo de cónyuges por ficha. Era 6; subido a 12 para casos como Enrique VIII
+   sin emborronar el formulario: ahí se pre-renderizan los 12 huecos pero solo se
+   muestran los llenos + 1, y un botón «Añadir otro cónyuge» revela el siguiente.
+   Todo el código itera CAMPOS_CONYUGE / CONYUGES_N, así que subir este número
+   propaga automáticamente árbol, póster, GEDCOM, ANOCALC, reciprocidad, etc. */
+var MAX_CONYUGES=12;
+var CAMPOS_CONYUGE=(function(){var a=[];for(var i=1;i<=MAX_CONYUGES;i++)a.push('M'+i);return a;})();
+var CONYUGES_N=CAMPOS_CONYUGE.map(function(c){return parseInt(c.slice(1),10);});
 var CAMBIOS_STORE='cambios';
 var CAMBIOS_ESTADO='pendiente';
 var CAMBIOS_HISTORIAL='historial';
@@ -4295,6 +4302,8 @@ FOTO_BASE:'Foto basada en (ID)',FOTO_RECON:'Imagen reconstruida',ID:'ID',NOMBRE:
 DEFD:'Día de defunción',DEFM:'Mes de defunción',DEFA:'Año de defunción',LUGARNAC:'Lugar de nacimiento',LUGARDEF:'Lugar de defunción',PADRE:'Padre',MADRE:'Madre',M1:'Cónyuge 1',M2:'Cónyuge 2',M3:'Cónyuge 3',M4:'Cónyuge 4',M5:'Cónyuge 5',M6:'Cónyuge 6',
 ML1:'Lugar matrimonio 1',MF1:'Fecha matrimonio 1',ML2:'Lugar matrimonio 2',MF2:'Fecha matrimonio 2',ML3:'Lugar matrimonio 3',MF3:'Fecha matrimonio 3',ML4:'Lugar matrimonio 4',MF4:'Fecha matrimonio 4',ML5:'Lugar matrimonio 5',MF5:'Fecha matrimonio 5',ML6:'Lugar matrimonio 6',MF6:'Fecha matrimonio 6',FALLECIDO:'Estado fallecimiento',FOTO:'Fotografía',TIENEFOTO:'Tiene foto',APROX:'Año aproximado',MotivoAprox:'Motivo del año aproximado',OBSERVACIONES:'Observaciones',NoVISIBLE:'Visibilidad',ETIQUETAS:'Etiquetas',BORRAR:'Marcada para borrar',REVISADA:'Ficha revisada'
 };
+/* Etiquetas de los campos de cónyuge M7..M<MAX_CONYUGES> (M1-M6 ya están arriba). */
+(function(){for(var _ci=7;_ci<=MAX_CONYUGES;_ci++){CAMBIOS_LABELS['M'+_ci]='Cónyuge '+_ci;CAMBIOS_LABELS['ML'+_ci]='Lugar matrimonio '+_ci;CAMBIOS_LABELS['MF'+_ci]='Fecha matrimonio '+_ci;}})();
 function clonarPersona(p){if(!p)return null;var o={};Object.keys(p).forEach(function(k){var v=p[k];if(v instanceof Date)o[k]=new Date(v.getTime());else if(Array.isArray(v))o[k]=v.slice();else if(v&&typeof v==='object')o[k]=JSON.parse(JSON.stringify(v));else o[k]=v;});return o;}
 function mapaPersonas(arr){var m={};(arr||[]).forEach(function(p){if(p&&p.ID)m[p.ID]=clonarPersona(p);});return m;}
 function valorCambio(v,campo){if(v===null||v===undefined||v==='')return campo==='FOTO'?'sin foto':'(vacío)';if(typeof v==='boolean')return v?'Sí':'No';if(campo==='FOTO'||/^data:image\//i.test(String(v)))return 'foto';var t=String(v).replace(/\s+/g,' ').trim();if(!t)return '(vacío)';return t.length>80?t.slice(0,80)+'…':t;}
@@ -4543,7 +4552,7 @@ async function sincronizarCambiosDriveInterno(forzar,mostrarProgreso){if(!driveR
 if(forzar)toast('Conecta primero Google Drive para sincronizar cambios',true);return;}
 if(mostrarProgreso)mostrarProgresoDrive('Comprobando cambios pendientes en Drive...','camSyncProgresoWrap');
 try{await refrescarCambiosDesdeDrive();var e=document.getElementById('cambiosEstadoSync');if(e)e.textContent='Sincronizado con Google Drive · '+new Date().toLocaleTimeString('es-ES');actualizarContadorCambios();registrarSincronizacionDrive();if(document.getElementById('vCam').classList.contains('active'))mostrarCambios('pendientes');if(mostrarProgreso)ocultarProgresoDrive('camSyncProgresoWrap');if(forzar)toast('Cambios sincronizados con Google Drive');}catch(err){if(mostrarProgreso)ocultarProgresoDrive('camSyncProgresoWrap');var e=document.getElementById('cambiosEstadoSync');if(e)e.textContent='Pendiente de sincronizar con Drive';if(forzar)toast('No se pudieron sincronizar los cambios: '+err.message,true);}}
-function lAll(){return new Promise(function(res,rej){var r=db.transaction(ST,'readonly').objectStore(ST).getAll();r.onsuccess=function(){var limpia = r.result.map(function(p) {['ID','APROX','MotivoAprox','NoVISIBLE','APELLIDO1','APELLIDO2','NOMBRE','PADRE','MADRE','LUGARNAC','LUGARDEF','OBSERVACIONES','SEXO','FechaEdicion','M1','MF1','ML1','M2','MF2','ML2','M3','MF3','ML3','M4','MF4','ML4','M5','MF5','ML5','M6','MF6','ML6','FALLECIDO','FOTO','TIENEFOTO','FOTO_FECHA','FOTO_RECON','FOTO_BASE','ANOCALC','ANOCALC_MOTIVO','ANOCALC_DISTANCIA','ETIQUETAS','LUGARCALC','LUGARCALC_CONFIANZA','LUGARCALC_MOTIVO','BORRAR','REVISADA'].forEach(function(k) {if(p[k] === null || p[k] === undefined) p[k] = '';if(typeof p[k] !== 'string') p[k] = String(p[k]);});return p;});res(limpia);};r.onerror=function(){rej(r.error);};});}
+function lAll(){return new Promise(function(res,rej){var r=db.transaction(ST,'readonly').objectStore(ST).getAll();r.onsuccess=function(){var limpia = r.result.map(function(p) {['ID','APROX','MotivoAprox','NoVISIBLE','APELLIDO1','APELLIDO2','NOMBRE','PADRE','MADRE','LUGARNAC','LUGARDEF','OBSERVACIONES','SEXO','FechaEdicion','M1','MF1','ML1','M2','MF2','ML2','M3','MF3','ML3','M4','MF4','ML4','M5','MF5','ML5','M6','MF6','ML6','M7','MF7','ML7','M8','MF8','ML8','M9','MF9','ML9','M10','MF10','ML10','M11','MF11','ML11','M12','MF12','ML12','FALLECIDO','FOTO','TIENEFOTO','FOTO_FECHA','FOTO_RECON','FOTO_BASE','ANOCALC','ANOCALC_MOTIVO','ANOCALC_DISTANCIA','ETIQUETAS','LUGARCALC','LUGARCALC_CONFIANZA','LUGARCALC_MOTIVO','BORRAR','REVISADA'].forEach(function(k) {if(p[k] === null || p[k] === undefined) p[k] = '';if(typeof p[k] !== 'string') p[k] = String(p[k]);});return p;});res(limpia);};r.onerror=function(){rej(r.error);};});}
 function cargarCarpetaDocumentos(){return new Promise(function(res){
 /* La configuración local solo sirve como caché. La fuente común es Drive. */
 driveRootFolderId=DEFAULT_DRIVE_ROOT_FOLDER_ID||null;
@@ -8231,7 +8240,7 @@ if(fam&&p){var et=String(p.ETIQUETAS||'').split(/[;,|]/).map(function(x){return 
 var sel=document.getElementById('wdParejaSel');
 if(sel){
 var h='';
-if(p)['M1','M2','M3','M4','M5','M6'].forEach(function(c,i){var q=p[c]&&PI[p[c]];if(q)h+='<option value="'+(i+1)+'">'+esc(fn(q).trim())+(p['MF'+(i+1)]?' ('+esc(p['MF'+(i+1)])+')':'')+'</option>';});
+if(p)CAMPOS_CONYUGE.forEach(function(c,i){var q=p[c]&&PI[p[c]];if(q)h+='<option value="'+(i+1)+'">'+esc(fn(q).trim())+(p['MF'+(i+1)]?' ('+esc(p['MF'+(i+1)])+')':'')+'</option>';});
 sel.innerHTML=h||'<option value="">La persona activa no tiene cónyuges</option>';
 }
 var ev=document.getElementById('wdEvLugar');
@@ -8577,7 +8586,7 @@ if(!h)return;
 if(h.PADRE===id)out.push({id:hid,tipo:'hijo',delta:stats.padre.media,coste:stats.padre.desv});
 else if(h.MADRE===id)out.push({id:hid,tipo:'hijo',delta:stats.madre.media,coste:stats.madre.desv});
 });
-[['M1','MF1'],['M2','MF2'],['M3','MF3'],['M4','MF4'],['M5','MF5'],['M6','MF6']].forEach(function(par){
+CAMPOS_CONYUGE.map(function(c){return [c,'MF'+c.slice(1)];}).forEach(function(par){
 if(p[par[0]]&&PI[p[par[0]]]){
 var fechaM=extraerAnioTexto(p[par[1]])!==null;
 out.push({id:p[par[0]],tipo:'conyuge',delta:0,coste:fechaM?stats.conyuge.desv:stats.conyuge.desv*ANOCALC_FACTOR_CONYUGE_SIN_FECHA});
@@ -8737,7 +8746,7 @@ var yC=valorNodo[cid];
 acota(yC-ANOCALC_LIMITES.difEdadConyugesPlausible,yC+ANOCALC_LIMITES.difEdadConyugesPlausible);
 }
 });
-[['M1','MF1'],['M2','MF2'],['M3','MF3'],['M4','MF4'],['M5','MF5'],['M6','MF6']].forEach(function(par){
+CAMPOS_CONYUGE.map(function(c){return [c,'MF'+c.slice(1)];}).forEach(function(par){
 var anioMat=extraerAnioTexto(p[par[1]]);
 if(anioMat!==null)acota(null,anioMat-ANOCALC_LIMITES.edadMinConyuge);
 });
@@ -8861,7 +8870,7 @@ sumaValor+=peso*valorNodo[vecinoId];
 fuentes++;
 detalle.push({tipo:etiqueta+(contam?' (dato contaminado, peso reducido)':''),id:vecinoId,peso:peso});
 };
-[['M1','MF1'],['M2','MF2'],['M3','MF3'],['M4','MF4'],['M5','MF5'],['M6','MF6']].forEach(function(par){
+CAMPOS_CONYUGE.map(function(c){return [c,'MF'+c.slice(1)];}).forEach(function(par){
 var cid=p[par[0]];
 if(!cid)return;
 var fechaConocida=extraerAnioTexto(p[par[1]])!==null;
@@ -9332,7 +9341,7 @@ if(p.PADRE&&PI[p.PADRE])out.push({id:p.PADRE,tipo:'padre'});
 if(p.MADRE&&PI[p.MADRE])out.push({id:p.MADRE,tipo:'madre'});
 (HD[id]||[]).forEach(function(hid){if(PI[hid])out.push({id:hid,tipo:'hijo'});});
 gHerm(id).forEach(function(h){if(h.ID!==id)out.push({id:h.ID,tipo:'hermano/a'});});
-[1,2,3,4,5,6].forEach(function(n){var cid2=p['M'+n];if(cid2&&PI[cid2])out.push({id:cid2,tipo:'cónyuge'});});
+CONYUGES_N.forEach(function(n){var cid2=p['M'+n];if(cid2&&PI[cid2])out.push({id:cid2,tipo:'cónyuge'});});
 return out;
 }
 /* BFS multiorigen por niveles: arranca desde todas las personas con lugar
@@ -9998,7 +10007,7 @@ if(PI[id])conflictos.push(id+': ya existe en el árbol ('+nom(PI[id])+')');
 else if(resSet[id])conflictos.push(id+': ya está reservado en Drive');
 else if(pendSet[id])conflictos.push(id+': lo usa una propuesta pendiente de un Cronista');
 });
-var REFS=['PADRE','MADRE','M1','M2','M3','M4','M5','M6'];
+var REFS=['PADRE','MADRE'].concat(CAMPOS_CONYUGE);
 mios.forEach(function(c){
 if(c.tipo==='eliminar')return;
 (c.campos||[]).forEach(function(k){
@@ -10752,18 +10761,38 @@ var b=linkFieldHtml(p,'M'+n,'Cónyuge '+n,p.SEXO==='Hombre'?'Mujer':(p.SEXO==='M
 b+='<div class="ef-row"><div class="ef-field"><span class="ef-label">Lugar matrimonio '+n+'</span><input class="ef-input" id="ef-ml'+n+'" value="'+escAttr(p['ML'+n])+'"></div><div class="ef-field"><span class="ef-label">Fecha matrimonio '+n+'</span><input class="ef-input" id="ef-mf'+n+'" value="'+escAttr(fFechaMatrimonio(p['MF'+n]))+'" placeholder="dd/mm/aaaa"></div></div>';
 return b;
 };
-var conyLlenosN=[1,2,3,4,5,6].filter(function(n){return p['M'+n]&&PI[p['M'+n]];});
-var conyVisibles=Math.min(6,conyLlenosN.length+1);
-for(var _cn=1;_cn<=conyVisibles;_cn++)h+=bloqueConyugeEdit(_cn);
-if(conyVisibles<6){
-h+='<details class="ef-conyuges-extra"><summary>Más huecos de cónyuge ('+(6-conyVisibles)+')</summary>';
-for(var _cn2=conyVisibles+1;_cn2<=6;_cn2++)h+=bloqueConyugeEdit(_cn2);
-h+='</details>';
+var conyLlenosN=CONYUGES_N.filter(function(n){return p['M'+n]&&PI[p['M'+n]];});
+var conyVisibles=Math.min(MAX_CONYUGES,conyLlenosN.length+1);
+/* Se pre-renderizan TODOS los huecos (hasta MAX_CONYUGES) pero solo se muestran los
+   llenos + 1. Los demás quedan ocultos y se revelan uno a uno con «Añadir otro cónyuge»,
+   así la vista no se emborrona aunque el máximo sea alto. Todos los inputs existen
+   siempre, así guardarSeccionFamilia los lee sin perder ningún valor. */
+for(var _cn=1;_cn<=MAX_CONYUGES;_cn++){
+h+='<div class="ef-cony-bloque" data-cn="'+_cn+'" style="'+(_cn<=conyVisibles?'':'display:none')+'">'+bloqueConyugeEdit(_cn)+'</div>';
+}
+if(conyVisibles<MAX_CONYUGES){
+h+='<div style="margin-top:2px"><button type="button" class="ef-btn ghost" id="efConyAddBtn" onclick="efConyAnadirOtro()"><i class="fa-solid fa-plus"></i> Añadir otro cónyuge</button></div>';
 }
 h+=htmlAmigosEdit(id);
 h+=htmlFusionFamiliaEdit(id,p);
 h+='<div style="display:flex;gap:8px;margin-top:12px"><button type="button" class="ef-btn ghost" onclick="cancelarEdicionSeccion(\''+safeId(id)+'\',\'familia\')">Cancelar</button><button type="button" class="ef-btn save" onclick="guardarSeccionFamilia(\''+safeId(id)+'\',this)"><i class="fa-solid fa-check"></i> Guardar</button></div>';
 return h;
+}
+/* Revela el siguiente hueco de cónyuge oculto (pre-renderizado) y oculta el botón
+   «Añadir otro cónyuge» cuando ya no quedan huecos por mostrar. Mueve el foco al
+   primer elemento accionable del hueco recién revelado para que se note. */
+function efConyAnadirOtro(){
+var bloques=document.querySelectorAll('.ef-cony-bloque');
+var revelado=null;
+for(var i=0;i<bloques.length;i++){
+if(bloques[i].style.display==='none'){bloques[i].style.display='';revelado=bloques[i];break;}
+}
+if(!revelado){var b=document.getElementById('efConyAddBtn');if(b)b.style.display='none';return;}
+var quedan=Array.prototype.some.call(bloques,function(b2){return b2.style.display==='none';});
+if(!quedan){var b3=document.getElementById('efConyAddBtn');if(b3)b3.style.display='none';}
+var foc=revelado.querySelector('button, input, [tabindex]');
+if(foc){try{foc.focus();}catch(e){}}
+revelado.scrollIntoView({behavior:'smooth',block:'nearest'});
 }
 /* ===== SEXO OBLIGATORIO EN FICHAS NUEVAS =====
    Las fichas que se acaban de crear (persona nueva, vinculada, descendiente o amigo) se apuntan aqui.
@@ -10901,10 +10930,10 @@ var p=PI[id];
 if(!p){toast('Registro no encontrado',true);finOperacionFicha(btn);return;}
 var antesCambio=clonarPersona(p);
 var antesGuardadoParcial=mapaPersonas(D);
-[1,2,3,4,5,6].forEach(function(n){
+CONYUGES_N.forEach(function(n){
 p['ML'+n]=leerCampo('ef-ml'+n);p['MF'+n]=leerCampo('ef-mf'+n);
 });
-[1,2,3,4,5,6].forEach(function(n){
+CONYUGES_N.forEach(function(n){
 sincronizarMatrimonioConyuge(p,'M'+n);
 });
 var today=new Date();
@@ -11009,8 +11038,8 @@ var secObservaciones=seccionHeaderHtml('Observaciones',id,'observaciones',!haySe
 var pl=padreObj?nombreFamiliarEnlazable(padreObj,'irAFicha(\''+safeId(p.PADRE)+'\')',etiquetaAnioRelacion(padreObj)):'<span style="color:var(--muted)">Desconocido</span>';
 var ml=madreObj?nombreFamiliarEnlazable(madreObj,'irAFicha(\''+safeId(p.MADRE)+'\')',etiquetaAnioRelacion(madreObj)):'<span style="color:var(--muted)">Desconocida</span>';
 var conyugesHtml='';
-var conyugesLlenos=[1,2,3,4,5,6].filter(function(n){return p['M'+n]&&PI[p['M'+n]];});
-[1,2,3,4,5,6].forEach(function(n){
+var conyugesLlenos=CONYUGES_N.filter(function(n){return p['M'+n]&&PI[p['M'+n]];});
+CONYUGES_N.forEach(function(n){
 var campoM='M'+n,campoML='ML'+n,campoMF='MF'+n;
 var cObj=p[campoM]&&PI[p[campoM]]?PI[p[campoM]]:null;
 if(!cObj)return;
@@ -11049,7 +11078,7 @@ secDescendientes+='<p style="font-size:12px;color:var(--muted)">No hay descendie
 }
 if(editSec.descendientes){
 secDescendientes+='<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button type="button" class="ef-btn ghost" onclick="crearDescendiente(\''+safeId(id)+'\',\'\',this)"><i class="fa-solid fa-plus"></i> Añadir descendiente</button>';
-[1,2,3,4,5,6].forEach(function(n){
+CONYUGES_N.forEach(function(n){
 var mid=p['M'+n];
 if(mid&&PI[mid])secDescendientes+='<button type="button" class="ef-btn ghost" onclick="crearDescendiente(\''+safeId(id)+'\',\''+safeId(mid)+'\',this)"><i class="fa-solid fa-plus"></i> Con '+esc(fn(PI[mid]))+'</button>';
 });
@@ -11084,7 +11113,7 @@ function linkFieldHtml(p,campo,labelTxt,sexoNuevo){
 var linkedId=p[campo];
 var linked=linkedId?PI[linkedId]:null;
 var nameHtml=linked?esc(fn(linked)):'Sin vincular';
-var esConyuge=campo==='M1'||campo==='M2'||campo==='M3'||campo==='M4'||campo==='M5'||campo==='M6';
+var esConyuge=CAMPOS_CONYUGE.indexOf(campo)>=0;
 var lblTxt=esc(labelTxt);
 var acciones='<button type="button" class="ef-nbtn" title="Editar vinculado" aria-label="Editar '+lblTxt+' vinculado/a"'+(linked?'':' disabled')+' onclick="editarVinculado(\''+safeId(p.ID)+'\',\''+campo+'\')">E</button>';
 acciones+='<button type="button" class="ef-nbtn" title="Elegir persona existente" aria-label="Elegir persona existente para '+lblTxt+'" onclick="abrirSelectorRelacion(\''+safeId(p.ID)+'\',\''+campo+'\')"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i></button>';
@@ -11092,7 +11121,7 @@ acciones+='<button type="button" class="ef-nbtn" title="Crear nuevo y vincular" 
 if(esConyuge&&linked){
 var nSlot=parseInt(campo.slice(1),10);
 acciones+='<button type="button" class="ef-nbtn" title="Subir: pasar a Cónyuge '+(nSlot-1)+'" aria-label="Subir '+lblTxt+'"'+(nSlot>1?'':' disabled')+' onclick="moverConyuge(\''+safeId(p.ID)+'\','+nSlot+',-1,this)"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button>';
-acciones+='<button type="button" class="ef-nbtn" title="Bajar: pasar a Cónyuge '+(nSlot+1)+'" aria-label="Bajar '+lblTxt+'"'+(nSlot<6&&p['M'+(nSlot+1)]&&PI[p['M'+(nSlot+1)]]?'':' disabled')+' onclick="moverConyuge(\''+safeId(p.ID)+'\','+nSlot+',1,this)"><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button>';
+acciones+='<button type="button" class="ef-nbtn" title="Bajar: pasar a Cónyuge '+(nSlot+1)+'" aria-label="Bajar '+lblTxt+'"'+(nSlot<MAX_CONYUGES&&p['M'+(nSlot+1)]&&PI[p['M'+(nSlot+1)]]?'':' disabled')+' onclick="moverConyuge(\''+safeId(p.ID)+'\','+nSlot+',1,this)"><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button>';
 }
 if(esConyuge&&linked)acciones+='<button type="button" class="ef-nbtn" title="Quitar vínculo" aria-label="Quitar vínculo de '+lblTxt+'" onclick="quitarConyuge(\''+safeId(p.ID)+'\',\''+campo+'\',this)"><i class="fa-solid fa-link-slash" aria-hidden="true"></i></button>';
 if((campo==='PADRE'||campo==='MADRE')&&linked)acciones+='<button type="button" class="ef-nbtn" title="Quitar vínculo" aria-label="Quitar vínculo de '+lblTxt+'" onclick="quitarPadreMadre(\''+safeId(p.ID)+'\',\''+campo+'\',this)"><i class="fa-solid fa-link-slash" aria-hidden="true"></i></button>';
@@ -11143,9 +11172,10 @@ return {tipo:'antigua'};
 }
 function etqBase(t){var x=etqParse(t);return x.tipo==='reinado'?x.titulo+' de '+x.reino:String(t||'').trim();}
 function etqIcono(t){var x=etqParse(t).tipo;return x==='reinado'?'fa-crown':x==='personaje'?'fa-star':'fa-tag';}
-/* Grupos de los reinos añadidos (Drive: Datos/reinos-grupos.json = {version:1,grupos:{<reino>:<grupo>}}). Un reino que no esté en la lista base
-   ni tenga grupo asignado va a «Otros». Cualquier Archivero o Cronista puede elegir un grupo existente o crear uno nuevo al añadir un reino. */
-var ETQ_GRUPO_OTROS='Otros',REINOS_GRUPOS_ARCHIVO='reinos-grupos.json',etqGruposExtra={};
+/* Grupos de los reinos añadidos (Drive: Datos/reinos-grupos.json = {version:1,grupos:{<reino>:<grupo>},gruposVacios:["Asia",…]}). Un reino que no esté en la lista base
+   ni tenga grupo asignado va a «Otros». Cualquier Archivero o Cronista puede elegir un grupo existente o crear uno nuevo al añadir un reino. «gruposVacios» guarda los
+   grupos creados desde el Gestor de etiquetas que todavía no tienen ningún reino, para que aparezcan en el desplegable al añadir reinos. */
+var ETQ_GRUPO_OTROS='Otros',REINOS_GRUPOS_ARCHIVO='reinos-grupos.json',etqGruposExtra={},etqGruposVacios=[];
 function etqPuedeEditarReinos(){return !!(esAdministrador()||esColaborador());}
 function etqReinosDisponibles(){
 var vistos={},grupos=[],porNombre={},gnorm={};
@@ -11162,7 +11192,11 @@ nuevos.sort(function(a,b){var ao=normTxt(a.g)===normTxt(ETQ_GRUPO_OTROS),bo=norm
 return {grupos:grupos.concat(nuevos),mapa:vistos};
 }
 function etqHtmlOpcionesReino(R){return R.grupos.map(function(g){return '<optgroup label="'+escAttr(g.g)+'">'+g.l.map(function(r){return '<option value="'+escAttr(r)+'">'+esc(r)+'</option>';}).join('')+'</optgroup>';}).join('');}
-function etqNombresGrupos(R){var n=R.grupos.map(function(g){return g.g;});if(!n.some(function(x){return normTxt(x)===normTxt(ETQ_GRUPO_OTROS);}))n.push(ETQ_GRUPO_OTROS);return n;}
+function etqNombresGrupos(R){var n=R.grupos.map(function(g){return g.g;}),v={};
+n.forEach(function(g){v[normTxt(g)]=g;});
+etqGruposVacios.forEach(function(g){var k=normTxt(g);if(!v[k]&&k!==normTxt(ETQ_GRUPO_OTROS)){v[k]=g;n.push(g);}});
+if(!n.some(function(x){return normTxt(x)===normTxt(ETQ_GRUPO_OTROS);}))n.push(ETQ_GRUPO_OTROS);
+return n;}
 function etqHtmlOpcionesGrupo(R){return etqNombresGrupos(R).map(function(g){return '<option value="'+escAttr(g)+'"'+(normTxt(g)===normTxt(ETQ_GRUPO_OTROS)?' selected':'')+'>'+esc(g)+'</option>';}).join('')+'<option value="__nuevo__">➕ Crear un grupo nuevo…</option>';}
 function etqRepintarSelReino(){
 var R=etqReinosDisponibles(),sel=document.getElementById('efReinoSel'),gs=document.getElementById('efReinoGrupoSel');
@@ -11178,19 +11212,20 @@ else efSelCambio('efReinoGrupoSel','efReinoGrupoNuevoFila');
 }
 async function leerReinosGruposDrive(crearCarpeta){
 var carpeta=await obtenerCarpetaDatosId(!!crearCarpeta);
-if(!carpeta)return {carpeta:null,fileId:null,mapa:{}};
+if(!carpeta)return {carpeta:null,fileId:null,mapa:{},gruposVacios:[]};
 var ex=await buscarArchivoFotoDrivePorId(REINOS_GRUPOS_ARCHIVO,carpeta);
-if(!ex)return {carpeta:carpeta,fileId:null,mapa:{}};
+if(!ex)return {carpeta:carpeta,fileId:null,mapa:{},gruposVacios:[]};
 var r=await fetch('https://www.googleapis.com/drive/v3/files/'+ex.id+'?alt=media',{headers:{Authorization:'Bearer '+driveAccessToken}});
 if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
 if(!r.ok)throw new Error('Drive respondió '+r.status+' al leer '+REINOS_GRUPOS_ARCHIVO);
-var t=await r.text(),mapa={};
+var t=await r.text(),mapa={},gv=[];
 if(t.trim()){
 var x=null;try{x=JSON.parse(t);}catch(eJ){}
 if(!x||typeof x!=='object'||!x.grupos||typeof x.grupos!=='object')throw new Error(REINOS_GRUPOS_ARCHIVO+' no tiene el formato esperado; no se modifica');
 mapa=x.grupos;
+if(Array.isArray(x.gruposVacios))gv=x.gruposVacios.filter(function(g){return typeof g==='string'&&g.trim();}).map(function(g){return g.trim();});
 }
-return {carpeta:carpeta,fileId:ex.id,mapa:mapa};
+return {carpeta:carpeta,fileId:ex.id,mapa:mapa,gruposVacios:gv};
 }
 /* Categorías de «Personaje relevante» creadas en la app (Drive: Datos/categorias-personajes.json = {version:1,categorias:["Papa","Mártir",…]}).
    Las nueve de partida no se tocan. Una categoría de esta lista cuenta como categoría propia aunque su nombre coincida con un sinónimo de otra
@@ -11247,6 +11282,7 @@ if(!driveRootFolderId||!tokenDriveValido())return;
 try{
 var d=await leerReinosGruposDrive(false);
 Object.keys(d.mapa).forEach(function(k){if(!etqGruposExtra[k])etqGruposExtra[k]=d.mapa[k];});
+(d.gruposVacios||[]).forEach(function(g){g=(typeof g==='string')?g.trim():'';if(g&&normTxt(g)!==normTxt(ETQ_GRUPO_OTROS)&&etqGruposVacios.indexOf(g)<0)etqGruposVacios.push(g);});
 }catch(e){}
 try{
 var dc=await leerCategoriasPersonajesDrive(false);
@@ -11264,7 +11300,11 @@ var d=await leerReinosGruposDrive(true);
 if(!d.carpeta)throw new Error('no se encontró la carpeta Datos');
 Object.keys(d.mapa).forEach(function(k){if(k!==reino&&normTxt(k)===normTxt(reino))delete d.mapa[k];});
 d.mapa[reino]=grupo;
-var blob=new Blob([JSON.stringify({version:1,grupos:d.mapa})],{type:'application/json'});
+/* Si el grupo destino estaba en gruposVacios, ahora ya tiene un reino: se quita de ahí.
+   También se sincroniza etqGruposVacios en memoria para que el desplegable no lo duplique. */
+var gv=(d.gruposVacios||[]).filter(function(g){return normTxt(g)!==normTxt(grupo);});
+etqGruposVacios=gv.slice();
+var blob=new Blob([JSON.stringify({version:1,grupos:d.mapa,gruposVacios:gv})],{type:'application/json'});
 await subirArchivoDriveVerificado(REINOS_GRUPOS_ARCHIVO,blob,'application/json',d.carpeta,d.fileId);
 return true;
 }catch(e){ultimo=e;if(e&&e.message==='sesion_caducada')break;await esperarMs(900*(intento+1));}
@@ -11298,7 +11338,10 @@ var d=await leerReinosGruposDrive(true);
 if(!d.carpeta)throw new Error('no se encontró la carpeta Datos');
 var limpio={};
 Object.keys(nuevoMapa||{}).forEach(function(k){if(typeof nuevoMapa[k]==='string'&&nuevoMapa[k].trim())limpio[k]=nuevoMapa[k].trim();});
-var blob=new Blob([JSON.stringify({version:1,grupos:limpio})],{type:'application/json'});
+/* gruposVacios: grupos creados sin reino todavía. Se quitán los que ya tienen algún reino asignado. */
+var gvVistos={};
+var gv=etqGruposVacios.filter(function(g){if(typeof g!=='string'||!g.trim())return false;var gt=g.trim();if(normTxt(gt)===normTxt(ETQ_GRUPO_OTROS))return false;if(gvVistos[normTxt(gt)])return false;gvVistos[normTxt(gt)]=1;if(Object.keys(limpio).some(function(k){return normTxt(limpio[k])===normTxt(gt);}))return false;return true;}).map(function(g){return g.trim();});
+var blob=new Blob([JSON.stringify({version:1,grupos:limpio,gruposVacios:gv})],{type:'application/json'});
 await subirArchivoDriveVerificado(REINOS_GRUPOS_ARCHIVO,blob,'application/json',d.carpeta,d.fileId);
 return true;
 }catch(e){if(e&&e.message==='sesion_caducada')break;await esperarMs(900*(intento+1));}
@@ -11324,8 +11367,18 @@ function gestorEtiqEsGrupoBase(grupo){var k=normTxt(grupo);return ETQ_REINOS_BAS
 function gestorEtiqEsCatBase(cat){var k=normTxt(cat);return ETQ_CATS_PERSONAJE.some(function(x){return normTxt(x.c)===k||x.al.some(function(a){return normTxt(a)===k;});});}
 function gestorEtiqGrupoDeReino(R,reino){var k=normTxt(reino);var g=R.grupos.filter(function(x){return x.l.some(function(r){return normTxt(r)===k;});})[0];return (g&&g.g)||ETQ_GRUPO_OTROS;}
 function abrirGestorEtiquetas(){
-if(!esAdministrador()){toast('Solo el Archivero puede gestionar el catálogo de etiquetas',true);return;}
+if(!(esAdministrador()||esColaborador())){toast('Solo el Archivero o el Cronista pueden gestionar el catálogo de etiquetas',true);return;}
 var m=document.getElementById('modalGestorEtiquetas');if(m)m.style.display='flex';
+var av=document.getElementById('gestorEtiqAviso');
+if(av){
+if(esAdministrador()){
+av.style.display='none';
+}else{
+av.style.display='block';
+av.style.color='var(--accent)';
+av.innerHTML='<i class="fa-solid fa-circle-info"></i> Como Cronista, los cambios al catálogo (reinos, grupos, categorías) se guardan enseguida en Drive; los que modifican fichas (renombrar o eliminar un reino o una categoría) quedan <strong>pendientes de conformidad</strong> del Archivero, igual que tus demás ediciones.';
+}
+}
 gestorEtiqRender();
 }
 function cerrarGestorEtiquetas(){var m=document.getElementById('modalGestorEtiquetas');if(m)m.style.display='none';}
@@ -11391,18 +11444,18 @@ return '<tr>'
 +'</tr>';
 }).join('');
 cont.innerHTML=
-'<div class="ge-section"><div class="ge-section-head"><span>Reinos ('+reinos.length+' de '+reinosTodos.length+')</span><input type="search" id="gestorEtiqFiltroReinos" class="ef-input ge-filtro" placeholder="Filtrar reinos…" value="'+escAttr(filtroReinos)+'" oninput="gestorEtiqRender()"></div>'
+'<div class="ge-section"><div class="ge-section-head"><span>Reinos ('+reinos.length+' de '+reinosTodos.length+')</span><button type="button" class="ef-btn ghost ge-btn" onclick="gestorEtiqAnadirReino()"><i class="fa-solid fa-plus"></i> Añadir reino</button><input type="search" id="gestorEtiqFiltroReinos" class="ef-input ge-filtro" placeholder="Filtrar reinos…" value="'+escAttr(filtroReinos)+'" oninput="gestorEtiqRender()"></div>'
 +'<div class="ge-tab-wrap"><table class="ge-tab"><thead><tr><th>Reino</th><th>Grupo</th><th>Fichas</th><th>Acciones</th></tr></thead><tbody>'+htmlReinos+'</tbody></table></div></div>'
-+'<div class="ge-section"><div class="ge-section-head"><span>Grupos ('+gruposTodos.length+')</span></div>'
++'<div class="ge-section"><div class="ge-section-head"><span>Grupos ('+gruposTodos.length+')</span><button type="button" class="ef-btn ghost ge-btn" onclick="gestorEtiqAnadirGrupo()"><i class="fa-solid fa-plus"></i> Añadir grupo</button></div>'
 +'<div class="ge-tab-wrap"><table class="ge-tab"><thead><tr><th>Grupo</th><th>Reinos</th><th>Acciones</th></tr></thead><tbody>'+htmlGrupos+'</tbody></table></div></div>'
-+'<div class="ge-section"><div class="ge-section-head"><span>Categorías de «Personaje relevante» ('+cats.length+')</span></div>'
++'<div class="ge-section"><div class="ge-section-head"><span>Categorías de «Personaje relevante» ('+cats.length+')</span><button type="button" class="ef-btn ghost ge-btn" onclick="gestorEtiqAnadirCat()"><i class="fa-solid fa-plus"></i> Añadir categoría</button></div>'
 +'<div class="ge-tab-wrap"><table class="ge-tab"><thead><tr><th>Categoría</th><th>Fichas</th><th>Acciones</th></tr></thead><tbody>'+htmlCats+'</tbody></table></div></div>';
 var nf=document.getElementById('gestorEtiqFiltroReinos');
 if(nf&&document.activeElement!==nf&&nf.value===filtroReinos){try{nf.focus();}catch(e){}}
 }
 /* --- Cambiar el grupo de un reino existente (el caso «Dos Sicilias» → «Resto de Europa»). --- */
 async function gestorEtiqCambiarGrupo(reino,valor){
-if(!esAdministrador()){toast('Solo el Archivero puede cambiar el grupo',true);gestorEtiqRender();return;}
+if(!(esAdministrador()||esColaborador())){toast('Solo el Archivero o el Cronista pueden cambiar el grupo',true);gestorEtiqRender();return;}
 if(valor==='__nuevo__'){
 var n=prompt('Nombre del grupo nuevo para «'+reino+'»:','');
 if(n===null){gestorEtiqRender();return;}
@@ -11434,8 +11487,99 @@ toast('«'+reino+'» pasa al grupo «'+valor+'»'+(ok?'':' (no se pudo guardar e
 }catch(e){toast('No se pudo cambiar el grupo: '+(e&&e.message||e),true);gestorEtiqRender();}
 finally{ocultarProgresoAccion();}
 }
+/* Para el Cronista, los cambios que tocan fichas (renombrar/eliminar reino o categoría)
+   van al registro de cambios pendiente, igual que sus ediciones de ficha: se aplican en
+   su dispositivo pero el Archivero debe darles conformidad para que pasen al árbol oficial.
+   Para el Archivero se aplican directo (la función devuelve 0 sin crear pendientes).
+   antesClones = instantánea clonada ANTES de mutar; afectadas = las mismas fichas ya mutadas. */
+async function gestorEtiqRegistrarFichas(antesClones, afectadas){
+if(esAdministrador())return 0;
+if(!afectadas||!afectadas.length)return 0;
+try{return await registrarCambiosDesdeSnapshots(antesClones, afectadas, 'editar');}catch(e){return 0;}
+}
+async function gestorEtiqAnadirReino(){
+if(!(esAdministrador()||esColaborador())){toast('Solo el Archivero o el Cronista pueden añadir reinos',true);return;}
+if(!(await exigirIdentidadGoogle()))return;
+var R=etqReinosDisponibles();
+var reino=prompt('Nombre del reino a añadir al catálogo:\n(se guardará en el grupo que elijas y aparecerá en el desplegable al editar fichas)','');
+if(reino===null)return;
+reino=efNombreNuevoValido(reino,/^(reino|rey|reina)\s+de\s+/i);
+if(!reino)return;
+var existente=R.mapa[normTxt(reino)];
+if(existente){toast('«'+existente+'» ya está en el catálogo',true);return;}
+var grupos=etqNombresGrupos(R);
+var g=prompt('Grupo para «'+reino+'»:\n\nGrupos disponibles: '+grupos.join(', ')+'\n\nEscribe el nombre exacto de uno existente, o uno nuevo para crearlo.',ETQ_GRUPO_OTROS);
+if(g===null)return;
+g=g.trim();
+if(!g){toast('Indica un grupo',true);return;}
+var yaG=grupos.filter(function(x){return normTxt(x)===normTxt(g);})[0];
+var grupo=yaG||(g.charAt(0).toUpperCase()+g.slice(1));
+if(normTxt(grupo)===normTxt(ETQ_GRUPO_OTROS)){
+gestorEtiqRender();toast('Reino «'+reino+'» añadido al grupo «'+ETQ_GRUPO_OTROS+'» (por defecto; no necesita guardarse en Drive)');
+return;
+}
+if(!(await confirmarApp('Se va a añadir «'+reino+'» al grupo «'+grupo+'».\nAparecerá en el desplegable de reinos al editar fichas.',{titulo:'Añadir reino',textoAceptar:'Añadir',textoCancelar:'Cancelar'})))return;
+mostrarProgresoAccion('Añadiendo «'+reino+'»…');
+try{
+await cederPantalla();
+Object.keys(etqGruposExtra).forEach(function(k){if(k!==reino&&normTxt(k)===normTxt(reino))delete etqGruposExtra[k];});
+etqGruposExtra[reino]=grupo;
+var ok=await etqGuardarGrupoReino(reino,grupo);
+await cederPantalla();
+gestorEtiqRender();
+toast('Reino «'+reino+'» añadido al grupo «'+grupo+'»'+(ok?'':' (no se pudo guardar en Drive)'));
+}catch(e){toast('No se pudo añadir el reino: '+(e&&e.message||e),true);}
+finally{ocultarProgresoAccion();}
+}
+async function gestorEtiqAnadirGrupo(){
+if(!(esAdministrador()||esColaborador())){toast('Solo el Archivero o el Cronista pueden añadir grupos',true);return;}
+if(!(await exigirIdentidadGoogle()))return;
+var R=etqReinosDisponibles();
+var grupos=etqNombresGrupos(R);
+var g=prompt('Nombre del grupo nuevo:\n(quedará vacío hasta que le asignes reinos; entonces aparecerá en el desplegable)','');
+if(g===null)return;
+g=efNombreNuevoValido(g,/^\s*grupo\s*:?\s*/i);
+if(!g)return;
+var ya=grupos.filter(function(x){return normTxt(x)===normTxt(g);})[0];
+if(ya){toast('El grupo «'+ya+'» ya existe',true);return;}
+if(normTxt(g)===normTxt(ETQ_GRUPO_OTROS)){toast('El grupo «'+ETQ_GRUPO_OTROS+'» ya existe (es el grupo por defecto)',true);return;}
+if(!(await confirmarApp('Se va a crear el grupo «'+g+'» (vacío de momento). Lo verás en el desplegable al añadir reinos o moverlos de grupo.',{titulo:'Añadir grupo',textoAceptar:'Crear',textoCancelar:'Cancelar'})))return;
+mostrarProgresoAccion('Creando el grupo «'+g+'»…');
+try{
+await cederPantalla();
+if(etqGruposVacios.indexOf(g)<0)etqGruposVacios.push(g);
+var ok=await etqGuardarMapaGruposCompleto(etqGruposExtra);
+await cederPantalla();
+gestorEtiqRender();
+toast('Grupo «'+g+'» creado'+(ok?'':' (no se pudo guardar en Drive)'));
+}catch(e){toast('No se pudo crear el grupo: '+(e&&e.message||e),true);}
+finally{ocultarProgresoAccion();}
+}
+async function gestorEtiqAnadirCat(){
+if(!(esAdministrador()||esColaborador())){toast('Solo el Archivero o el Cronista pueden añadir categorías',true);return;}
+if(!(await exigirIdentidadGoogle()))return;
+var cats=etqCategoriasDisponibles();
+var c=prompt('Nombre de la categoría nueva:\n(quedará disponible al marcar «Personaje relevante» en las fichas)','');
+if(c===null)return;
+c=efNombreNuevoValido(c,/^(categor[ií]a|personaje relevante)\s*:?\s*/i);
+if(!c)return;
+var ya=cats.filter(function(x){return normTxt(x)===normTxt(c);})[0];
+if(ya){toast('La categoría «'+ya+'» ya existe',true);return;}
+if(!(await confirmarApp('Se va a añadir la categoría «'+c+'» al catálogo.\nAparecerá en el desplegable de «Personaje relevante» al editar fichas.',{titulo:'Añadir categoría',textoAceptar:'Añadir',textoCancelar:'Cancelar'})))return;
+mostrarProgresoAccion('Añadiendo la categoría «'+c+'»…');
+try{
+await cederPantalla();
+if(etqCatsExtra.indexOf(c)<0)etqCatsExtra.push(c);
+var ok=await etqGuardarCategoriasCompleto(etqCatsExtra);
+await cederPantalla();
+if(typeof etqRepintarSelCat==='function')etqRepintarSelCat();
+gestorEtiqRender();
+toast('Categoría «'+c+'» añadida'+(ok?'':' (no se pudo guardar en Drive)'));
+}catch(e){toast('No se pudo añadir la categoría: '+(e&&e.message||e),true);}
+finally{ocultarProgresoAccion();}
+}
 async function gestorEtiqRenombrarReino(reinoViejo){
-if(!esAdministrador()){toast('Solo el Archivero puede renombrar etiquetas',true);return;}
+if(!(esAdministrador()||esColaborador())){toast('Solo el Archivero o el Cronista pueden renombrar etiquetas',true);return;}
 if(!(await exigirIdentidadGoogle()))return;
 var nuevo=prompt('Nuevo nombre del reino «'+reinoViejo+'»:',reinoViejo);
 if(nuevo===null)return;
@@ -11449,6 +11593,7 @@ if(!(await confirmarApp('Ya existe el reino «'+colision+'». ¿Renombrar «'+re
 nuevo=colision;
 }
 var afectadas=etqFichasConReino(reinoViejo);
+var antesClones=afectadas.map(clonarPersona);
 var grupo=gestorEtiqGrupoDeReino(R,reinoViejo);
 if(!(await confirmarApp('Se va a renombrar «'+reinoViejo+'» a «'+nuevo+'».\n\nGrupo: «'+grupo+'» (se conserva).\nFichas afectadas: '+afectadas.length+'.\nSe actualizarán sus reinados y se guardará todo (Drive + dispositivo).',{titulo:'Renombrar reino',textoAceptar:'Renombrar',textoCancelar:'Cancelar'})))return;
 mostrarProgresoAccion('Renombrando el reino…');
@@ -11470,17 +11615,19 @@ var okDrive=await etqGuardarMapaGruposCompleto(etqGruposExtra);
 actualizarProgresoAccion('Guardando las fichas ('+afectadas.length+')…');
 await cederPantalla();
 await sAll(D);
+var nPend=await gestorEtiqRegistrarFichas(antesClones, afectadas);
 if(typeof actualizarDatalistEtiquetas==='function')actualizarDatalistEtiquetas();
 rStats();doSrch(document.getElementById('si')?document.getElementById('si').value:'');if(cid)rFic(cid);
 gestorEtiqRender();
-toast('Reino renombrado a «'+nuevo+'»'+(okDrive?'':' (Drive no actualizado)'));
+toast('Reino renombrado a «'+nuevo+'»'+(okDrive?'':' (Drive no actualizado)')+(nPend?' · '+nPend+' cambio(s) pendiente(s) del Archivero':''));
 }catch(err){toast('No se pudo renombrar: '+(err&&err.message||err),true);}
 finally{ocultarProgresoAccion();}
 }
 async function gestorEtiqEliminarReino(reino){
-if(!esAdministrador()){toast('Solo el Archivero puede eliminar etiquetas',true);return;}
+if(!(esAdministrador()||esColaborador())){toast('Solo el Archivero o el Cronista pueden eliminar etiquetas',true);return;}
 if(!(await exigirIdentidadGoogle()))return;
 var afectadas=etqFichasConReino(reino);
+var antesClones=afectadas.map(clonarPersona);
 var esBase=gestorEtiqEsReinoBase(reino);
 var msg='Se va a quitar «'+reino+'» del catálogo.';
 if(esBase)msg='«'+reino+'» es un reino de la lista base: seguirá apareciendo en el desplegable, pero se le quita el grupo asignado en Drive.';
@@ -11509,20 +11656,22 @@ Object.keys(etqGruposExtra).forEach(function(k){if(normTxt(k)===kV)delete etqGru
 actualizarProgresoAccion('Guardando el catálogo en Drive…');
 await cederPantalla();
 var okDrive=await etqGuardarMapaGruposCompleto(etqGruposExtra);
+var nPendElim=0;
 if(quitar){
 actualizarProgresoAccion('Guardando las fichas…');
 await cederPantalla();
 await sAll(D);
+nPendElim=await gestorEtiqRegistrarFichas(antesClones, afectadas);
 if(typeof actualizarDatalistEtiquetas==='function')actualizarDatalistEtiquetas();
 rStats();doSrch(document.getElementById('si')?document.getElementById('si').value:'');if(cid)rFic(cid);
 }
 gestorEtiqRender();
-toast('Reino «'+reino+'» eliminado'+(quitar?' (y quitado de '+afectadas.length+' ficha'+(afectadas.length===1?'':'s')+')':'')+(okDrive?'':' (Drive no actualizado)'));
+toast('Reino «'+reino+'» eliminado'+(quitar?' (y quitado de '+afectadas.length+' ficha'+(afectadas.length===1?'':'s')+')':'')+(okDrive?'':' (Drive no actualizado)')+(nPendElim?' · '+nPendElim+' cambio(s) pendiente(s) del Archivero':''));
 }catch(err){toast('No se pudo eliminar: '+(err&&err.message||err),true);}
 finally{ocultarProgresoAccion();}
 }
 async function gestorEtiqRenombrarGrupo(grupoViejo){
-if(!esAdministrador()){toast('Solo el Archivero puede renombrar grupos',true);return;}
+if(!(esAdministrador()||esColaborador())){toast('Solo el Archivero o el Cronista pueden renombrar grupos',true);return;}
 if(normTxt(grupoViejo)===normTxt(ETQ_GRUPO_OTROS)){toast('El grupo «Otros» no se puede renombrar',true);return;}
 if(gestorEtiqEsGrupoBase(grupoViejo)){toast('Los grupos de la lista base («'+grupoViejo+'») no se pueden renombrar',true);return;}
 if(!(await exigirIdentidadGoogle()))return;
@@ -11553,7 +11702,7 @@ toast('Grupo renombrado a «'+nuevo+'»'+(ok?'':' (Drive no actualizado)'));
 finally{ocultarProgresoAccion();}
 }
 async function gestorEtiqEliminarGrupo(grupo){
-if(!esAdministrador()){toast('Solo el Archivero puede eliminar grupos',true);return;}
+if(!(esAdministrador()||esColaborador())){toast('Solo el Archivero o el Cronista pueden eliminar grupos',true);return;}
 if(normTxt(grupo)===normTxt(ETQ_GRUPO_OTROS)){toast('El grupo «Otros» no se puede eliminar',true);return;}
 if(gestorEtiqEsGrupoBase(grupo)){toast('Los grupos de la lista base no se pueden eliminar',true);return;}
 if(!(await exigirIdentidadGoogle()))return;
@@ -11573,7 +11722,7 @@ toast('Grupo «'+grupo+'» eliminado'+(ok?'':' (Drive no actualizado)'));
 finally{ocultarProgresoAccion();}
 }
 async function gestorEtiqRenombrarCat(catVieja){
-if(!esAdministrador()){toast('Solo el Archivero puede renombrar categorías',true);return;}
+if(!(esAdministrador()||esColaborador())){toast('Solo el Archivero o el Cronista pueden renombrar categorías',true);return;}
 if(!(await exigirIdentidadGoogle()))return;
 var nuevo=prompt('Nuevo nombre de la categoría «'+catVieja+'»:',catVieja);
 if(nuevo===null)return;
@@ -11587,6 +11736,7 @@ if(!(await confirmarApp('Ya existe la categoría «'+colision+'». ¿Renombrar �
 nuevo=colision;
 }
 var afectadas=etqFichasConCat(catVieja);
+var antesClones=afectadas.map(clonarPersona);
 if(!(await confirmarApp('Se va a renombrar la categoría «'+catVieja+'» a «'+nuevo+'».\n\nFichas afectadas: '+afectadas.length+'.\nSe actualizarán y se guardará todo (Drive + dispositivo).',{titulo:'Renombrar categoría',textoAceptar:'Renombrar',textoCancelar:'Cancelar'})))return;
 mostrarProgresoAccion('Renombrando la categoría…');
 try{
@@ -11606,19 +11756,21 @@ var okDrive=await etqGuardarCategoriasCompleto(etqCatsExtra);
 actualizarProgresoAccion('Guardando las fichas ('+afectadas.length+')…');
 await cederPantalla();
 await sAll(D);
+var nPend=await gestorEtiqRegistrarFichas(antesClones, afectadas);
 if(typeof actualizarDatalistEtiquetas==='function')actualizarDatalistEtiquetas();
 if(typeof etqRepintarSelCat==='function')etqRepintarSelCat();
 rStats();doSrch(document.getElementById('si')?document.getElementById('si').value:'');if(cid)rFic(cid);
 gestorEtiqRender();
-toast('Categoría renombrada a «'+nuevo+'»'+(okDrive?'':' (Drive no actualizado)'));
+toast('Categoría renombrada a «'+nuevo+'»'+(okDrive?'':' (Drive no actualizado)')+(nPend?' · '+nPend+' cambio(s) pendiente(s) del Archivero':''));
 }catch(err){toast('No se pudo renombrar: '+(err&&err.message||err),true);}
 finally{ocultarProgresoAccion();}
 }
 async function gestorEtiqEliminarCat(cat){
-if(!esAdministrador()){toast('Solo el Archivero puede eliminar categorías',true);return;}
+if(!(esAdministrador()||esColaborador())){toast('Solo el Archivero o el Cronista pueden eliminar categorías',true);return;}
 if(gestorEtiqEsCatBase(cat)){toast('Las categorías de la lista base no se pueden eliminar',true);return;}
 if(!(await exigirIdentidadGoogle()))return;
 var afectadas=etqFichasConCat(cat);
+var antesClones=afectadas.map(clonarPersona);
 var msg='Se va a eliminar la categoría «'+cat+'» del catálogo.';
 if(afectadas.length)msg+='\n\n'+afectadas.length+' ficha(s) la usan.';
 var quitar=false;
@@ -11646,16 +11798,18 @@ if(idx>=0)etqCatsExtra.splice(idx,1);
 actualizarProgresoAccion('Guardando el catálogo en Drive…');
 await cederPantalla();
 var okDrive=await etqGuardarCategoriasCompleto(etqCatsExtra);
+var nPendElim=0;
 if(quitar){
 actualizarProgresoAccion('Guardando las fichas…');
 await cederPantalla();
 await sAll(D);
+nPendElim=await gestorEtiqRegistrarFichas(antesClones, afectadas);
 if(typeof actualizarDatalistEtiquetas==='function')actualizarDatalistEtiquetas();
 if(typeof etqRepintarSelCat==='function')etqRepintarSelCat();
 rStats();doSrch(document.getElementById('si')?document.getElementById('si').value:'');if(cid)rFic(cid);
 }
 gestorEtiqRender();
-toast('Categoría «'+cat+'» eliminada'+(quitar?' (y quitada de '+afectadas.length+' ficha'+(afectadas.length===1?'':'s')+')':'')+(okDrive?'':' (Drive no actualizado)'));
+toast('Categoría «'+cat+'» eliminada'+(quitar?' (y quitada de '+afectadas.length+' ficha'+(afectadas.length===1?'':'s')+')':'')+(okDrive?'':' (Drive no actualizado)')+(nPendElim?' · '+nPendElim+' cambio(s) pendiente(s) del Archivero':''));
 }catch(err){toast('No se pudo eliminar: '+(err&&err.message||err),true);}
 finally{ocultarProgresoAccion();}
 }
@@ -12493,7 +12647,7 @@ var n=campo.slice(1);
 var lugar=persona['ML'+n];
 var fecha=persona['MF'+n];
 var campoReciproco=null;
-['M1','M2','M3','M4','M5','M6'].some(function(c){if(conyuge[c]===persona.ID){campoReciproco=c;return true;}return false;});
+CAMPOS_CONYUGE.some(function(c){if(conyuge[c]===persona.ID){campoReciproco=c;return true;}return false;});
 if(!campoReciproco)return;
 var nr=campoReciproco.slice(1);
 conyuge['ML'+nr]=lugar;conyuge['MF'+nr]=fecha;
@@ -12864,7 +13018,7 @@ toast('No se pudo fusionar: '+err.message,true);
 function gesBorrarConstruir(ids){
 /* ids: objeto {ID:true}. Devuelve el nuevo array de personas y cuántos vínculos se desvincularon. */
 var enlaces=0;
-var campos=['PADRE','MADRE','M1','M2','M3','M4','M5','M6','FOTO_BASE'];
+var campos=['PADRE','MADRE'].concat(CAMPOS_CONYUGE,['FOTO_BASE']);
 var nuevos=[];
 D.forEach(function(p){
 if(ids[String(p.ID)])return;
@@ -13479,7 +13633,7 @@ var o=PI[gr.conyuge],libre=0;
 CAMPOS_CONYUGE.forEach(function(cc,i){
 if(String(x[cc]||'')!==String(gr.conyuge))return;
 var n=i+1;
-for(var k=1;k<=6&&!libre;k++){if(!N['M'+k])libre=k;}
+for(var k=1;k<=MAX_CONYUGES&&!libre;k++){if(!N['M'+k])libre=k;}
 if(!libre)return;
 N['M'+libre]=gr.conyuge;N['MF'+libre]=x['MF'+n]||'';N['ML'+libre]=x['ML'+n]||'';
 x[cc]='';x['MF'+n]='';x['ML'+n]='';
@@ -13524,7 +13678,7 @@ try{
 await cederPantalla();
 var nuevos=D.filter(function(p){return p.ID!==id;}).map(function(p){
 var copia={};Object.keys(p).forEach(function(k){copia[k]=p[k];});
-['PADRE','MADRE','M1','M2','M3','M4','M5','M6'].forEach(function(campo){if(copia[campo]===id)copia[campo]='';});
+['PADRE','MADRE'].concat(CAMPOS_CONYUGE).forEach(function(campo){if(copia[campo]===id)copia[campo]='';});
 if(copia.FOTO_BASE===id)copia.FOTO_BASE='';
 /* Quitar también de listas de amigos simétricas */
 if(copia.AMIGOS!=null){
@@ -13878,7 +14032,7 @@ toast('Persona creada y añadida como amigo de '+(duenio?fn(duenio).trim():idDue
    Se guarda al momento, como el resto de acciones de vínculos, y conserva lo escrito en el formulario. */
 async function moverConyuge(id,n,dir,btn){
 var m=n+dir;
-if(m<1||m>6)return;
+if(m<1||m>MAX_CONYUGES)return;
 if(!iniciarOperacionFicha(btn,''))return;
 if(!(await exigirIdentidadGoogle())){finOperacionFicha(btn);return;}
 var p=PI[id];
@@ -13886,7 +14040,7 @@ if(!p||!p['M'+n]){finOperacionFicha(btn);return;}
 var antes=mapaPersonas(D);
 var camposPrevios=capturarCamposEdicionSiProcede(id);
 var fm={};
-for(var k=1;k<=6;k++){['ef-ml','ef-mf'].forEach(function(pre){var el=document.getElementById(pre+k);if(el)fm[pre+k]=el.value;});}
+for(var k=1;k<=MAX_CONYUGES;k++){['ef-ml','ef-mf'].forEach(function(pre){var el=document.getElementById(pre+k);if(el)fm[pre+k]=el.value;});}
 ['M','ML','MF'].forEach(function(pre){var t=p[pre+n];p[pre+n]=p[pre+m];p[pre+m]=t;});
 ['ef-ml','ef-mf'].forEach(function(pre){var a=pre+n,b=pre+m,ta=fm[a],tb=fm[b];fm[a]=tb;fm[b]=ta;});
 var hoy=new Date();
@@ -14105,7 +14259,7 @@ calculado:esAnioNoConfirmado(p)
 });
 }
 var matrimonios=[];
-[['M1','MF1'],['M2','MF2'],['M3','MF3'],['M4','MF4'],['M5','MF5'],['M6','MF6']].forEach(function(par){
+CAMPOS_CONYUGE.map(function(c){return [c,'MF'+c.slice(1)];}).forEach(function(par){
 var conyugeId=p[par[0]],anioMat=extraerAnioTexto(p[par[1]]);
 if(anioMat!==null)matrimonios.push({campo:par[0],conyugeId:conyugeId,anio:anioMat});
 });
@@ -17630,7 +17784,7 @@ if(yNac!==null){
 var etiquetaAnio=fNac?(' ('+fNac+')'):(esAnioEstimado(p)?' (año estimado automáticamente)':'');
 eventos.push({anio:yNac,txt:'Nacimiento'+etiquetaAnio+(p.LUGARNAC?' en '+p.LUGARNAC:'')});
 }
-[['M1','MF1'],['M2','MF2'],['M3','MF3'],['M4','MF4'],['M5','MF5'],['M6','MF6']].forEach(function(par){
+CAMPOS_CONYUGE.map(function(c){return [c,'MF'+c.slice(1)];}).forEach(function(par){
 var conyugeId=p[par[0]],fecha=p[par[1]];
 var anio=extraerAnioTexto(fecha);
 if(anio!==null){
@@ -23782,6 +23936,7 @@ if(estabaCargando&&document.getElementById('vCam').classList.contains('active'))
 <div id="herrGestorColabGroup" style="display:none">
 <div class="herr-subhead">Datos</div>
 <button class="herr-item" onclick="cerrarHerramientas();sv('ges')"><div class="herr-icon"><i class="fa-solid fa-list-check"></i></div><div class="herr-text"><div class="herr-title">Gestor de datos</div><div class="herr-desc">Revisa y unifica apellidos y lugares escritos de formas distintas. Tus correcciones quedan registradas para que las apruebe el Archivero</div></div></button>
+<button class="herr-item herr-req-drive" onclick="cerrarHerramientas();abrirGestorEtiquetas()"><div class="herr-icon"><i class="fa-solid fa-tags"></i></div><div class="herr-text"><div class="herr-title">Gestor de etiquetas</div><div class="herr-desc">Añadir, renombrar o eliminar reinos, grupos y categorías, y mover un reino de grupo. Los cambios al catálogo se guardan en Drive; los que tocan fichas quedan pendientes de que el Archivero les dé conformidad</div></div></button>
 </div>
 <div class="herr-subhead">Mantenimiento</div>
 <button class="herr-item herr-item-danger" onclick="cerrarHerramientas();confirmLimpiar()"><div class="herr-icon"><i class="fa-solid fa-trash-can"></i></div><div class="herr-text"><div class="herr-title">Limpiar cache</div><div class="herr-desc">Elimina todos los datos guardados en este dispositivo. Acción irreversible</div></div></button>
@@ -23872,7 +24027,8 @@ if(estabaCargando&&document.getElementById('vCam').classList.contains('active'))
 <h2 id="modalGestorEtiquetasTitulo" style="font-family:'Cinzel',serif;font-size:17px"><i class="fa-solid fa-tags" aria-hidden="true" style="color:var(--accent)"></i> Gestor de etiquetas</h2>
 <button class="ef-nbtn" aria-label="Cerrar" onclick="cerrarGestorEtiquetas()">×</button>
 </div>
-<p style="font-size:12px;color:var(--muted);line-height:1.5;margin-bottom:10px">Renombrar o eliminar reinos, grupos y categorías de «Personaje relevante», y <strong>mover un reino de grupo</strong> (lo que no se puede hacer desde la ficha). Los cambios se propagan a todas las fichas afectadas y se guardan en Drive (<code>reinos-grupos.json</code> y <code>categorias-personajes.json</code>) y en este dispositivo. Los reinos y grupos marcados como <span class="ge-base">base</span> forman parte de la lista fija de la aplicación y no se pueden renombrar ni eliminar.</p>
+<p style="font-size:12px;color:var(--muted);line-height:1.5;margin-bottom:10px">Añadir, renombrar o eliminar reinos, grupos y categorías de «Personaje relevante», y <strong>mover un reino de grupo</strong> (lo que no se puede hacer desde la ficha). Los cambios al catálogo se guardan en Drive (<code>reinos-grupos.json</code> y <code>categorias-personajes.json</code>) y en este dispositivo. Los reinos y grupos marcados como <span class="ge-base">base</span> forman parte de la lista fija de la aplicación y no se pueden renombrar ni eliminar.</p>
+<div id="gestorEtiqAviso" style="font-size:11px;line-height:1.5;margin-bottom:8px;display:none"></div>
 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"><button type="button" class="ef-btn ghost" onclick="gestorEtiqRecargar()"><i class="fa-solid fa-rotate"></i> Recargar de Drive</button></div>
 <div id="gestorEtiqBody" style="overflow:auto;padding-right:2px;flex:1"></div>
 </div>
