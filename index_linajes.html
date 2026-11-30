@@ -122,6 +122,10 @@ nav button{padding:8px 14px}
 .panal .fila:nth-child(even){transform:translateX(calc((var(--w) + var(--g))/4))}
 .cel{position:relative;display:block;width:var(--w);height:calc(var(--w)*1.1547);flex:none;padding:0;border:0;background:none;cursor:pointer;font:inherit;color:inherit;filter:drop-shadow(0 4px 6px rgba(80,50,20,.28));transition:transform .2s,filter .2s;animation:celEntra .45s ease backwards}
 @keyframes celEntra{from{opacity:0;transform:scale(.78)}}
+.cel.quieta{animation:none}
+.tabla-bar{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;margin:-4px 0 14px}
+.tabla-bar .pill.prim{background:var(--accent);border-color:var(--accent);color:#fff}
+.tabla-bar .pill:disabled{opacity:.6;cursor:progress}
 .cel:hover,.cel:focus-visible{transform:translateY(-4px) scale(1.04);filter:drop-shadow(0 9px 12px rgba(150,95,20,.45));z-index:2;outline:none}
 .cel-hex,.cel-in{position:absolute;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
 .cel-hex{inset:0;background:linear-gradient(160deg,#F6D77A,#C98A1B 55%,#F2C25A)}
@@ -404,6 +408,10 @@ button,.pill,.retrato,.cel,.dia{touch-action:manipulation;-webkit-tap-highlight-
       <button type="button" class="dia" id="heroDia" hidden></button>
       <div class="guia"><button type="button" class="guia-abeja" id="guiaBee" aria-label="Tócame y te cuento algo de tus ancestros"></button><div class="guia-globo" id="guiaTxt" role="status"></div></div>
     </div>
+    <div class="tabla-bar">
+      <button class="pill prim" id="btnTabla" type="button"><i class="fa-solid fa-table" aria-hidden="true"></i> Descargar tabla de personajes</button>
+      <span class="res" id="tabEst" role="status" aria-live="polite"></span>
+    </div>
     <details class="bio-herr" id="bioHerr" hidden>
       <summary><i class="fa-solid fa-book" aria-hidden="true"></i> Biografías en bloque</summary>
       <div class="acc">
@@ -597,6 +605,8 @@ return s;
   var BIOS={};            /* id de persona -> {texto,fuente,fecha,autor} (DATOS/biografias.json, vía la app) */
   var BIOS_OK=false;      /* true cuando la app ha respondido (aunque venga vacío) */
   var CARGADO=false, REINO_ACTUAL=null, GAL=[], FICHA=null;
+  var QUIETO=false;       /* true mientras se repinta por datos que llegan tarde (Drive, biografías…): el panal no vuelve a hacer su animación de entrada */
+  function quieto(fn){QUIETO=true;try{fn();}finally{QUIETO=false;}}
 
   function recoger(personas){
     var m={};
@@ -787,7 +797,7 @@ return s;
         if(JSON.stringify(nuevo)===JSON.stringify(CATS_EXTRA))return;
         CATS_EXTRA=nuevo;
         var r=recogerPersonajes(PERSONAS_BRUTAS);PERS=r.lista;CAT_LISTA=r.orden;
-        if(CARGADO)render();
+        if(CARGADO)quieto(render);
       });
     }).catch(function(){});
   }
@@ -801,7 +811,7 @@ return s;
         var nuevo={};Object.keys(m).forEach(function(k){if(typeof m[k]==='string'&&m[k].trim())nuevo[sin(k)]=m[k].trim();});
         var cambio=JSON.stringify(nuevo)!==JSON.stringify(GRUPOS_EXTRA);
         GRUPOS_EXTRA=nuevo;
-        if(cambio&&CARGADO)render();
+        if(cambio&&CARGADO)quieto(render);
       });
     }).catch(function(){});
   }
@@ -819,7 +829,7 @@ return s;
   }
   function celdaReino(n,i){
     var l=REINOS[n],k=l.length,s=span(l),tx=k+(k===1?' reinado':' reinados'),sg=rangoSiglos(s.a,s.b);
-    return '<button type="button" class="cel" style="animation-delay:'+(i*45)+'ms" data-reino="'+esc(n)+'" title="'+esc(cap(n)+' · '+sg)+'" aria-label="'+esc(cap(n)+', '+tx+', '+sg)+'"><span class="cel-hex"><span class="cel-in esc"></span><span class="cel-esc">'+escudoHTML(n)+'</span><span class="cel-nom"><b>'+esc(cap(n))+'</b><small>'+tx+'</small></span></span></button>';
+    return '<button type="button" class="cel'+(QUIETO?' quieta':'')+'" style="animation-delay:'+(i*45)+'ms" data-reino="'+esc(n)+'" title="'+esc(cap(n)+' · '+sg)+'" aria-label="'+esc(cap(n)+', '+tx+', '+sg)+'"><span class="cel-hex"><span class="cel-in esc"></span><span class="cel-esc">'+escudoHTML(n)+'</span><span class="cel-nom"><b>'+esc(cap(n))+'</b><small>'+tx+'</small></span></span></button>';
   }
   function pintarReinos(sinScroll){
     REINO_ACTUAL=null;
@@ -933,12 +943,59 @@ return s;
     'Eclesiástico':'<path d="M32 6C24 14 19 22 20 38H44C45 22 40 14 32 6Z"/><rect x="19" y="38" width="26" height="6" rx="1"/><path d="M24 44L22 58L30 52ZM40 44L42 58L34 52Z"/><path d="M32 15V30M26 22H38" fill="none" stroke-width="2.500"/>',
     '_otro':'<circle cx="32" cy="32" r="25" fill="none"/><path d="M32 12L37.900 26.100L53 27.300L41.500 37.200L45 52L32 44L19 52L22.500 37.200L11 27.300L26.100 26.100Z"/>'
   };
+  /* Emblemas de categorías que no están en la lista base (las que se crean en la app). Se reconocen por el nombre, sin tildes ni mayúsculas. */
+  var CARD='style="fill:var(--card)" stroke="none"';
+  var EMB_NUEVOS={
+    'Papa':'<path d="M16 50L44 22M48 50L20 22" fill="none" stroke-width="5"/><circle cx="46" cy="18" r="8"/><circle cx="46" cy="18" r="3" '+CARD+'/><circle cx="18" cy="18" r="8"/><circle cx="18" cy="18" r="3" '+CARD+'/><path d="M11 47H21V57H11ZM43 47H53V57H43Z"/>',
+    'Músico':'<path d="M29 48V14M53 42V8" fill="none" stroke-width="4"/><path d="M29 14L53 8V18L29 24Z"/><ellipse cx="22" cy="48" rx="9" ry="6.5"/><ellipse cx="46" cy="42" rx="9" ry="6.5"/>',
+    'Arquitecto':'<circle cx="32" cy="11" r="5"/><path d="M29 15L12 56M35 15L52 56" fill="none" stroke-width="4"/><path d="M21 40H43" fill="none" stroke-width="3"/><path d="M12 56L9 60M52 56L55 60" fill="none" stroke-width="2"/>',
+    'Médico':'<path d="M32 12V57" fill="none" stroke-width="4"/><circle cx="32" cy="9" r="4"/><path d="M32 16C22 9 11 11 7 18C16 17 25 19 32 24Z"/><path d="M32 16C42 9 53 11 57 18C48 17 39 19 32 24Z"/><path d="M22 30C44 30 44 41 22 41C44 43 44 54 27 54" fill="none" stroke-width="3"/>',
+    'Inventor':'<path d="M32 7C21 7 14 15 14 24C14 31 18 35 21 40V46H43V40C46 35 50 31 50 24C50 15 43 7 32 7Z"/><path d="M26 22L30 36L32 28L34 36L38 22" fill="none" stroke="#7B4E0F" stroke-width="1.6"/><rect x="24" y="49" width="16" height="4" rx="2"/><rect x="27" y="55" width="10" height="3" rx="1.5"/>',
+    'Deportista':'<path d="M19 8H45V26C45 35 39 40 32 40C25 40 19 35 19 26Z"/><path d="M19 13H9C9 25 13 29 19 29M45 13H55C55 25 51 29 45 29" fill="none" stroke-width="3"/><rect x="28" y="40" width="8" height="9"/><rect x="18" y="49" width="28" height="8" rx="1.5"/>',
+    'Actor':'<path d="M11 9H53V32C53 46 43 56 32 56C21 56 11 46 11 32Z"/><path d="M17 26Q24 19 31 26Q24 32 17 26ZM33 26Q40 19 47 26Q40 32 33 26Z" '+CARD+'/><path d="M21 40Q32 51 43 40" fill="none" stroke-width="3"/>',
+    'Marino':'<circle cx="32" cy="11" r="5" fill="none" stroke-width="3"/><path d="M32 16V55M21 26H43" fill="none" stroke-width="4"/><path d="M9 40C11 51 21 57 32 57C43 57 53 51 55 40" fill="none" stroke-width="4"/><path d="M9 38L3 46L15 45ZM55 38L61 46L49 45Z"/>',
+    'Empresario':'<ellipse cx="32" cy="16" rx="21" ry="8"/><path d="M11 16V28C11 33 20 36 32 36C44 36 53 33 53 28V16"/><path d="M11 28V40C11 45 20 48 32 48C44 48 53 45 53 40V28"/><path d="M11 40V50C11 55 20 58 32 58C44 58 53 55 53 50V40"/>',
+    'Jurista':'<path d="M32 10V52M19 55H45" fill="none" stroke-width="4"/><circle cx="32" cy="9" r="3.500"/><path d="M9 19H55" fill="none" stroke-width="3"/><path d="M9 19L3 37M9 19L15 37M55 19L49 37M55 19L61 37" fill="none" stroke-width="1.500"/><path d="M2 37H16C16 45 2 45 2 37ZM48 37H62C62 45 48 45 48 37Z"/>',
+    'Educador':'<path d="M32 10L60 25L32 40L4 25Z"/><path d="M15 33V46C15 51 23 55 32 55C41 55 49 51 49 46V33L32 42Z"/><path d="M57 27V44" fill="none" stroke-width="3"/>',
+    'Historiador':'<path d="M18 9H50V47C50 53 55 55 55 55H24C20 55 18 52 18 48Z"/><path d="M18 9C11 9 11 19 18 19H25" fill="none" stroke-width="2.500"/><path d="M26 22H43M26 30H43M26 38H38" fill="none" stroke-width="2"/>',
+    'Corona':'<path d="M9 47L5 19L21 31L32 13L43 31L59 19L55 47Z"/><rect x="9" y="47" width="46" height="8" rx="1.500"/><circle cx="5" cy="16" r="3.500"/><circle cx="32" cy="10" r="3.500"/><circle cx="59" cy="16" r="3.500"/>'
+  };
+  var EMB_SIN={
+    'papa':'Papa','papas':'Papa','pontifice':'Papa','pontifices':'Papa',
+    'musico':'Músico','musicos':'Músico','musica':'Músico','compositor':'Músico','compositores':'Músico','cantante':'Músico','cantantes':'Músico','interprete':'Músico',
+    'arquitecto':'Arquitecto','arquitectos':'Arquitecto','arquitectura':'Arquitecto','ingeniero':'Arquitecto','ingenieros':'Arquitecto','ingenieria':'Arquitecto','urbanista':'Arquitecto',
+    'medico':'Médico','medicos':'Médico','medicina':'Médico','cirujano':'Médico','cirujanos':'Médico','sanitario':'Médico',
+    'inventor':'Inventor','inventores':'Inventor','invento':'Inventor','inventos':'Inventor','tecnologo':'Inventor','tecnologia':'Inventor',
+    'deportista':'Deportista','deportistas':'Deportista','deporte':'Deportista','deportes':'Deportista','atleta':'Deportista','atletas':'Deportista','futbolista':'Deportista','futbolistas':'Deportista',
+    'actor':'Actor','actriz':'Actor','actores':'Actor','actrices':'Actor','cine':'Actor','teatro':'Actor','cineasta':'Actor','cineastas':'Actor',
+    'marino':'Marino','marinos':'Marino','marina':'Marino','naval':'Marino','pirata':'Marino','piratas':'Marino','corsario':'Marino','corsarios':'Marino',
+    'empresario':'Empresario','empresarios':'Empresario','banquero':'Empresario','banqueros':'Empresario','comerciante':'Empresario','comerciantes':'Empresario','mercader':'Empresario','mercaderes':'Empresario','financiero':'Empresario','financieros':'Empresario','industrial':'Empresario','industriales':'Empresario',
+    'juez':'Jurista','jueces':'Jurista','jurista':'Jurista','juristas':'Jurista','abogado':'Jurista','abogados':'Jurista','magistrado':'Jurista','magistrados':'Jurista','derecho':'Jurista',
+    'educador':'Educador','educadores':'Educador','maestro':'Educador','maestros':'Educador','profesor':'Educador','profesores':'Educador','catedratico':'Educador','catedraticos':'Educador','academico':'Educador','academicos':'Educador','pedagogo':'Educador','universitario':'Educador',
+    'historiador':'Historiador','historiadores':'Historiador','historia':'Historiador','cronista':'Historiador','cronistas':'Historiador',
+    'rey':'Corona','reyes':'Corona','reina':'Corona','reinas':'Corona','monarca':'Corona','monarcas':'Corona','realeza':'Corona','regente':'Corona','regentes':'Corona','principe':'Corona','principes':'Corona','princesa':'Corona','princesas':'Corona','infante':'Corona','infantes':'Corona','infanta':'Corona','emperador':'Corona','emperadores':'Corona','emperatriz':'Corona'
+  };
+  /* Emblema de una categoría: el suyo si lo tiene; si no, el de un sinónimo; y si no se reconoce, su inicial dentro del emblema (nunca una estrella genérica, salvo «Otros») */
+  function emblemaPath(c){
+    if(EMBLEMAS[c.clave])return EMBLEMAS[c.clave];
+    if(EMB_NUEVOS[c.clave])return EMB_NUEVOS[c.clave];
+    var k=sin(c.clave),n=EMB_SIN[k];
+    if(n&&EMB_NUEVOS[n])return EMB_NUEVOS[n];
+    for(var i=0;i<CATEGORIAS.length;i++){var b=CATEGORIAS[i];if(sin(b.clave)===k||sin(b.plural)===k||b.alias.indexOf(k)>=0)return EMBLEMAS[b.clave];}
+    if(c===OTROS||c.clave===OTROS.clave)return EMBLEMAS._otro;
+    return null;
+  }
   function emblemaSVG(c){
-    return '<svg viewBox="0 0 64 64" aria-hidden="true"><g fill="#E2AE45" stroke="#7B4E0F" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">'+(EMBLEMAS[c.clave]||EMBLEMAS._otro)+'</g></svg>';
+    var d=emblemaPath(c);
+    if(!d){
+      var ini=(String(c.clave||'?').trim().charAt(0)||'?').toUpperCase();
+      d='<circle cx="32" cy="32" r="26" fill="none"/><circle cx="32" cy="32" r="21"/><text x="32" y="43" text-anchor="middle" font-size="30" font-weight="700" font-family="Cinzel,Georgia,serif" fill="#5A3708" stroke="none">'+esc(ini)+'</text>';
+    }
+    return '<svg viewBox="0 0 64 64" aria-hidden="true"><g fill="#E2AE45" stroke="#7B4E0F" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">'+d+'</g></svg>';
   }
   function celdaHTML(x,n){
     var k=x.personas.length,nb=avisaBio()?nSinBio(x.personas):0;
-    return '<button type="button" class="cel" style="animation-delay:'+(n*45)+'ms" data-cat="'+esc(slug(x.cat.clave))+'" aria-label="'+esc(x.cat.plural+', '+nPers(k))+'"><span class="cel-hex"><span class="cel-in esc"></span><span class="cel-esc">'+emblemaSVG(x.cat)+'</span><span class="cel-nom"><b>'+esc(x.cat.plural)+'</b><small>'+nPers(k)+'</small></span></span>'+(nb?'<span class="insig" title="'+nb+' sin biografía">'+nb+'</span>':'')+'</button>';
+    return '<button type="button" class="cel'+(QUIETO?' quieta':'')+'" style="animation-delay:'+(n*45)+'ms" data-cat="'+esc(slug(x.cat.clave))+'" aria-label="'+esc(x.cat.plural+', '+nPers(k))+'"><span class="cel-hex"><span class="cel-in esc"></span><span class="cel-esc">'+emblemaSVG(x.cat)+'</span><span class="cel-nom"><b>'+esc(x.cat.plural)+'</b><small>'+nPers(k)+'</small></span></span>'+(nb?'<span class="insig" title="'+nb+' sin biografía">'+nb+'</span>':'')+'</button>';
   }
   function pintarPortadaPers(){
     var cont=$('personajesCont'),cats=CAT_LISTA.filter(function(x){return x.personas.length;}),cols=panalCols(),filas='',n=0;
@@ -951,8 +1008,8 @@ return s;
   }
   var rsT;
   window.addEventListener('resize',function(){clearTimeout(rsT);rsT=setTimeout(function(){
-    if(CARGADO&&$('tilesCat')&&$('v-personajes').classList.contains('active')&&panalCols()!==PANAL_COLS){var y=window.pageYOffset;pintarPortadaPers();window.scrollTo(0,y);}
-    else if(CARGADO&&REINO_ACTUAL===null&&$('v-reyes').classList.contains('active')&&$('reyesCont').querySelector('.panal')&&panalCols()!==REY_COLS){var y2=window.pageYOffset;pintarReinos(true);window.scrollTo(0,y2);}
+    if(CARGADO&&$('tilesCat')&&$('v-personajes').classList.contains('active')&&panalCols()!==PANAL_COLS){var y=window.pageYOffset;quieto(pintarPortadaPers);window.scrollTo(0,y);}
+    else if(CARGADO&&REINO_ACTUAL===null&&$('v-reyes').classList.contains('active')&&$('reyesCont').querySelector('.panal')&&panalCols()!==REY_COLS){var y2=window.pageYOffset;quieto(function(){pintarReinos(true);});window.scrollTo(0,y2);}
   },180);});
   function filtraPers(q){
     var f=sin(q);
@@ -1044,7 +1101,7 @@ return s;
   }
   function repintarAvisos(){
     if(!CARGADO)return;
-    var y=window.pageYOffset;try{repintar_();}catch(e){}window.scrollTo(0,y);
+    var y=window.pageYOffset;quieto(function(){try{repintar_();}catch(e){}});window.scrollTo(0,y);
   }
   function repintar_(){
     if($('personajesCont')&&$('personajesCont').dataset.cat&&$('galCat')){pintarCategoria(CAT_LISTA.filter(function(y){return y.cat.clave===$('personajesCont').dataset.cat;})[0]);return;}
@@ -1057,7 +1114,7 @@ return s;
   function cargarBiografias(){
     var o=opener_();
     if(!o||typeof o.linajesBiografiasCargar!=='function'){BIOS_OK=true;BIOS_FIABLES=false;return Promise.resolve();}
-    function fin(){BIOS_OK=true;if($('dlg').open&&$('bioEdit').hidden)pintarBio();repintarAvisos();}
+    function fin(){BIOS_OK=true;if($('dlg').open&&$('bioEdit').hidden)pintarBio();if(avisaBio())repintarAvisos();}
     return Promise.resolve().then(function(){return typeof o.linajesDriveEstado==='function'?o.linajesDriveEstado():true;}).then(function(conectado){
       if(!conectado){BIOS_FIABLES=false;return;}
       return Promise.resolve().then(function(){return o.linajesBiografiasCargar();}).then(function(m){
@@ -1396,6 +1453,29 @@ return s;
         bhEst(m===SIN_DRIVE?'Falta conectar con Drive: toca «Conectar con Drive» en la barra de arriba, o conéctate desde la app.':m==='sesion_caducada'?'La sesión de Google ha caducado. Confírmala en la app y vuelve a intentarlo.':'No se pudo completar: '+m);
       }).then(function(){bhOcupado(false);});
   }
+  /* ===== Tabla descargable: todos los personajes de la Galería con su categoría, si tienen foto y si tienen biografía ===== */
+  function tablaEst(t){$('tabEst').textContent=t||'';}
+  function tablaCsv(){
+    var fiable=BIOS_FIABLES,lista=PERS.slice().sort(function(a,b){return a.nombre.localeCompare(b.nombre,'es');});
+    var filas=[['ID','Nombre','Categoría','Nacimiento','Defunción','Tiene foto','Tiene biografía']],conFoto=0,conBio=0;
+    lista.forEach(function(r){
+      var f=imgOk(r.foto),b=fiable?tiene(BIOS,r.id):null;
+      if(f)conFoto++;if(b)conBio++;
+      filas.push([r.id,r.nombre,(r.cats||[]).join(' | '),r.nac,r.def,f?'SÍ':'NO',b===null?'SIN COMPROBAR':(b?'SÍ':'NO')]);
+    });
+    return {csv:'\ufeff'+filas.map(function(f){return f.map(celdaCsv).join(';');}).join('\r\n')+'\r\n',total:lista.length,foto:conFoto,bio:conBio,fiable:fiable};
+  }
+  $('btnTabla').addEventListener('click',function(){
+    var btn=$('btnTabla');
+    if(!CARGADO||!PERS.length){tablaEst('Todavía no hay personajes cargados.');return;}
+    btn.disabled=true;tablaEst('Preparando la tabla…');
+    var pr=BIOS_FIABLES?Promise.resolve():conLimite(cargarBiografias(),20000,'tiempo').catch(function(){});
+    pr.then(function(){
+      var r=tablaCsv();
+      descargar('personajes_'+sello()+'.csv',r.csv,'text/csv;charset=utf-8');
+      tablaEst('Tabla descargada: '+r.total+' personajes · '+r.foto+' con foto'+(r.fiable?' · '+r.bio+' con biografía.':'. Las biografías no se han podido leer (conecta con Drive); esa columna dice «SIN COMPROBAR».'));
+    }).catch(function(){tablaEst('No se pudo preparar la tabla. Inténtalo de nuevo.');}).then(function(){btn.disabled=false;});
+  });
   $('bhListado').addEventListener('click',function(){
     if(!esArchivero()){pintarHerrBio();return;}
     bhTarea('Preparando el listado…',function(){
@@ -1905,7 +1985,7 @@ return s;
     REINOS=recoger(p);REINO_POR_SLUG={};Object.keys(REINOS).forEach(function(n){REINO_POR_SLUG[slug(n)]=n;});
     var r=recogerPersonajes(p);PERS=r.lista;CAT_LISTA=r.orden;
     PERSONAS_BRUTAS=p;
-    CARGADO=true;ESC_PEDIDOS=false;render();   /* si estás en Reyes, render vuelve a pedir los escudos */
+    CARGADO=true;ESC_PEDIDOS=false;quieto(render);   /* si estás en Reyes, render vuelve a pedir los escudos */
     cargarGruposReinos();cargarCategoriasPersonajes();
     return cargarBiografias();
   }
