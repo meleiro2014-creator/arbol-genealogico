@@ -11131,7 +11131,7 @@ var efEtiquetasEdit=[],efEtqId=null;
 var ETQ_PERSONAJE='Personaje relevante';
 var ETQ_REINOS_BASE=[
 {g:'Península ibérica',l:['Asturias','Galicia','León','Castilla','Castilla y León','Pamplona','Navarra','Navarra y Aragón','Aragón','Catalunya','Catalunya y Aragón','Mallorca','Valencia','Portugal','España','los Suevos','los Visigodos']},
-{g:'Resto de Europa y Mediterráneo',l:['los Francos','Francia','Inglaterra','Escocia','Irlanda','Sicilia','Nápoles','Cerdeña','Italia','los Lombardos','Borgoña','Jerusalén','Chipre','Países Bajos','Bélgica','Bohemia','Hungría','Polonia','Dinamarca','Suecia','Noruega','Prusia','Baviera','Sajonia','Württemberg','Grecia']}
+{g:'Resto de Europa y Mediterráneo',l:['los Francos','Francia','Inglaterra','Wessex','Escocia','Irlanda','Sicilia','Nápoles','Cerdeña','Italia','los Lombardos','Borgoña','Jerusalén','Chipre','Países Bajos','Bélgica','Bohemia','Hungría','Polonia','Dinamarca','Suecia','Noruega','Prusia','Baviera','Sajonia','Württemberg','Grecia']}
 ];
 function etqParse(t){
 t=String(t||'').trim();
@@ -11262,6 +11262,7 @@ for(var intento=0;intento<3;intento++){
 try{
 var d=await leerReinosGruposDrive(true);
 if(!d.carpeta)throw new Error('no se encontró la carpeta Datos');
+Object.keys(d.mapa).forEach(function(k){if(k!==reino&&normTxt(k)===normTxt(reino))delete d.mapa[k];});
 d.mapa[reino]=grupo;
 var blob=new Blob([JSON.stringify({version:1,grupos:d.mapa})],{type:'application/json'});
 await subirArchivoDriveVerificado(REINOS_GRUPOS_ARCHIVO,blob,'application/json',d.carpeta,d.fileId);
@@ -11308,6 +11309,14 @@ var gya=etqNombresGrupos(etqReinosDisponibles()).filter(function(x){return normT
 gs=gya||(gn.charAt(0).toUpperCase()+gn.slice(1));
 }
 grupoNuevoReino=gs;
+}else{
+/* El reino ya existía (p. ej. en «Otros»): si se elige otro grupo, se mueve en vez de ignorarlo. */
+var gs2=leerCampo('efReinoGrupoSel')||ETQ_GRUPO_OTROS;
+if(gs2!=='__nuevo__'&&normTxt(gs2)!==normTxt(ETQ_GRUPO_OTROS)){
+var enBase=ETQ_REINOS_BASE.some(function(g){return g.l.some(function(r){return normTxt(r)===normTxt(ya);});});
+var actual=etqReinosDisponibles().grupos.filter(function(g){return g.l.some(function(r){return normTxt(r)===normTxt(ya);});})[0];
+if(!enBase&&(!actual||normTxt(actual.g)!==normTxt(gs2))){grupoNuevoReino=gs2;toast('«'+ya+'» ya existía: pasa al grupo «'+gs2+'»');}
+}
 }
 }
 var d=parseInt(leerCampo('efReinoDesde'),10),h=parseInt(leerCampo('efReinoHasta'),10);
@@ -11318,7 +11327,7 @@ var tit=(pp&&pp.SEXO==='Mujer')?'Reina':'Rey';
 var t=tit+' de '+reino+' ('+d+'-'+h+')';
 if(efEtqDuplicada(t)){toast('Ese reinado ya está añadido',true);return;}
 efEtiquetasEdit.push(t);
-if(grupoNuevoReino){etqGruposExtra[reino]=grupoNuevoReino;etqGuardarGrupoReino(reino,grupoNuevoReino);}
+if(grupoNuevoReino){Object.keys(etqGruposExtra).forEach(function(k){if(k!==reino&&normTxt(k)===normTxt(reino))delete etqGruposExtra[k];});etqGruposExtra[reino]=grupoNuevoReino;etqGuardarGrupoReino(reino,grupoNuevoReino);}
 etqRepintarSelReino();sel.value='';efReinoSelCambio();
 ['efReinoNuevo','efReinoGrupoNuevo','efReinoDesde','efReinoHasta'].forEach(function(x){var e=document.getElementById(x);if(e)e.value='';});
 efRenderEtiquetas();
