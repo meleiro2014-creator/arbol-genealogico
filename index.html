@@ -1997,8 +1997,18 @@ setTimeout(function(){URL.revokeObjectURL(u);},4000);
 }
 
 /* ===== VERSION Y REGISTRO DE CAMBIOS (punto 15) ===== */
-var APP_VERSION = '2026.11.29.1';
+var APP_VERSION = '2026.11.30.3';
 var APP_CHANGELOG = [
+  { version:'2026.11.30.3', fecha:'2026-11-30', cambios:[
+    'Etiquetas de la ficha, personajes relevantes: las categorías nuevas que se crean quedan guardadas en Drive (Datos/categorias-personajes.json) y disponibles para todos, aunque aún no tengan a nadie. Una categoría nueva cuenta como propia aunque su nombre sea un sinónimo de otra (así se puede desglosar, por ejemplo, Papa de Eclesiástico). Las categorías de siempre no cambian.'
+  ]},
+  { version:'2026.11.30.2', fecha:'2026-11-30', cambios:[
+    'Etiquetas de la ficha, reinos: al añadir un reino nuevo se elige en qué grupo va (Península ibérica, Resto de Europa, «Otros»…) o se crea un grupo nuevo. Por defecto va a «Otros». El grupo queda guardado en Drive (Datos/reinos-grupos.json) y disponible para todos.'
+  ]},
+  { version:'2026.11.30.1', fecha:'2026-11-30', cambios:[
+    'Etiquetas de la ficha: el botón de Rey / Reina ya no dice «Añadir» (parecía añadir una línea más) sino «Marcar como rey» o «Marcar como reina», según el sexo de la ficha, en su propia línea como «Marcar como personaje relevante».',
+    'Etiquetas de la ficha: se quita lo de «Ver todas las personas con esta etiqueta». Ahora, pulsar una etiqueta de rey, reina o personaje relevante abre la Galería de Ilustres en la página de su reino o su categoría, con su ficha abierta.'
+  ]},
   { version:'2026.11.29.1', fecha:'2026-11-29', cambios:[
     'Chapa de Guardián de los Ancestros: se retira por completo. Desaparece el aviso de la portada y la ventana de reserva, y en Herramientas ya no está «Peticiones de chapas» del Archivero. El hueco vuelve a ser para la frase de la portada.',
     'Herramientas: «Linajes y personajes» pasa a llamarse «Galería de Ilustres». En la galería, el Cronista puede pegar o elegir la foto de un personaje y guardarla ahí mismo, sin pasar por la ficha del árbol; el aviso de Drive es ahora una barra clara con botón «Conectar con Drive» (antes era una abeja gris).'
@@ -7194,6 +7204,12 @@ mapa=x.biografias;
 }
 return {carpeta:carpeta,fileId:ex.id,mapa:mapa};
 }
+/* Grupos de los reinos añadidos (Datos/reinos-grupos.json): la galería los usa para agrupar los reinos que no están en la lista base. */
+async function linajesReinosGruposCargar(){
+if(!driveRootFolderId||!tokenDriveValido())return {};
+var d=await leerReinosGruposDrive(false);
+return d.mapa;
+}
 async function linajesBiografiasCargar(){
 if(!driveRootFolderId||!tokenDriveValido())return {};
 var d=await leerBiografiasDrive(false);
@@ -7259,15 +7275,8 @@ try{await registrarCambiosDesdeSnapshots([antesCambio],[p],'editar');}
 catch(eR){throw new Error('la foto se guardó aquí, pero no se pudo registrar el cambio ('+(eR&&eR.message?eR.message:eR)+')');}
 return true;
 }
-function verFichasConEtiqueta(tag){
-sv('bus');
-var panel=document.getElementById('busFiltrosPanel'),btn=document.getElementById('busFiltrosBtn');
-if(panel&&!panel.classList.contains('abierto')){panel.classList.add('abierto');if(btn){btn.style.color='var(--accent)';btn.style.borderColor='var(--accent)';}}
-var inp=document.getElementById('busFEtiqueta');
-if(inp)inp.value=tag;
-leerFiltrosBusqueda();
-doSrch(document.getElementById('si').value);
-}
+/* Abre la Galería de Ilustres (misma pestaña con nombre que el botón de Herramientas) indicando la ficha en la dirección (#ID). */
+function abrirGaleriaIlustres(id){window.open('index_linajes.html#persona/'+encodeURIComponent(id),'linajes');}
 function esc(s) {if (!s) return '';return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/\n/g, ' ');}
 function svInternal(v,dir){if(esLector()&&(v==='inf'||v==='cam'||v==='inv'||v==='ges'))v='bus';__splitSalir();if(v==='arb'){document.body.classList.add('en-vista-arbol');window.scrollTo(0,0);if(document.documentElement)document.documentElement.scrollTop=0;if(document.body)document.body.scrollTop=0;}else{document.body.classList.remove('en-vista-arbol');}['bus','arb','fic','inf','inv','cam','cro','rel','ges','doc'].forEach(function(id){var el=document.getElementById('v'+id.charAt(0).toUpperCase()+id.slice(1));el.classList.remove('active','dir-fwd','dir-back');});var elActivo=document.getElementById('v'+v.charAt(0).toUpperCase()+v.slice(1));elActivo.classList.add('active',dir==='back'?'dir-back':'dir-fwd');var bs=document.querySelectorAll('#mn button');bs.forEach(function(b){var esActivo=b.getAttribute('data-view')===v;b.classList.toggle('active',esActivo);if(esActivo)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});var btnMas=document.getElementById('navMoreBtn');if(btnMas){var enMas=(v==='inf'||v==='cam');btnMas.classList.toggle('active',enMas);if(enMas)btnMas.setAttribute('aria-current','page');else btnMas.removeAttribute('aria-current');}if(typeof actualizarNavMasMenu==='function')actualizarNavMasMenu();if(v==='arb'&&cid)rTree(cid);if(v==='fic'&&cid)rFic(cid);if(v==='inf')initInformes();if(v==='inv')initInvestigacion();if(v==='cam')initCambios();if(v==='cro')initCronologia();if(v==='rel')initRelacion();if(v==='ges')rGes();if(v==='doc')initDocExplorer();actualizarBarraActiva();}
 /* ===== Integración con el botón "Atrás" del navegador (historial de las 10 pantallas principales) =====
@@ -10703,13 +10712,16 @@ var puede=esAdministrador()||esColaborador();
 var R=etqReinosDisponibles();
 var h='<div id="efEtiquetasChips"></div>';
 h+='<div class="etq-cat"><div class="etq-cat-t"><i class="fa-solid fa-crown" aria-hidden="true"></i> Rey / Reina</div>';
-h+='<div class="etq-add-row"><label class="sr-only" for="efReinoSel">Reino</label><select class="ef-input" id="efReinoSel" onchange="efSelCambio(\'efReinoSel\',\'efReinoNuevoFila\')"><option value="">Elige un reino…</option>';
-R.grupos.forEach(function(g){h+='<optgroup label="'+escAttr(g.g)+'">'+g.l.map(function(r){return '<option value="'+escAttr(r)+'">'+esc(r)+'</option>';}).join('')+'</optgroup>';});
+h+='<div class="etq-add-row"><label class="sr-only" for="efReinoSel">Reino</label><select class="ef-input" id="efReinoSel" onchange="efReinoSelCambio()"><option value="">Elige un reino…</option>';
+h+=etqHtmlOpcionesReino(R);
 if(puede)h+='<option value="__nuevo__">➕ Añadir un reino nuevo…</option>';
 h+='</select></div>';
 if(puede)h+='<div class="etq-add-row" id="efReinoNuevoFila" style="display:none"><input class="ef-input" id="efReinoNuevo" maxlength="40" placeholder="Nombre del reino (ej: Navarra)" autocomplete="off"></div>';
-h+='<div class="etq-add-row"><input class="ef-input" id="efReinoDesde" type="number" inputmode="numeric" min="1" max="2100" placeholder="Reinó desde (año)" aria-label="Reinó desde (año)"><input class="ef-input" id="efReinoHasta" type="number" inputmode="numeric" min="1" max="2100" placeholder="hasta (año)" aria-label="Reinó hasta (año)"><button type="button" class="ef-btn ghost" onclick="efAnadirReinado()"><i class="fa-solid fa-plus"></i> Añadir</button></div>';
-if(puede)h+='<div class="etq-ayuda">Si el reino no está en la lista, elige «Añadir un reino nuevo»: quedará disponible para todos en cuanto guardes la ficha.</div>';
+if(puede)h+='<div class="etq-add-row" id="efReinoGrupoFila" style="display:none"><label class="sr-only" for="efReinoGrupoSel">Grupo del reino</label><select class="ef-input" id="efReinoGrupoSel" onchange="efSelCambio(\'efReinoGrupoSel\',\'efReinoGrupoNuevoFila\')">'+etqHtmlOpcionesGrupo(R)+'</select></div>';
+if(puede)h+='<div class="etq-add-row" id="efReinoGrupoNuevoFila" style="display:none"><input class="ef-input" id="efReinoGrupoNuevo" maxlength="40" placeholder="Nombre del grupo nuevo (ej: Oriente)" autocomplete="off"></div>';
+h+='<div class="etq-add-row"><input class="ef-input" id="efReinoDesde" type="number" inputmode="numeric" min="1" max="2100" placeholder="Reinó desde (año)" aria-label="Reinó desde (año)"><input class="ef-input" id="efReinoHasta" type="number" inputmode="numeric" min="1" max="2100" placeholder="hasta (año)" aria-label="Reinó hasta (año)"></div>';
+h+='<div class="etq-add-row"><button type="button" class="ef-btn ghost" onclick="efAnadirReinado()"><i class="fa-solid fa-crown" aria-hidden="true"></i> '+((PI[id]&&PI[id].SEXO==='Mujer')?'Marcar como reina':'Marcar como rey')+'</button></div>';
+if(puede)h+='<div class="etq-ayuda">Si el reino no está en la lista, elige «Añadir un reino nuevo» y di en qué grupo va (por defecto «Otros») o crea un grupo nuevo: quedará disponible para todos.</div>';
 h+='</div>';
 var CP=etqCategoriasDisponibles();
 h+='<div class="etq-cat"><div class="etq-cat-t"><i class="fa-solid fa-star" aria-hidden="true"></i> Personaje relevante</div>';
@@ -10719,7 +10731,8 @@ if(puede)h+='<option value="__nuevo__">➕ Añadir una categoría nueva…</opti
 h+='</select></div>';
 if(puede)h+='<div class="etq-add-row" id="efCatNuevaFila" style="display:none"><input class="ef-input" id="efCatNueva" maxlength="30" placeholder="Nombre de la categoría (ej: Mártir)" autocomplete="off"></div>';
 h+='<div class="etq-add-row"><button type="button" class="ef-btn ghost" onclick="efAnadirPersonaje()"><i class="fa-solid fa-plus"></i> Marcar como personaje relevante</button></div>';
-h+='<div class="etq-ayuda">Elige la categoría y pulsa el botón. Si encaja en varias, repítelo con cada una. Sin categoría irá a «Otros personajes».</div></div>';
+h+='<div class="etq-ayuda">Elige la categoría y pulsa el botón. Si encaja en varias, repítelo con cada una. Sin categoría irá a «Otros personajes». Para desglosar una (por ejemplo, sacar «Papa» de Eclesiástico), crea la categoría nueva y cámbiala en las fichas.</div></div>';
+setTimeout(etqRefrescarGruposReinos,0);
 h+='<div style="display:flex;gap:8px;margin-top:12px"><button type="button" class="ef-btn ghost" onclick="cancelarEdicionSeccion(\''+safeId(id)+'\',\'etiquetas\')">Cancelar</button><button type="button" class="ef-btn save" onclick="guardarSeccionEtiquetas(\''+safeId(id)+'\',this)"><i class="fa-solid fa-check"></i> Guardar</button></div>';
 return h;
 }
@@ -10967,7 +10980,8 @@ else h+='<div style="font-size:12px;margin:-8px 0 12px;color:var(--muted)"><i cl
 if(p.BORRAR==='1')h+='<div style="background:#FBEDE6;border:1px solid #C4653A;color:#A9512C;border-radius:10px;padding:8px 12px;font-size:12px;font-weight:700;margin:0 0 12px"><i class="fa-solid fa-flag" aria-hidden="true"></i> Marcada para borrar. Se eliminará cuando el Archivero ejecute el borrado masivo en el Gestor de datos.</div>';
 var etqsFicha=etiquetasArray(p);
 if(etqsFicha.length){
-h+='<div style="margin:-6px 0 14px">'+etqsFicha.map(function(t){return '<span class="etq-chip" title="Ver todas las personas con esta etiqueta" onclick="verFichasConEtiqueta(\''+safeId(etqBase(t))+'\')"><i class="fa-solid '+etqIcono(t)+'" style="font-size:9px"></i> '+esc(t)+'</span>';}).join('')+'</div>';
+h+='<div style="margin:-6px 0 14px">'+etqsFicha.map(function(t){if(etqParse(t).tipo==='antigua')return '<span class="etq-chip" style="cursor:default"><i class="fa-solid '+etqIcono(t)+'" style="font-size:9px"></i> '+esc(t)+'</span>';
+return '<span class="etq-chip" role="link" tabindex="0" title="Ver en la Galería de Ilustres" onclick="abrirGaleriaIlustres(\''+safeId(p.ID)+'\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();abrirGaleriaIlustres(\''+safeId(p.ID)+'\');}"><i class="fa-solid '+etqIcono(t)+'" style="font-size:9px"></i> '+esc(t)+' <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:9px" aria-hidden="true"></i></span>';}).join('')+'</div>';
 }
 h+=htmlAvisosFicha(id);
 /* ===== Pestañas Datos / Familia / Abuelos / Hermanos ===== */
@@ -11127,14 +11141,133 @@ return {tipo:'antigua'};
 }
 function etqBase(t){var x=etqParse(t);return x.tipo==='reinado'?x.titulo+' de '+x.reino:String(t||'').trim();}
 function etqIcono(t){var x=etqParse(t).tipo;return x==='reinado'?'fa-crown':x==='personaje'?'fa-star':'fa-tag';}
+/* Grupos de los reinos añadidos (Drive: Datos/reinos-grupos.json = {version:1,grupos:{<reino>:<grupo>}}). Un reino que no esté en la lista base
+   ni tenga grupo asignado va a «Otros». Cualquier Archivero o Cronista puede elegir un grupo existente o crear uno nuevo al añadir un reino. */
+var ETQ_GRUPO_OTROS='Otros',REINOS_GRUPOS_ARCHIVO='reinos-grupos.json',etqGruposExtra={};
+function etqPuedeEditarReinos(){return !!(esAdministrador()||esColaborador());}
 function etqReinosDisponibles(){
-var vistos={},grupos=[];
-ETQ_REINOS_BASE.forEach(function(g){g.l.forEach(function(r){vistos[normTxt(r)]=r;});grupos.push({g:g.g,l:g.l.slice()});});
+var vistos={},grupos=[],porNombre={},gnorm={};
+Object.keys(etqGruposExtra).forEach(function(k){gnorm[normTxt(k)]=etqGruposExtra[k];});
+ETQ_REINOS_BASE.forEach(function(g){var o={g:g.g,l:g.l.slice()};g.l.forEach(function(r){vistos[normTxt(r)]=r;});grupos.push(o);porNombre[normTxt(g.g)]=o;});
 var extra=[];
-D.forEach(function(p){etiquetasArray(p).forEach(function(t){var x=etqParse(t);if(x.tipo!=='reinado')return;var k=normTxt(x.reino);if(!vistos[k]){vistos[k]=x.reino;extra.push(x.reino);}});});
+function sumar(r){var k=normTxt(r);if(vistos[k])return;vistos[k]=r;extra.push(r);}
+D.forEach(function(p){etiquetasArray(p).forEach(function(t){var x=etqParse(t);if(x.tipo==='reinado')sumar(x.reino);});});
+Object.keys(etqGruposExtra).forEach(sumar);
 extra.sort(function(a,b){return a.localeCompare(b,'es');});
-if(extra.length)grupos.push({g:'Añadidos',l:extra});
-return {grupos:grupos,mapa:vistos};
+var nuevos=[];
+extra.forEach(function(r){var gn=gnorm[normTxt(r)]||ETQ_GRUPO_OTROS,k=normTxt(gn),o=porNombre[k];if(!o){o={g:gn,l:[]};porNombre[k]=o;nuevos.push(o);}o.l.push(r);});
+nuevos.sort(function(a,b){var ao=normTxt(a.g)===normTxt(ETQ_GRUPO_OTROS),bo=normTxt(b.g)===normTxt(ETQ_GRUPO_OTROS);if(ao!==bo)return ao?1:-1;return a.g.localeCompare(b.g,'es');});
+return {grupos:grupos.concat(nuevos),mapa:vistos};
+}
+function etqHtmlOpcionesReino(R){return R.grupos.map(function(g){return '<optgroup label="'+escAttr(g.g)+'">'+g.l.map(function(r){return '<option value="'+escAttr(r)+'">'+esc(r)+'</option>';}).join('')+'</optgroup>';}).join('');}
+function etqNombresGrupos(R){var n=R.grupos.map(function(g){return g.g;});if(!n.some(function(x){return normTxt(x)===normTxt(ETQ_GRUPO_OTROS);}))n.push(ETQ_GRUPO_OTROS);return n;}
+function etqHtmlOpcionesGrupo(R){return etqNombresGrupos(R).map(function(g){return '<option value="'+escAttr(g)+'"'+(normTxt(g)===normTxt(ETQ_GRUPO_OTROS)?' selected':'')+'>'+esc(g)+'</option>';}).join('')+'<option value="__nuevo__">➕ Crear un grupo nuevo…</option>';}
+function etqRepintarSelReino(){
+var R=etqReinosDisponibles(),sel=document.getElementById('efReinoSel'),gs=document.getElementById('efReinoGrupoSel');
+if(sel){var v=sel.value;sel.innerHTML='<option value="">Elige un reino…</option>'+etqHtmlOpcionesReino(R)+(etqPuedeEditarReinos()?'<option value="__nuevo__">➕ Añadir un reino nuevo…</option>':'');sel.value=v;if(sel.value!==v)sel.value='';}
+if(gs){var g=gs.value;gs.innerHTML=etqHtmlOpcionesGrupo(R);gs.value=g;if(gs.value!==g)gs.value=ETQ_GRUPO_OTROS;}
+}
+function efReinoSelCambio(){
+efSelCambio('efReinoSel','efReinoNuevoFila');
+var s=document.getElementById('efReinoSel'),f=document.getElementById('efReinoGrupoFila'),fn=document.getElementById('efReinoGrupoNuevoFila');
+if(f)f.style.display=(s&&s.value==='__nuevo__')?'flex':'none';
+if(fn&&!(s&&s.value==='__nuevo__'))fn.style.display='none';
+else efSelCambio('efReinoGrupoSel','efReinoGrupoNuevoFila');
+}
+async function leerReinosGruposDrive(crearCarpeta){
+var carpeta=await obtenerCarpetaDatosId(!!crearCarpeta);
+if(!carpeta)return {carpeta:null,fileId:null,mapa:{}};
+var ex=await buscarArchivoFotoDrivePorId(REINOS_GRUPOS_ARCHIVO,carpeta);
+if(!ex)return {carpeta:carpeta,fileId:null,mapa:{}};
+var r=await fetch('https://www.googleapis.com/drive/v3/files/'+ex.id+'?alt=media',{headers:{Authorization:'Bearer '+driveAccessToken}});
+if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+if(!r.ok)throw new Error('Drive respondió '+r.status+' al leer '+REINOS_GRUPOS_ARCHIVO);
+var t=await r.text(),mapa={};
+if(t.trim()){
+var x=null;try{x=JSON.parse(t);}catch(eJ){}
+if(!x||typeof x!=='object'||!x.grupos||typeof x.grupos!=='object')throw new Error(REINOS_GRUPOS_ARCHIVO+' no tiene el formato esperado; no se modifica');
+mapa=x.grupos;
+}
+return {carpeta:carpeta,fileId:ex.id,mapa:mapa};
+}
+/* Categorías de «Personaje relevante» creadas en la app (Drive: Datos/categorias-personajes.json = {version:1,categorias:["Papa","Mártir",…]}).
+   Las nueve de partida no se tocan. Una categoría de esta lista cuenta como categoría propia aunque su nombre coincida con un sinónimo de otra
+   (así se puede «desglosar» Eclesiástico en Papa, Obispo…). La lista es abierta y la ven todos los perfiles. */
+var CATS_PERSONAJES_ARCHIVO='categorias-personajes.json',etqCatsExtra=[];
+async function leerCategoriasPersonajesDrive(crearCarpeta){
+var carpeta=await obtenerCarpetaDatosId(!!crearCarpeta);
+if(!carpeta)return {carpeta:null,fileId:null,lista:[]};
+var ex=await buscarArchivoFotoDrivePorId(CATS_PERSONAJES_ARCHIVO,carpeta);
+if(!ex)return {carpeta:carpeta,fileId:null,lista:[]};
+var r=await fetch('https://www.googleapis.com/drive/v3/files/'+ex.id+'?alt=media',{headers:{Authorization:'Bearer '+driveAccessToken}});
+if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+if(!r.ok)throw new Error('Drive respondió '+r.status+' al leer '+CATS_PERSONAJES_ARCHIVO);
+var t=await r.text(),lista=[];
+if(t.trim()){
+var x=null;try{x=JSON.parse(t);}catch(eJ){}
+if(!x||typeof x!=='object'||!Array.isArray(x.categorias))throw new Error(CATS_PERSONAJES_ARCHIVO+' no tiene el formato esperado; no se modifica');
+lista=x.categorias.filter(function(c){return typeof c==='string'&&c.trim();}).map(function(c){return c.trim();});
+}
+return {carpeta:carpeta,fileId:ex.id,lista:lista};
+}
+async function linajesCategoriasCargar(){
+if(!driveRootFolderId||!tokenDriveValido())return [];
+var d=await leerCategoriasPersonajesDrive(false);
+return d.lista;
+}
+async function etqGuardarCategoria(nombre){
+if(!etqPuedeEditarReinos()||!driveRootFolderId||!tokenDriveValido()){
+toast('La categoría se ha marcado, pero sin Drive no queda guardada para todos: la galería podría juntarla con otra parecida',true);return false;
+}
+for(var intento=0;intento<3;intento++){
+try{
+var d=await leerCategoriasPersonajesDrive(true);
+if(!d.carpeta)throw new Error('no se encontró la carpeta Datos');
+if(!d.lista.some(function(c){return normTxt(c)===normTxt(nombre);}))d.lista.push(nombre);
+var blob=new Blob([JSON.stringify({version:1,categorias:d.lista})],{type:'application/json'});
+await subirArchivoDriveVerificado(CATS_PERSONAJES_ARCHIVO,blob,'application/json',d.carpeta,d.fileId);
+return true;
+}catch(e){if(e&&e.message==='sesion_caducada')break;await esperarMs(900*(intento+1));}
+}
+toast('La categoría se ha marcado, pero no se pudo guardar en Drive: la galería podría juntarla con otra parecida',true);
+return false;
+}
+function etqRepintarSelCat(){
+var sel=document.getElementById('efCatSel');
+if(!sel)return;
+var v=sel.value;
+sel.innerHTML='<option value="">Sin categoría</option>'+etqCategoriasDisponibles().map(function(c){return '<option value="'+escAttr(c)+'">'+esc(c)+'</option>';}).join('')+(etqPuedeEditarReinos()?'<option value="__nuevo__">➕ Añadir una categoría nueva…</option>':'');
+sel.value=v;if(sel.value!==v)sel.value='';
+}
+async function etqRefrescarGruposReinos(){
+try{
+if(!driveRootFolderId||!tokenDriveValido())return;
+try{
+var d=await leerReinosGruposDrive(false);
+Object.keys(d.mapa).forEach(function(k){if(!etqGruposExtra[k])etqGruposExtra[k]=d.mapa[k];});
+}catch(e){}
+try{
+var dc=await leerCategoriasPersonajesDrive(false);
+dc.lista.forEach(function(c){if(etqCatsExtra.indexOf(c)<0)etqCatsExtra.push(c);});
+}catch(e){}
+etqRepintarSelReino();etqRepintarSelCat();
+}catch(e){}
+}
+async function etqGuardarGrupoReino(reino,grupo){
+if(!etqPuedeEditarReinos()||!driveRootFolderId||!tokenDriveValido())return false;
+var ultimo=null;
+for(var intento=0;intento<3;intento++){
+try{
+var d=await leerReinosGruposDrive(true);
+if(!d.carpeta)throw new Error('no se encontró la carpeta Datos');
+d.mapa[reino]=grupo;
+var blob=new Blob([JSON.stringify({version:1,grupos:d.mapa})],{type:'application/json'});
+await subirArchivoDriveVerificado(REINOS_GRUPOS_ARCHIVO,blob,'application/json',d.carpeta,d.fileId);
+return true;
+}catch(e){ultimo=e;if(e&&e.message==='sesion_caducada')break;await esperarMs(900*(intento+1));}
+}
+toast('El reino se ha marcado, pero no se pudo guardar su grupo en Drive; de momento quedará en «'+ETQ_GRUPO_OTROS+'»',true);
+return false;
 }
 function efRenderEtiquetas(){
 var cont=document.getElementById('efEtiquetasChips');
@@ -11158,11 +11291,22 @@ var sel=document.getElementById('efReinoSel');
 if(!sel)return;
 var reino=sel.value;
 if(!reino){toast('Elige un reino',true);return;}
+var grupoNuevoReino=null;
 if(reino==='__nuevo__'){
 var n=efNombreNuevoValido(leerCampo('efReinoNuevo'),/^(reino|rey|reina) de /i);
 if(!n)return;
 var ya=etqReinosDisponibles().mapa[normTxt(n)];
 reino=ya||(/^(los|las|el|la)\s/i.test(n)?n:n.charAt(0).toUpperCase()+n.slice(1));
+if(!ya){
+var gs=leerCampo('efReinoGrupoSel')||ETQ_GRUPO_OTROS;
+if(gs==='__nuevo__'){
+var gn=efNombreNuevoValido(leerCampo('efReinoGrupoNuevo'),/^grupo\s*:?\s*/i);
+if(!gn)return;
+var gya=etqNombresGrupos(etqReinosDisponibles()).filter(function(x){return normTxt(x)===normTxt(gn);})[0];
+gs=gya||(gn.charAt(0).toUpperCase()+gn.slice(1));
+}
+grupoNuevoReino=gs;
+}
 }
 var d=parseInt(leerCampo('efReinoDesde'),10),h=parseInt(leerCampo('efReinoHasta'),10);
 if(!(d>=1&&d<=2100)||!(h>=1&&h<=2100)){toast('Indica el reinado: año de inicio y año de fin',true);return;}
@@ -11172,8 +11316,9 @@ var tit=(pp&&pp.SEXO==='Mujer')?'Reina':'Rey';
 var t=tit+' de '+reino+' ('+d+'-'+h+')';
 if(efEtqDuplicada(t)){toast('Ese reinado ya está añadido',true);return;}
 efEtiquetasEdit.push(t);
-sel.value='';efSelCambio('efReinoSel','efReinoNuevoFila');
-['efReinoNuevo','efReinoDesde','efReinoHasta'].forEach(function(x){var e=document.getElementById(x);if(e)e.value='';});
+if(grupoNuevoReino){etqGruposExtra[reino]=grupoNuevoReino;etqGuardarGrupoReino(reino,grupoNuevoReino);}
+etqRepintarSelReino();sel.value='';efReinoSelCambio();
+['efReinoNuevo','efReinoGrupoNuevo','efReinoDesde','efReinoHasta'].forEach(function(x){var e=document.getElementById(x);if(e)e.value='';});
 efRenderEtiquetas();
 }
 /* Categorías de «Personaje relevante». Mismas que usa index_linajes.html (con sus variantes, para no ofrecer «santa» aparte de «Santo»);
@@ -11193,17 +11338,19 @@ function etqCategoriasDisponibles(){
 var vistos={},out=[];
 ETQ_CATS_PERSONAJE.forEach(function(x){out.push(x.c);vistos[normTxt(x.c)]=1;x.al.forEach(function(a){vistos[normTxt(a)]=1;});});
 var extra=[];
+etqCatsExtra.forEach(function(c){var k=normTxt(c);if(k==='otros'||k==='otro')return;if(out.some(function(x){return normTxt(x)===k;})||extra.some(function(x){return normTxt(x)===k;}))return;extra.push(c);vistos[k]=1;});
 D.forEach(function(p){if(!p||!p.ETIQUETAS||String(p.ETIQUETAS).indexOf('Personaje relevante')<0)return;etiquetasArray(p).forEach(function(t){var x=etqParse(t);if(x.tipo!=='personaje'||!x.cat)return;var k=normTxt(x.cat);if(k==='otros'||k==='otro'||vistos[k])return;vistos[k]=1;extra.push(x.cat);});});
 extra.sort(function(a,b){return a.localeCompare(b,'es');});
 return out.concat(extra);
 }
 function efAnadirPersonaje(){
-var sel=document.getElementById('efCatSel'),cat=sel?sel.value:'';
+var sel=document.getElementById('efCatSel'),cat=sel?sel.value:'',catNueva=null;
 if(cat==='__nuevo__'){
 var n=efNombreNuevoValido(leerCampo('efCatNueva'),/^(categor[ií]a|personaje relevante)\s*:?\s*/i);
 if(!n)return;
 var ya=etqCategoriasDisponibles().filter(function(x){return normTxt(x)===normTxt(n);})[0];
 cat=ya||(n.charAt(0).toUpperCase()+n.slice(1));
+if(!ya)catNueva=cat;
 }
 var t=cat?ETQ_PERSONAJE+' ('+cat+')':ETQ_PERSONAJE;
 if(efEtqDuplicada(t)){toast(cat?'Ya tiene la categoría '+cat:'Ya está marcado como personaje relevante',true);return;}
@@ -11213,6 +11360,7 @@ efEtiquetasEdit=efEtiquetasEdit.filter(function(x){var q=etqParse(x);return !(q.
 toast('Ya tiene categoría: elige otra en la lista si quieres añadir más',true);return;
 }
 efEtiquetasEdit.push(t);
+if(catNueva){etqCatsExtra.push(catNueva);etqGuardarCategoria(catNueva);etqRepintarSelCat();}
 if(sel){sel.value='';efSelCambio('efCatSel','efCatNuevaFila');}
 var nn=document.getElementById('efCatNueva');if(nn)nn.value='';
 efRenderEtiquetas();
