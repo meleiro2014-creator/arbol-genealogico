@@ -135,6 +135,13 @@ nav button{padding:8px 14px}
 .cel.hueca .cel-hex{background:var(--border);opacity:.4}
 .cel.hueca .cel-hex::after{content:'';position:absolute;inset:3px;background:var(--bg);clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
 .insig{position:absolute;top:12%;right:14%;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:#D23B3B;color:#fff;font:700 12px/22px Lato,sans-serif;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.4);z-index:3}
+.insig i{font-size:10px;margin-right:4px}
+.insig.foto{right:auto;left:14%;background:#1f4e8c}
+.cab-reino .falta.foto{color:#1f4e8c}
+.ley-ins{text-align:center;font-size:12px;margin-top:6px}
+.ley-ins span{display:inline-block;margin:0 8px}
+.ley-ins .bio i{color:#D23B3B}
+.ley-ins .fot i{color:#1f4e8c}
 .panal-n{text-align:center;margin-top:14px;font-family:var(--serif);font-style:italic;font-size:15px}
 /* Celda de reino: escudo dentro del panal, con el nombre debajo */
 .cel-in.esc{background:var(--card)}
@@ -647,6 +654,8 @@ return s;
     CATEGORIAS.forEach(function(c){orden.push(mapa[c.clave]||{cat:c,personas:[]});});
     Object.keys(CATS_EXTRA).forEach(function(k){resolverCategoria(CATS_EXTRA[k]);});
     Object.keys(CATS_DIN).sort().forEach(function(k){var c=CATS_DIN[k];if(mapa[c.clave])orden.push(mapa[c.clave]);else if(CATS_EXTRA[k])orden.push({cat:c,personas:[]});});
+    /* Categorías por orden alfabético (las de siempre y las nuevas, mezcladas); «Otros personajes» va siempre la última */
+    orden.sort(function(a,b){return a.cat.plural.localeCompare(b.cat.plural,'es');});
     if(mapa[OTROS.clave])orden.push(mapa[OTROS.clave]);
     orden.forEach(function(x){x.personas.sort(ord);});
     return {lista:lista,orden:orden};
@@ -684,6 +693,10 @@ return s;
   function sinBio(r){return !(BIOS[r.id]&&BIOS[r.id].texto);}
   function avisaBio(){return BIOS_OK&&BIOS_FIABLES&&puedeGestionarFicha();}
   function nSinBio(lista){return lista.filter(sinBio).length;}
+  /* Aviso «sin foto»: mismo público que el de biografía (cronista/archivero). Cuenta a quien en la galería sale con la abeja en lugar de retrato. */
+  function sinFoto(r){return !imgOk(r.foto);}
+  function avisaFoto(){return !!puedeGestionarFicha();}
+  function nSinFoto(lista){return lista.filter(sinFoto).length;}
   function retratos(lista,pie,marca){
     var av=!!marca&&avisaBio();
     return lista.map(function(r,i){
@@ -774,49 +787,60 @@ return s;
   function grupoDe(n){var k=sin(n);for(var i=0;i<GRUPOS_BASE.length;i++){for(var j=0;j<GRUPOS_BASE[i].l.length;j++){if(sin(GRUPOS_BASE[i].l[j])===k)return i;}}return GRUPOS_BASE.length;}
   /* Grupos de los reinos que no están en la lista base: los elige quien los añade en la app (DATOS/reinos-grupos.json, vía la app).
      Sin grupo asignado van a «Otros reinos». Un grupo nuevo sale después de los dos de siempre; «Otros reinos», el último. */
-  var GRUPOS_EXTRA={};   /* reino sin tildes ni mayúsculas -> nombre del grupo */
+  var GRUPOS_EXTRA={};   /* reino sin tildes ni mayúsculas -> nombre del grupo (Gestor de etiquetas, vía la app) */
+  var GRUPOS_ORDEN=[];   /* nombres de grupo (sin tildes ni mayúsculas) en el orden del Gestor */
+  /* Si el Gestor ha asignado un grupo a un reino, manda el Gestor; la lista base solo vale para los reinos que el Gestor no conoce.
+     Con catálogo del Gestor, los grupos salen en su orden («Otros reinos», el último); sin él, los dos de siempre, los nuevos por orden alfabético y «Otros reinos». */
   function gruposReinos(nombres){
-    var base=GRUPOS_BASE.map(function(x){return {g:x.g,l:[]};}),din={},orden=[];
+    var base=GRUPOS_BASE.map(function(x){return {g:x.g,l:[],otros:0};}),din={},orden=[];
     nombres.forEach(function(nm){
-      var i=grupoDe(nm);
+      var gx=GRUPOS_EXTRA[sin(nm)];
+      var i=gx?GRUPOS_BASE.length:grupoDe(nm);
       if(i<GRUPOS_BASE.length){base[i].l.push(nm);return;}
-      var gn=GRUPOS_EXTRA[sin(nm)]||'Otros',k=sin(gn),bi=-1;
+      var gn=gx||'Otros',k=sin(gn),bi=-1;
       GRUPOS_BASE.forEach(function(x,ix){if(sin(x.g)===k)bi=ix;});
       if(bi>=0){base[bi].l.push(nm);return;}
       if(!din[k]){din[k]={g:(k==='otros'?'Otros reinos':gn),l:[],otros:k==='otros'?1:0};orden.push(din[k]);}
       din[k].l.push(nm);
     });
-    orden.sort(function(a,b){return (a.otros-b.otros)||a.g.localeCompare(b.g,'es');});
-    return base.concat(orden).filter(function(x){return x.l.length;});
+    var todos;
+    if(GRUPOS_ORDEN.length){
+      todos=base.concat(orden);
+      var pos=function(x){if(x.otros)return 1e6;var r=GRUPOS_ORDEN.indexOf(sin(x.g));return r>=0?r:1000+todos.indexOf(x);};
+      todos=todos.slice().sort(function(a,b){return pos(a)-pos(b);});
+    }else{
+      orden.sort(function(a,b){return (a.otros-b.otros)||a.g.localeCompare(b.g,'es');});
+      todos=base.concat(orden);
+    }
+    return todos.filter(function(x){return x.l.length;});
   }
   var PERSONAS_BRUTAS=[];
   function cargarCategoriasPersonajes(){
     var o=opener_();
     if(!o||typeof o.linajesCategoriasCargar!=='function')return Promise.resolve();
-    return Promise.resolve().then(function(){return typeof o.linajesDriveEstado==='function'?o.linajesDriveEstado():true;}).then(function(conectado){
-      if(!conectado)return;
-      return Promise.resolve().then(function(){return o.linajesCategoriasCargar();}).then(function(l){
-        if(!Array.isArray(l))return;
-        var nuevo={};l.forEach(function(c){if(typeof c==='string'&&c.trim())nuevo[sin(c)]=c.trim();});
-        if(JSON.stringify(nuevo)===JSON.stringify(CATS_EXTRA))return;
-        CATS_EXTRA=nuevo;
-        var r=recogerPersonajes(PERSONAS_BRUTAS);PERS=r.lista;CAT_LISTA=r.orden;
-        if(CARGADO)quieto(render);
-      });
+    return Promise.resolve().then(function(){return o.linajesCategoriasCargar();}).then(function(l){
+      if(!Array.isArray(l))return;
+      var nuevo={};l.forEach(function(c){if(typeof c==='string'&&c.trim())nuevo[sin(c)]=c.trim();});
+      if(JSON.stringify(nuevo)===JSON.stringify(CATS_EXTRA))return;
+      CATS_EXTRA=nuevo;
+      var r=recogerPersonajes(PERSONAS_BRUTAS);PERS=r.lista;CAT_LISTA=r.orden;
+      if(CARGADO)quieto(render);
     }).catch(function(){});
   }
   function cargarGruposReinos(){
     var o=opener_();
     if(!o||typeof o.linajesReinosGruposCargar!=='function')return Promise.resolve();
-    return Promise.resolve().then(function(){return typeof o.linajesDriveEstado==='function'?o.linajesDriveEstado():true;}).then(function(conectado){
-      if(!conectado)return;
-      return Promise.resolve().then(function(){return o.linajesReinosGruposCargar();}).then(function(m){
-        if(!m||typeof m!=='object')return;
-        var nuevo={};Object.keys(m).forEach(function(k){if(typeof m[k]==='string'&&m[k].trim())nuevo[sin(k)]=m[k].trim();});
-        var cambio=JSON.stringify(nuevo)!==JSON.stringify(GRUPOS_EXTRA);
-        GRUPOS_EXTRA=nuevo;
-        if(cambio&&CARGADO)quieto(render);
+    return Promise.resolve().then(function(){return o.linajesReinosGruposCargar();}).then(function(m){
+      if(!m||typeof m!=='object')return;
+      var nuevo={},ord=[];
+      Object.keys(m).forEach(function(k){
+        if(typeof m[k]!=='string'||!m[k].trim())return;
+        nuevo[sin(k)]=m[k].trim();
+        var gk=sin(m[k].trim());if(ord.indexOf(gk)<0)ord.push(gk);
       });
+      var cambio=JSON.stringify(nuevo)!==JSON.stringify(GRUPOS_EXTRA)||JSON.stringify(ord)!==JSON.stringify(GRUPOS_ORDEN);
+      GRUPOS_EXTRA=nuevo;GRUPOS_ORDEN=ord;
+      if(cambio&&CARGADO)quieto(render);
     }).catch(function(){});
   }
   function span(l){return {a:Math.min.apply(null,l.map(function(r){return r.desde;})),b:Math.max.apply(null,l.map(function(r){return r.hasta;}))};}
@@ -1086,15 +1110,17 @@ return s;
     return '<svg viewBox="0 0 64 64" aria-hidden="true"><g fill="#E2AE45" stroke="#7B4E0F" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">'+d+'</g></svg>';
   }
   function celdaHTML(x,n){
-    var k=x.personas.length,nb=avisaBio()?nSinBio(x.personas):0;
-    return '<button type="button" class="cel'+(QUIETO?' quieta':'')+'" style="animation-delay:'+(n*45)+'ms" data-cat="'+esc(slug(x.cat.clave))+'" aria-label="'+esc(x.cat.plural+', '+nPers(k))+'"><span class="cel-hex"><span class="cel-in esc"></span><span class="cel-esc">'+emblemaSVG(x.cat)+'</span><span class="cel-nom"><b>'+esc(x.cat.plural)+'</b><small>'+nPers(k)+'</small></span></span>'+(nb?'<span class="insig" title="'+nb+' sin biografía">'+nb+'</span>':'')+'</button>';
+    var k=x.personas.length,nb=avisaBio()?nSinBio(x.personas):0,nf=avisaFoto()?nSinFoto(x.personas):0;
+    return '<button type="button" class="cel'+(QUIETO?' quieta':'')+'" style="animation-delay:'+(n*45)+'ms" data-cat="'+esc(slug(x.cat.clave))+'" aria-label="'+esc(x.cat.plural+', '+nPers(k)+(nb?', '+nb+' sin biografía':'')+(nf?', '+nf+' sin foto':''))+'"><span class="cel-hex"><span class="cel-in esc"></span><span class="cel-esc">'+emblemaSVG(x.cat)+'</span><span class="cel-nom"><b>'+esc(x.cat.plural)+'</b><small>'+nPers(k)+'</small></span></span>'+(nb?'<span class="insig" title="'+nb+' sin biografía"><i class="fa-solid fa-book-open" aria-hidden="true"></i>'+nb+'</span>':'')+(nf?'<span class="insig foto" title="'+nf+' sin foto"><i class="fa-solid fa-camera" aria-hidden="true"></i>'+nf+'</span>':'')+'</button>';
   }
   function pintarPortadaPers(){
     var cont=$('personajesCont'),cats=CAT_LISTA.filter(function(x){return x.personas.length;}),cols=panalCols(),filas='',n=0;
     PANAL_COLS=cols;
     var conCat=CAT_LISTA.some(function(x){return x.cat!==OTROS&&x.personas.length;});
     filas=panalFilas(cats.map(function(x){return celdaHTML(x,n++);}),cols);
+    var hayIns=(avisaBio()||avisaFoto())&&cats.some(function(x){return (avisaBio()&&nSinBio(x.personas))||(avisaFoto()&&nSinFoto(x.personas));});
     cont.innerHTML='<div id="tilesCat" class="panal">'+filas+'</div><p class="res panal-n">'+nPers(PERS.length)+' en la galería</p>'+
+      (hayIns?'<p class="res ley-ins">'+(avisaBio()?'<span class="bio"><i class="fa-solid fa-book-open" aria-hidden="true"></i> sin biografía</span>':'')+(avisaFoto()?'<span class="fot"><i class="fa-solid fa-camera" aria-hidden="true"></i> sin foto</span>':'')+'</p>':'')+
       (conCat?'':'<p class="ayuda-cat">Para que un personaje aparezca en una categoría, en su ficha pulsa «Editar» en Etiquetas, elige la categoría en la lista (Santo, Escritor…) y pulsa <b>Marcar como personaje relevante</b>. Si encaja en varias, repítelo con cada una. Sin categoría irá a «Otros personajes».</p>');
     window.scrollTo(0,0);
   }
@@ -1113,7 +1139,7 @@ return s;
   function pintarCategoria(x){
     var cont=$('personajesCont');
     cont.innerHTML='<div class="reyes-bar"><button type="button" class="pill" id="btnCats"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Categorías</button></div>'+
-      '<div class="cab-reino">'+icoCat(x.cat)+'<div><h2>'+esc(x.cat.plural)+'</h2><div class="res">'+nPers(x.personas.length)+'</div>'+(avisaBio()&&nSinBio(x.personas)?'<span class="falta"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> '+nSinBio(x.personas)+' sin biografía</span>':'')+'</div></div>'+
+      '<div class="cab-reino">'+icoCat(x.cat)+'<div><h2>'+esc(x.cat.plural)+'</h2><div class="res">'+nPers(x.personas.length)+'</div>'+(avisaBio()&&nSinBio(x.personas)?'<span class="falta"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> '+nSinBio(x.personas)+' sin biografía</span>':'')+(avisaFoto()&&nSinFoto(x.personas)?'<span class="falta foto"><i class="fa-solid fa-camera" aria-hidden="true"></i> '+nSinFoto(x.personas)+' sin foto</span>':'')+'</div></div>'+
       '<div class="galeria" id="galCat"></div>';
     cont.dataset.cat=x.cat.clave;
     galeriaCat('');
@@ -1803,6 +1829,7 @@ return s;
       if(!$('heroDia').hidden)pintarDia(true);
     }catch(e){}
     window.scrollTo(0,y);
+    if(avisaFoto())repintarAvisos();   /* los contadores «sin foto» bajan al momento */
   }
   /* Sugerir la imagen principal del artículo de Wikipedia (un toque; vista previa antes de guardar) */
   var FOTO_WIKI=[],FOTO_WIKI_I=0;
