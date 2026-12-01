@@ -690,7 +690,27 @@ return s;
     '<line x1="25.5" y1="8.7" x2="28" y2="5.5" stroke="#20140c" stroke-width="1" stroke-linecap="round"/><line x1="26.5" y1="9.3" x2="30" y2="8" stroke="#20140c" stroke-width="1" stroke-linecap="round"/><circle cx="25.6" cy="11.5" r=".9" fill="#fff"/></g></g></svg>';
   function fotoHTML(f,n){return imgOk(f)?'<img src="'+f+'" alt="'+esc(n)+'" loading="lazy">':SILUETA;}
   /* Aviso en rojo «Sin biografía»: solo en personajes relevantes (no reyes) y solo para quien puede escribirla (cronista/archivero) */
-  function sinBio(r){return !(BIOS[r.id]&&BIOS[r.id].texto);}
+  /* Una biografía se guarda con el nombre de su persona. Si el ID pasa a ser de otra persona (al borrar una ficha su número queda libre y otra
+     ficha puede heredarlo), el nombre guardado ya no coincide con el de la ficha y la biografía NO se muestra: mejor «sin biografía» que el texto de otro. */
+  var IDX_NOMBRES={arr:null,m:null};
+  function nombreActualDe(id){
+    if(IDX_NOMBRES.arr!==PERSONAS_BRUTAS){IDX_NOMBRES.arr=PERSONAS_BRUTAS;IDX_NOMBRES.m=Object.create(null);PERSONAS_BRUTAS.forEach(function(p){if(p&&p.ID!==undefined&&p.ID!==null)IDX_NOMBRES.m[String(p.ID)]=nombreDe(p);});}
+    return IDX_NOMBRES.m[String(id)]||'';
+  }
+  function palabrasNombre(t){return sin(t).replace(/[^a-z0-9 ]+/g,' ').split(/\s+/).filter(function(w){return w.length>2&&w!=='del'&&w!=='los'&&w!=='las';});}
+  function bioDe(id){
+    var b=BIOS[id];
+    if(!b||typeof b.texto!=='string'||!b.texto.trim())return null;
+    if(typeof b.nombre==='string'&&b.nombre.trim()){
+      var act=nombreActualDe(id);
+      if(act){
+        var a=palabrasNombre(b.nombre),c=palabrasNombre(act);
+        if(a.length&&c.length&&!a.some(function(w){return c.indexOf(w)>=0;}))return null;   /* el ID es de otra persona */
+      }
+    }
+    return b;
+  }
+  function sinBio(r){return !bioDe(r.id);}
   function avisaBio(){return BIOS_OK&&BIOS_FIABLES&&puedeGestionarFicha();}
   function nSinBio(lista){return lista.filter(sinBio).length;}
   /* Aviso «sin foto»: mismo público que el de biografía (cronista/archivero). Cuenta a quien en la galería sale con la abeja en lugar de retrato. */
@@ -1203,7 +1223,7 @@ return s;
   function bioEst(t){$('bioEst').textContent=t||'';}
   function pintarBio(){
     $('bioVer').hidden=false;$('bioEdit').hidden=true;$('bioCand').hidden=true;bioEst('');
-    var b=FICHA&&BIOS[FICHA.id],t=$('bioTxt'),f=$('bioFuente');
+    var b=FICHA&&bioDe(FICHA.id),t=$('bioTxt'),f=$('bioFuente');
     if(b&&b.texto){
       t.className='bio-txt bio-bella';t.innerHTML=bioHTML(b.texto);
       var x=[];if(b.fuente)x.push('Fuente: '+b.fuente);
@@ -1242,7 +1262,7 @@ return s;
     }).catch(function(){BIOS_FIABLES=false;}).then(fin);
   }
   function abrirEdicionBio(){
-    var b=(FICHA&&BIOS[FICHA.id])||{};
+    var b=(FICHA&&bioDe(FICHA.id))||{};
     $('bioTa').value=b.texto||'';$('bioFu').value=b.fuente||'';
     $('bioVer').hidden=true;$('bioEdit').hidden=false;bioEst('');
   }
@@ -1404,7 +1424,7 @@ return s;
     if(!o||(typeof o.linajesBiografiaGuardar!=='function'&&typeof o.linajesDriveContexto!=='function')){bioEst('Abre esta página desde la app para guardar biografías.');return;}
     var texto=$('bioTa').value.trim(),fuente=$('bioFu').value.trim();
     if(!texto){bioEst('Escribe el texto de la biografía.');return;}
-    var e={texto:texto,fuente:fuente,fecha:new Date().toISOString()};
+    var e={texto:texto,fuente:fuente,fecha:new Date().toISOString(),nombre:r.nombre||nombreActualDe(r.id)};
     GUARDANDO=true;$('bioGuardar').disabled=true;$('bioCancelar').disabled=true;bioEst('Guardando…');
     guardarBioVia(o,r,e).then(function(res){
       if(res&&typeof res==='object'&&typeof res.texto==='string')e=res;
@@ -1418,7 +1438,7 @@ return s;
   /* ===== Biografías en bloque: importación, listado y plantilla (SOLO archivero) =====
      Exige que la app exponga linajesEsArchivero(). Si no existe, el apartado no se muestra a nadie. */
   var IMP_MAX_BYTES=10*1024*1024, IMP=null, BH_OCUPADO=false;
-  var IMP_EXTRAS=['reinado','reino','padre','madre','sobrenombre'];
+  var IMP_EXTRAS=['reinado','reino','padre','madre','sobrenombre','nombre'];
   function esArchivero(){var o=opener_();try{return !!(o&&typeof o.linajesEsArchivero==='function'&&o.linajesEsArchivero()===true);}catch(e){return false;}}
   function bhEst(t){$('bhEst').textContent=t||'';}
   function bhCerrarPrevia(){IMP=null;$('bhPrevia').hidden=true;$('bhPrevia').innerHTML='';}
@@ -1549,6 +1569,7 @@ return s;
       }
       var e={texto:t,fuente:fu,fecha:fe,autor:((v.autor||'').trim()||autor||'').slice(0,200)};
       IMP_EXTRAS.forEach(function(k){if(typeof v[k]==='string')e[k]=v[k].trim().slice(0,200);});
+      if(!e.nombre&&nombres[id])e.nombre=String(nombres[id]).slice(0,200);   /* se guarda a quién pertenece, para detectar si el ID cambia de dueño */
       if(!enGaleria[id])aviso('no es rey ni personaje relevante: se guarda pero no se verá en la Galería');
       res.entradas[id]=e;res.ids.push(id);
     });
@@ -1585,7 +1606,7 @@ return s;
     var fiable=BIOS_FIABLES,rey=tab==='reyes',lista=censoDe(tab);
     var filas=[rey?['ID','Nombre','Reinados','Nacimiento','Defunción','Tiene foto','Tiene biografía']:['ID','Nombre','Categoría','Nacimiento','Defunción','Tiene foto','Tiene biografía']],conFoto=0,conBio=0;
     lista.forEach(function(r){
-      var f=imgOk(r.foto),b=fiable?tiene(BIOS,r.id):null;
+      var f=imgOk(r.foto),b=fiable?!!bioDe(r.id):null;
       if(f)conFoto++;if(b)conBio++;
       filas.push([r.id,r.nombre,rey?r.reinados.join(' | '):(r.cats||[]).join(' | '),r.nac,r.def,f?'SÍ':'NO',b===null?'SIN COMPROBAR':(b?'SÍ':'NO')]);
     });
