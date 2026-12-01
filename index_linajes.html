@@ -123,9 +123,6 @@ nav button{padding:8px 14px}
 .cel{position:relative;display:block;width:var(--w);height:calc(var(--w)*1.1547);flex:none;padding:0;border:0;background:none;cursor:pointer;font:inherit;color:inherit;filter:drop-shadow(0 4px 6px rgba(80,50,20,.28));transition:transform .2s,filter .2s;animation:celEntra .45s ease backwards}
 @keyframes celEntra{from{opacity:0;transform:scale(.78)}}
 .cel.quieta{animation:none}
-.tabla-bar{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;margin:-4px 0 14px}
-.tabla-bar .pill.prim{background:var(--accent);border-color:var(--accent);color:#fff}
-.tabla-bar .pill:disabled{opacity:.6;cursor:progress}
 .cel:hover,.cel:focus-visible{transform:translateY(-4px) scale(1.04);filter:drop-shadow(0 9px 12px rgba(150,95,20,.45));z-index:2;outline:none}
 .cel-hex,.cel-in{position:absolute;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
 .cel-hex{inset:0;background:linear-gradient(160deg,#F6D77A,#C98A1B 55%,#F2C25A)}
@@ -408,17 +405,16 @@ button,.pill,.retrato,.cel,.dia{touch-action:manipulation;-webkit-tap-highlight-
       <button type="button" class="dia" id="heroDia" hidden></button>
       <div class="guia"><button type="button" class="guia-abeja" id="guiaBee" aria-label="Tócame y te cuento algo de tus ancestros"></button><div class="guia-globo" id="guiaTxt" role="status"></div></div>
     </div>
-    <div class="tabla-bar">
-      <button class="pill prim" id="btnTabla" type="button"><i class="fa-solid fa-table" aria-hidden="true"></i> Descargar tabla de personajes</button>
-      <span class="res" id="tabEst" role="status" aria-live="polite"></span>
-    </div>
     <details class="bio-herr" id="bioHerr" hidden>
       <summary><i class="fa-solid fa-book" aria-hidden="true"></i> Biografías en bloque</summary>
       <div class="acc">
+        <button class="pill prim" id="btnTabla" type="button"><i class="fa-solid fa-table" aria-hidden="true"></i> <span id="lblTabla">Descargar tabla de personajes</span></button>
+        <button class="pill" id="bhListado" type="button"><i class="fa-solid fa-list-check" aria-hidden="true"></i> <span id="lblListado">Quién tiene biografía (CSV)</span></button>
+        <button class="pill" id="bhPlantilla" type="button"><i class="fa-solid fa-file-arrow-down" aria-hidden="true"></i> <span id="lblPlantilla">Plantilla de las que faltan</span></button>
+      </div>
+      <div class="acc" style="margin-top:8px">
         <button class="pill prim" id="bhImportar" type="button"><i class="fa-solid fa-file-import" aria-hidden="true"></i> Importar JSON…</button>
         <input type="file" id="bhFile" accept=".json,application/json" hidden>
-        <button class="pill" id="bhListado" type="button"><i class="fa-solid fa-list-check" aria-hidden="true"></i> Quién tiene biografía (CSV)</button>
-        <button class="pill" id="bhPlantilla" type="button"><i class="fa-solid fa-file-arrow-down" aria-hidden="true"></i> Plantilla de las que faltan</button>
       </div>
       <div class="res" id="bhEst" role="status"></div>
       <div class="previa" id="bhPrevia" hidden></div>
@@ -580,12 +576,19 @@ return s;
     {clave:'Eclesiástico',plural:'Eclesiásticos',icono:'fa-church',alias:['eclesiastica','papa','obispo','cardenal','clerigo','religioso','religiosa','abad']}
   ];
   var OTROS={clave:'Otros',plural:'Otros personajes',icono:'fa-star',alias:[]};
+  /* Categorías desglosadas: cada una es propia (con o sin catálogo de la app) y no se funde con su categoría general */
+  var CATS_PROPIAS={};
+  ['Arquitecto','Cardenal','Conquistador','Diplomático','Dramaturgo','Explorador','Médico','Músico','Novelista','Papa','Pintor','Poeta','Religioso','Valido'].forEach(function(n){CATS_PROPIAS[sin(n)]=n;});
   var CATS_DIN={};
   var CATS_EXTRA={};   /* categoría sin tildes ni mayúsculas -> nombre, desde DATOS/categorias-personajes.json (vía la app) */
   function resolverCategoria(txt){
     var k=sin(txt);
     for(var i=0;i<CATEGORIAS.length;i++){var c=CATEGORIAS[i];if(sin(c.clave)===k||sin(c.plural)===k)return c;}
     /* Categorías creadas en la app (DATOS/categorias-personajes.json): cuentan como propias aunque su nombre sea sinónimo de otra («Papa» ya no cae en Eclesiástico) */
+    if(CATS_PROPIAS[k]&&!CATS_EXTRA[k]){
+      if(!CATS_DIN[k])CATS_DIN[k]={clave:CATS_PROPIAS[k],plural:CATS_PROPIAS[k],icono:'fa-star',alias:[],dinamica:true};
+      return CATS_DIN[k];
+    }
     if(CATS_EXTRA[k]){
       if(!CATS_DIN[k])CATS_DIN[k]={clave:CATS_EXTRA[k],plural:CATS_EXTRA[k],icono:'fa-star',alias:[],dinamica:true};
       return CATS_DIN[k];
@@ -745,6 +748,7 @@ return s;
     var pt=(location.hash||'#personajes').slice(1).split('/'),v=pt[0];
     var enPers=(v==='personajes');
     activarTab(enPers?'personajes':'reyes');
+    pintarEtiquetasInformes();
     saludar(enPers?'personajes':'reyes');
     if(!CARGADO)return;
     pintarHerrBio();
@@ -988,7 +992,7 @@ return s;
   var EMB_SIN={
     'papa':'Papa','papas':'Papa','pontifice':'Papa','pontifices':'Papa',
     'musico':'Músico','musicos':'Músico','musica':'Músico','compositor':'Músico','compositores':'Músico','cantante':'Músico','cantantes':'Músico','interprete':'Músico',
-    'arquitecto':'Arquitecto','arquitectos':'Arquitecto','arquitectura':'Arquitecto','ingeniero':'Arquitecto','ingenieros':'Arquitecto','ingenieria':'Arquitecto','urbanista':'Arquitecto',
+    'arquitecto':'Arquitecto','arquitectos':'Arquitecto','arquitectura':'Arquitecto','ingeniero':'Ingeniero','ingenieros':'Ingeniero','ingenieria':'Ingeniero','urbanista':'Arquitecto',
     'medico':'Médico','medicos':'Médico','medicina':'Médico','cirujano':'Médico','cirujanos':'Médico','sanitario':'Médico',
     'inventor':'Inventor','inventores':'Inventor','invento':'Inventor','inventos':'Inventor','tecnologo':'Inventor','tecnologia':'Inventor',
     'deportista':'Deportista','deportistas':'Deportista','deporte':'Deportista','deportes':'Deportista','atleta':'Deportista','atletas':'Deportista','futbolista':'Deportista','futbolistas':'Deportista',
@@ -1002,13 +1006,32 @@ return s;
   };
   /* Emblema de una categoría: el suyo si lo tiene; si no, el de un sinónimo; y si no se reconoce, un busto dentro de un aro (nunca una letra ni una estrella genérica, salvo «Otros») */
 
+
+  /* Emblemas de las categorías desglosadas (Cardenal, Poeta, Médico…): una propia por cada una, mismo estilo que el resto */
+  Object.assign(EMB_NUEVOS,{
+    'Ingeniero':EMB_NUEVOS['Arquitecto'],
+    'Arquitecto':'<path d="M10 57V8L54 57Z"/><path d="M19 48V28L37 48Z" '+CARD+'/><path d="M10 20H16M10 32H16M10 44H16M22 57V51M34 57V51M46 57V51" fill="none" stroke-width="2"/>',
+    'Cardenal':'<ellipse cx="32" cy="35" rx="28" ry="8"/><path d="M19 35C19 21 25 14 32 14C39 14 45 21 45 35C40 38 24 38 19 35Z"/><path d="M8 41C8 53 14 59 22 59M56 41C56 53 50 59 42 59" fill="none" stroke-width="2"/><circle cx="9" cy="47" r="3"/><circle cx="12" cy="54" r="3"/><circle cx="19" cy="58" r="3"/><circle cx="55" cy="47" r="3"/><circle cx="52" cy="54" r="3"/><circle cx="45" cy="58" r="3"/>',
+    'Conquistador':'<path d="M3 45C15 39 22 41 32 41C42 41 49 39 61 45C50 51 14 51 3 45Z"/><path d="M15 42C15 26 22 16 32 16C42 16 49 26 49 42C42 45 22 45 15 42Z"/>'+dbl('M17 25C22 6 42 6 47 25',4)+'<circle cx="32" cy="35" r="2" '+DK+'/>',
+    'Diplomático':'<circle cx="32" cy="28" r="22"/><ellipse cx="32" cy="28" rx="10" ry="22" fill="none" stroke-width="2"/><path d="M10 28H54M14 16H50M14 40H50" fill="none" stroke-width="2"/><rect x="29" y="49" width="6" height="8"/><rect x="18" y="56" width="28" height="5" rx="2"/>',
+    'Dramaturgo':'<path d="M6 5H58V15C52 11 46 17 40 13C36 16 28 16 24 13C18 17 12 11 6 15Z"/><path d="M6 15C13 20 17 34 13 57H6Z"/><path d="M58 15C51 20 47 34 51 57H58Z"/><rect x="22" y="26" width="20" height="26" rx="2"/><path d="M26 33H38M26 39H38M26 45H33" fill="none" stroke-width="2"/>',
+    'Explorador':'<g transform="rotate(-38 32 32)"><rect x="3" y="26" width="13" height="12" rx="2"/><rect x="16" y="24" width="16" height="16" rx="2"/><rect x="32" y="21" width="29" height="22" rx="3"/><path d="M41 21V43M52 21V43" fill="none" stroke-width="2"/></g>',
+    'Médico':dbl('M32 7V58',4)+dbl('M32 14C50 17 50 29 32 31C14 33 14 45 32 48',3.500)+'<circle cx="32" cy="6" r="4"/>',
+    'Músico':dbl('M18 9C11 26 14 45 32 53C50 45 53 26 46 9',4)+dbl('M15 15H49',3)+'<path d="M26 15V46M32 15V50M38 15V46" fill="none" stroke-width="1.500"/>',
+    'Novelista':'<rect x="14" y="5" width="36" height="48" rx="3"/><path d="M14 8C14 6 15 5 17 5H23V53H17C15 53 14 52 14 50Z" '+DK+'/><path d="M18 53H50V57C50 59 49 60 47 60H20C18 60 17 59 17 57V54Z"/><path d="M29 17H44M29 24H44M29 31H38" fill="none" stroke-width="2.500"/><path d="M42 53V63L45.500 59L49 63V53Z" '+DK+'/>',
+    'Papa':'<rect x="17" y="46" width="30" height="7" rx="2"/><path d="M19 46L21 36H43L45 46Z"/><path d="M21 36L24 27H40L43 36Z"/><path d="M24 27C24 17 28 11 32 11C36 11 40 17 40 27Z"/><path d="M32 2V11M28 6H36" fill="none" stroke-width="2.500"/><circle cx="32" cy="41" r="1.800" '+DK+'/><circle cx="32" cy="32" r="1.800" '+DK+'/><path d="M20 53L15 61L21 59L23 53ZM44 53L49 61L43 59L41 53Z"/>',
+    'Pintor':dbl('M53 5L30 34',5)+'<path d="M27 33C19 33 12 37 10 53C24 51 31 47 33 39Z"/>'+dbl('M9 59C21 61 34 59 46 54',3),
+    'Poeta':'<ellipse cx="28.7" cy="51.7" rx="3.2" ry="6.2" transform="rotate(100 28.7 51.7)"/><ellipse cx="22.5" cy="49.5" rx="3.2" ry="6.2" transform="rotate(120 22.5 49.5)"/><ellipse cx="17.4" cy="45.2" rx="3.2" ry="6.2" transform="rotate(140 17.4 45.2)"/><ellipse cx="14.1" cy="39.5" rx="3.2" ry="6.2" transform="rotate(160 14.1 39.5)"/><ellipse cx="13.0" cy="33.0" rx="3.2" ry="6.2" transform="rotate(180 13.0 33.0)"/><ellipse cx="14.1" cy="26.5" rx="3.2" ry="6.2" transform="rotate(200 14.1 26.5)"/><ellipse cx="17.4" cy="20.8" rx="3.2" ry="6.2" transform="rotate(220 17.4 20.8)"/><ellipse cx="22.5" cy="16.5" rx="3.2" ry="6.2" transform="rotate(240 22.5 16.5)"/><ellipse cx="28.7" cy="14.3" rx="3.2" ry="6.2" transform="rotate(260 28.7 14.3)"/><ellipse cx="35.3" cy="51.7" rx="3.2" ry="6.2" transform="rotate(80 35.3 51.7)"/><ellipse cx="41.5" cy="49.5" rx="3.2" ry="6.2" transform="rotate(60 41.5 49.5)"/><ellipse cx="46.6" cy="45.2" rx="3.2" ry="6.2" transform="rotate(40 46.6 45.2)"/><ellipse cx="49.9" cy="39.5" rx="3.2" ry="6.2" transform="rotate(20 49.9 39.5)"/><ellipse cx="51.0" cy="33.0" rx="3.2" ry="6.2" transform="rotate(0 51.0 33.0)"/><ellipse cx="49.9" cy="26.5" rx="3.2" ry="6.2" transform="rotate(-20 49.9 26.5)"/><ellipse cx="46.6" cy="20.8" rx="3.2" ry="6.2" transform="rotate(-40 46.6 20.8)"/><ellipse cx="41.5" cy="16.5" rx="3.2" ry="6.2" transform="rotate(-60 41.5 16.5)"/><ellipse cx="35.3" cy="14.3" rx="3.2" ry="6.2" transform="rotate(-80 35.3 14.3)"/>'+'<path d="M32 58V52M26 60H38" fill="none" stroke-width="2.500"/>',
+    'Religioso':'<path d="M32 5C21 5 15 14 15 26L7 58H57L49 26C49 14 43 5 32 5Z"/><ellipse cx="32" cy="27" rx="9" ry="11" '+CARD+'/><path d="M32 44V56M27 49H37" fill="none" stroke="#7B4E0F" stroke-width="3"/>',
+    'Valido':'<circle cx="32" cy="14" r="9"/><circle cx="32" cy="14" r="3.500" '+CARD+'/><rect x="29" y="22" width="6" height="35" rx="1"/><path d="M35 42H44V47H35ZM35 50H41V55H35Z"/>'
+  });
   /* Reconocimiento por palabras clave (nombre sin tildes ni mayúsculas): así «Actor o actriz», «Casa Real» o «Noble medieval» no quedan sin emblema.
      El orden importa: las más específicas primero. */
   var EMB_REGLAS=[
     [/maestre|orden militar|orden de (santiago|calatrava|alcantara|montesa)/,'Maestre'],
     [/jefe de estado|jefe de gobierno|presidente|primer ministro/,'Jefe'],
     [/virrey|gobernador|adelantado/,'Virrey'],
-    [/ministro|secretario de estado|valido/,'Ministro'],
+    [/ministro|secretario de estado/,'Ministro'],
     [/casa real|realeza|\brey|reina|monarca|princip|infante|emperador|regente/,'Corona'],
     [/\bcondes?\b|condesa|condado/,'Conde'],
     [/noble.*medieval|medieval.*noble|hidalg/,'Noble'],
@@ -1366,9 +1389,18 @@ return s;
   function esArchivero(){var o=opener_();try{return !!(o&&typeof o.linajesEsArchivero==='function'&&o.linajesEsArchivero()===true);}catch(e){return false;}}
   function bhEst(t){$('bhEst').textContent=t||'';}
   function bhCerrarPrevia(){IMP=null;$('bhPrevia').hidden=true;$('bhPrevia').innerHTML='';}
+  /* Pantalla activa de la Galería: «personajes» o «reyes». Todos los informes se refieren a la suya. */
+  function pantalla(){return $('v-reyes').classList.contains('active')?'reyes':'personajes';}
+  function pintarEtiquetasInformes(){
+    var t=pantalla()==='reyes'?'reyes':'personajes';
+    $('lblTabla').textContent='Descargar tabla de '+t;
+    $('lblListado').textContent='Quién tiene biografía: '+t+' (CSV)';
+    $('lblPlantilla').textContent='Plantilla de '+t+' sin biografía';
+  }
   function pintarHerrBio(){
     var ver=CARGADO&&esArchivero();
     $('bioHerr').hidden=!ver;
+    pintarEtiquetasInformes();
     if(!ver&&!BH_OCUPADO){bhCerrarPrevia();bhEst('');}
   }
   function descargar(nombre,contenido,tipo){
@@ -1384,11 +1416,13 @@ return s;
   /* Reyes y personajes de la Galería, una fila por persona */
   function censo(){
     var m=Object.create(null),l=[];
-    function de(r){var x=m[r.id];if(!x){x=m[r.id]={id:r.id,nombre:r.nombre,nac:r.nac,def:r.def,vivo:r.vivo,reinados:[],cats:[],personaje:false};l.push(x);}return x;}
+    function de(r){var x=m[r.id];if(!x){x=m[r.id]={id:r.id,nombre:r.nombre,nac:r.nac,def:r.def,vivo:r.vivo,foto:r.foto,reinados:[],cats:[],personaje:false};l.push(x);}return x;}
     Object.keys(REINOS).forEach(function(n){REINOS[n].forEach(function(r){de(r).reinados.push(r.titulo+' de '+r.reino+' ('+r.desde+'-'+r.hasta+')');});});
-    PERS.forEach(function(r){var x=de(r);x.personaje=true;x.cats=r.cats;});
+    PERS.forEach(function(r){var x=de(r);x.personaje=true;x.cats=r.cats;if(!x.foto)x.foto=r.foto;});
     return l.sort(function(a,b){return a.nombre.localeCompare(b.nombre,'es');});
   }
+  /* Gente de una pantalla: «reyes» = quien tiene algún reinado; «personajes» = personajes relevantes */
+  function censoDe(tab){return censo().filter(function(x){return tab==='reyes'?x.reinados.length>0:x.personaje;});}
   function nombresArbol(){
     var m=Object.create(null);
     PERSONAS_BRUTAS.forEach(function(p){if(p&&p.ID!==undefined&&p.ID!==null)m[String(p.ID)]=nombreDe(p);});
@@ -1399,8 +1433,8 @@ return s;
     if(/^[=+\-@\t\r]/.test(t))t="'"+t;
     return '"'+t.replace(/"/g,'""')+'"';
   }
-  function listadoCsv(mapa){
-    var gente=censo(),vistos=Object.create(null),nombres=nombresArbol();
+  function listadoCsv(mapa,tab){
+    var gente=censoDe(tab),nombres=nombresArbol();
     var filas=[['ID','Nombre','Tiene biografía','Tipo','Reinados','Categorías','Nacimiento','Defunción','Caracteres','Fuente','Fecha','Autor']];
     function fila(x,tipo){
       var si=tiene(mapa,x.id),b=si?mapa[x.id]:{};
@@ -1409,18 +1443,15 @@ return s;
     gente.sort(function(a,b){return tiene(mapa,a.id)-tiene(mapa,b.id);});   /* primero los que faltan */
     var con=0;
     gente.forEach(function(x){
-      vistos[x.id]=1;if(tiene(mapa,x.id))con++;
+      if(tiene(mapa,x.id))con++;
       var rey=x.reinados.length>0;
       filas.push(fila(x,rey&&x.personaje?'Rey/Reina y personaje':(rey?'Rey/Reina':'Personaje')));
     });
-    Object.keys(mapa).forEach(function(id){
-      if(!vistos[id]&&tiene(mapa,id))filas.push(fila({id:id,nombre:nombres[id]||''},id in nombres?'Fuera de la Galería':'ID que no está en el árbol'));
-    });
     return {csv:'﻿'+filas.map(function(f){return f.map(celdaCsv).join(';');}).join('\r\n')+'\r\n',total:gente.length,con:con};
   }
-  function plantillaDe(mapa){
+  function plantillaDe(mapa,tab){
     var b={},n=0;
-    censo().forEach(function(x){
+    censoDe(tab).forEach(function(x){
       if(tiene(mapa,x.id))return;
       var d=x.reinados.slice();
       if(x.cats.length)d.push(x.cats.join(', '));
@@ -1515,47 +1546,50 @@ return s;
         bhEst(m===SIN_DRIVE?'Falta conectar con Drive: toca «Conectar con Drive» en la barra de arriba, o conéctate desde la app.':m==='sesion_caducada'?'La sesión de Google ha caducado. Confírmala en la app y vuelve a intentarlo.':'No se pudo completar: '+m);
       }).then(function(){bhOcupado(false);});
   }
-  /* ===== Tabla descargable: todos los personajes de la Galería con su categoría, si tienen foto y si tienen biografía ===== */
-  function tablaEst(t){$('tabEst').textContent=t||'';}
-  function tablaCsv(){
-    var fiable=BIOS_FIABLES,lista=PERS.slice().sort(function(a,b){return a.nombre.localeCompare(b.nombre,'es');});
-    var filas=[['ID','Nombre','Categoría','Nacimiento','Defunción','Tiene foto','Tiene biografía']],conFoto=0,conBio=0;
+  /* ===== Tabla descargable de la pantalla activa (Personajes o Reyes), dentro del bloque de biografías (solo archivero) ===== */
+  function tablaEst(t){bhEst(t);}
+  function tablaCsv(tab){
+    var fiable=BIOS_FIABLES,rey=tab==='reyes',lista=censoDe(tab);
+    var filas=[rey?['ID','Nombre','Reinados','Nacimiento','Defunción','Tiene foto','Tiene biografía']:['ID','Nombre','Categoría','Nacimiento','Defunción','Tiene foto','Tiene biografía']],conFoto=0,conBio=0;
     lista.forEach(function(r){
       var f=imgOk(r.foto),b=fiable?tiene(BIOS,r.id):null;
       if(f)conFoto++;if(b)conBio++;
-      filas.push([r.id,r.nombre,(r.cats||[]).join(' | '),r.nac,r.def,f?'SÍ':'NO',b===null?'SIN COMPROBAR':(b?'SÍ':'NO')]);
+      filas.push([r.id,r.nombre,rey?r.reinados.join(' | '):(r.cats||[]).join(' | '),r.nac,r.def,f?'SÍ':'NO',b===null?'SIN COMPROBAR':(b?'SÍ':'NO')]);
     });
     return {csv:'\ufeff'+filas.map(function(f){return f.map(celdaCsv).join(';');}).join('\r\n')+'\r\n',total:lista.length,foto:conFoto,bio:conBio,fiable:fiable};
   }
   $('btnTabla').addEventListener('click',function(){
-    var btn=$('btnTabla');
-    if(!CARGADO||!PERS.length){tablaEst('Todavía no hay personajes cargados.');return;}
+    if(!esArchivero()){pintarHerrBio();return;}
+    var btn=$('btnTabla'),tab=pantalla(),nom=tab==='reyes'?'reyes':'personajes';
+    if(!CARGADO||!censoDe(tab).length){tablaEst('Todavía no hay '+nom+' cargados.');return;}
     btn.disabled=true;tablaEst('Preparando la tabla…');
     var pr=BIOS_FIABLES?Promise.resolve():conLimite(cargarBiografias(),20000,'tiempo').catch(function(){});
     pr.then(function(){
-      var r=tablaCsv();
-      descargar('personajes_'+sello()+'.csv',r.csv,'text/csv;charset=utf-8');
-      tablaEst('Tabla descargada: '+r.total+' personajes · '+r.foto+' con foto'+(r.fiable?' · '+r.bio+' con biografía.':'. Las biografías no se han podido leer (conecta con Drive); esa columna dice «SIN COMPROBAR».'));
+      var r=tablaCsv(tab);
+      descargar(nom+'_'+sello()+'.csv',r.csv,'text/csv;charset=utf-8');
+      tablaEst('Tabla de '+nom+' descargada: '+r.total+' · '+r.foto+' con foto'+(r.fiable?' · '+r.bio+' con biografía.':'. Las biografías no se han podido leer (conecta con Drive); esa columna dice «SIN COMPROBAR».'));
     }).catch(function(){tablaEst('No se pudo preparar la tabla. Inténtalo de nuevo.');}).then(function(){btn.disabled=false;});
   });
   $('bhListado').addEventListener('click',function(){
     if(!esArchivero()){pintarHerrBio();return;}
-    bhTarea('Preparando el listado…',function(){
+    var tab=pantalla(),nom=tab==='reyes'?'reyes':'personajes';
+    bhTarea('Preparando el listado de '+nom+'…',function(){
       return bhLeer().then(function(d){
-        var r=listadoCsv(d.mapa);
-        descargar('quien-tiene-biografia_'+sello()+'.csv',r.csv,'text/csv;charset=utf-8');
-        bhEst('Listado descargado: '+r.total+' en la Galería · '+r.con+' con biografía · '+(r.total-r.con)+' sin biografía.');
+        var r=listadoCsv(d.mapa,tab);
+        descargar('quien-tiene-biografia-'+nom+'_'+sello()+'.csv',r.csv,'text/csv;charset=utf-8');
+        bhEst('Listado de '+nom+' descargado: '+r.total+' · '+r.con+' con biografía · '+(r.total-r.con)+' sin biografía.');
       });
     });
   });
   $('bhPlantilla').addEventListener('click',function(){
     if(!esArchivero()){pintarHerrBio();return;}
-    bhTarea('Preparando la plantilla…',function(){
+    var tab=pantalla(),nom=tab==='reyes'?'reyes':'personajes';
+    bhTarea('Preparando la plantilla de '+nom+'…',function(){
       return bhLeer().then(function(d){
-        var r=plantillaDe(d.mapa);
-        if(!r.n){bhEst('No falta ninguna biografía.');return;}
-        descargar('biografias-pendientes_'+sello()+'.json',r.json,'application/json');
-        bhEst('Plantilla descargada con '+r.n+' personas sin biografía.');
+        var r=plantillaDe(d.mapa,tab);
+        if(!r.n){bhEst('No falta ninguna biografía de '+nom+'.');return;}
+        descargar('biografias-pendientes-'+nom+'_'+sello()+'.json',r.json,'application/json');
+        bhEst('Plantilla de '+nom+' descargada con '+r.n+' sin biografía.');
       });
     });
   });
