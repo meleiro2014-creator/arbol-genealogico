@@ -1296,7 +1296,7 @@ body.perfil-cronista .solo-cronista,body.perfil-admin .solo-cronista{display:fle
 <div class="bus-filtros" id="busFiltrosPanel">
 <div class="bus-filtros-row">
 <div class="ef-field"><label class="ef-label" for="busFLugar">Lugar (nac. o def.)</label><input class="ef-input" id="busFLugar" placeholder="Ej: Sevilla" autocomplete="off"></div>
-<div class="ef-field"><label class="ef-label" for="busFEtiqueta">Etiqueta</label><input class="ef-input" id="busFEtiqueta" list="dlEtiquetasGlobal" placeholder="Ej: Rey de Castilla, Personaje relevante" autocomplete="off"></div>
+<div class="ef-field"><label class="ef-label" for="busFEtiqueta">Etiqueta</label><input class="ef-input" id="busFEtiqueta" list="dlEtiquetasGlobal" placeholder="Ej: Dirigente de Castilla, Personaje relevante" autocomplete="off"></div>
 </div>
 <div class="bus-filtros-row">
 <div class="ef-field"><label class="ef-label" for="busFID">ID (exacto; varios separados por coma)</label><input class="ef-input" id="busFID" placeholder="Ej: 16453" autocomplete="off"></div>
@@ -2022,7 +2022,8 @@ setTimeout(function(){URL.revokeObjectURL(u);},4000);
 var APP_VERSION = '2026.12.02.1';
 var APP_CHANGELOG = [
   { version:'2026.12.02.1', fecha:'2026-12-02', cambios:[
-    'Gestor de etiquetas: el Cronista ya puede renombrar y fusionar reinos y categorías de personajes aunque estén en fichas (antes solo el Archivero). El cambio se aplica en todas esas fichas y queda pendiente de que el Archivero publique el árbol oficial.'
+    'Gestor de etiquetas: el Cronista ya puede renombrar y fusionar reinos y categorías de personajes aunque estén en fichas (antes solo el Archivero). El cambio se aplica en todas esas fichas y queda pendiente de que el Archivero publique el árbol oficial.',
+    'Lo que antes se llamaba «reino» pasa a llamarse «territorio» en la ficha y en el Gestor de etiquetas, y «Rey / Reina» pasa a ser «Dirigente» (un título neutro para reyes, condes, caciques…, sin depender del sexo de la ficha). Las fichas que ya tienen «Rey de Castilla (1217-1252)» o «Reina de…» se siguen leyendo igual y no hace falta tocarlas. En la galería de linajes, la pestaña «Reyes» pasa a «Dirigentes», con un icono neutro en lugar de la corona, y los contadores cuentan personas.'
   ]},
   { version:'2026.12.01.1', fecha:'2026-12-01', cambios:[
     'La Galería de Ilustres tiene ahora su propio botón en la portada («Ilustres», con la corona), junto a Herramientas. Ya no está dentro de Herramientas.',
@@ -10757,14 +10758,14 @@ efEtqId=id;
 var puede=esAdministrador()||esColaborador();
 var R=etqReinosDisponibles();
 var h='<div id="efEtiquetasChips"></div>';
-h+='<div class="etq-cat"><div class="etq-cat-t"><i class="fa-solid fa-crown" aria-hidden="true"></i> Rey / Reina</div>';
-h+='<div class="etq-add-row"><label class="sr-only" for="efReinoSel">Reino</label><select class="ef-input" id="efReinoSel" onchange="efSelCambio(\'efReinoSel\',\'efReinoNuevoFila\')"><option value="">Elige un reino…</option>';
+h+='<div class="etq-cat"><div class="etq-cat-t"><i class="fa-solid fa-landmark" aria-hidden="true"></i> Dirigente</div>';
+h+='<div class="etq-add-row"><label class="sr-only" for="efReinoSel">Territorio</label><select class="ef-input" id="efReinoSel" onchange="efSelCambio(\'efReinoSel\',\'efReinoNuevoFila\')"><option value="">Elige un territorio…</option>';
 R.grupos.forEach(function(g){if(!g.l.length)return;h+='<optgroup label="'+escAttr(g.g)+'">'+g.l.map(function(r){return '<option value="'+escAttr(r)+'">'+esc(r)+'</option>';}).join('')+'</optgroup>';});
-if(puede)h+='<option value="__nuevo__">➕ Añadir un reino nuevo…</option>';
+if(puede)h+='<option value="__nuevo__">➕ Añadir un territorio nuevo…</option>';
 h+='</select></div>';
-if(puede)h+='<div class="etq-add-row" id="efReinoNuevoFila" style="display:none"><input class="ef-input" id="efReinoNuevo" maxlength="40" placeholder="Nombre del reino (ej: Navarra)" autocomplete="off"></div>';
-h+='<div class="etq-add-row"><input class="ef-input" id="efReinoDesde" type="number" inputmode="numeric" min="1" max="2100" placeholder="Reinó desde (año)" aria-label="Reinó desde (año)"><input class="ef-input" id="efReinoHasta" type="number" inputmode="numeric" min="1" max="2100" placeholder="hasta (año)" aria-label="Reinó hasta (año)"><button type="button" class="ef-btn ghost" onclick="efAnadirReinado()"><i class="fa-solid fa-plus"></i> Añadir</button></div>';
-if(puede)h+='<div class="etq-ayuda">Si el reino no está en la lista, elige «Añadir un reino nuevo»: quedará disponible para todos en cuanto guardes la ficha. El Archivero o el Cronista pueden colocarlo luego en su grupo desde Herramientas → Gestor de etiquetas.</div>';
+if(puede)h+='<div class="etq-add-row" id="efReinoNuevoFila" style="display:none"><input class="ef-input" id="efReinoNuevo" maxlength="40" placeholder="Nombre del territorio (ej: Navarra)" autocomplete="off"></div>';
+h+='<div class="etq-add-row"><input class="ef-input" id="efReinoDesde" type="number" inputmode="numeric" min="1" max="2100" placeholder="Desde (año)" aria-label="Dirigió desde (año)"><input class="ef-input" id="efReinoHasta" type="number" inputmode="numeric" min="1" max="2100" placeholder="hasta (año)" aria-label="Dirigió hasta (año)"><button type="button" class="ef-btn ghost" onclick="efAnadirReinado()"><i class="fa-solid fa-plus"></i> Añadir</button></div>';
+if(puede)h+='<div class="etq-ayuda">Si el territorio (reino, condado, ducado, pueblo…) no está en la lista, elige «Añadir un territorio nuevo»: quedará disponible para todos en cuanto guardes la ficha. El Archivero o el Cronista pueden colocarlo luego en su grupo desde Herramientas → Gestor de etiquetas.</div>';
 h+='</div>';
 var CP=etqCategoriasDisponibles();
 h+='<div class="etq-cat"><div class="etq-cat-t"><i class="fa-solid fa-star" aria-hidden="true"></i> Personaje relevante</div>';
@@ -11161,8 +11162,8 @@ el.innerHTML='';
 /* ===== Edición de etiquetas dentro de la ficha ===== efEtiquetasEdit vive solo en memoria mientras
 se edita el formulario (mismo patrón que fotoPendiente); se vuelca a p.ETIQUETAS al guardar.
 Las etiquetas son CATEGORÍAS CERRADAS, guardadas en ETIQUETAS separadas por «|»:
-  · «Rey de Castilla (1217-1252)» / «Reina de Castilla (1474-1504)»: reino + reinado (desde-hasta).
-    Rey o Reina se elige solo según el sexo de la ficha.
+  · «Dirigente de Castilla (1217-1252)»: territorio + años (desde-hasta). Título neutro (vale para reyes, condes, caciques…).
+    Las fichas antiguas con «Rey de…» o «Reina de…» se siguen leyendo igual.
   · «Personaje relevante».
 La lista de reinos es abierta: la base de abajo + todos los reinos que ya existan en el árbol.
 Archivero y Cronista pueden añadir un reino nuevo desde la ficha. */
@@ -11174,7 +11175,7 @@ var ETQ_REINOS_BASE=[
 ];
 function etqParse(t){
 t=String(t||'').trim();
-var m=t.match(/^(Rey|Reina) de (.+?) \((\d{1,4})-(\d{1,4})\)$/);
+var m=t.match(/^(Dirigente|Rey|Reina) de (.+?) \((\d{1,4})-(\d{1,4})\)$/);
 if(m)return {tipo:'reinado',titulo:m[1],reino:m[2],desde:+m[3],hasta:+m[4]};
 var mp=t.match(/^Personaje relevante(?:\s*\((.+)\))?$/);
 if(mp)return {tipo:'personaje',cat:mp[1]?mp[1].trim():null};
@@ -11212,7 +11213,7 @@ function efAnadirReinado(){
 var sel=document.getElementById('efReinoSel');
 if(!sel)return;
 var reino=sel.value;
-if(!reino){toast('Elige un reino',true);return;}
+if(!reino){toast('Elige un territorio',true);return;}
 if(reino==='__nuevo__'){
 var n=efNombreNuevoValido(leerCampo('efReinoNuevo'),/^(reino|rey|reina) de /i);
 if(!n)return;
@@ -11223,7 +11224,7 @@ var d=parseInt(leerCampo('efReinoDesde'),10),h=parseInt(leerCampo('efReinoHasta'
 if(!(d>=1&&d<=2100)||!(h>=1&&h<=2100)){toast('Indica el reinado: año de inicio y año de fin',true);return;}
 if(d>h){toast('El año de inicio no puede ser posterior al de fin',true);return;}
 var pp=efEtqId?PI[efEtqId]:null;
-var tit=(pp&&pp.SEXO==='Mujer')?'Reina':'Rey';
+var tit='Dirigente';
 var t=tit+' de '+reino+' ('+d+'-'+h+')';
 if(efEtqDuplicada(t)){toast('Ese reinado ya está añadido',true);return;}
 efEtiquetasEdit.push(t);
@@ -11280,8 +11281,7 @@ efRenderEtiquetas();
    · Formato: {formato, version, fecha, grupos:[{nombre, reinos:[…]}], categorias:[{nombre, alias:[…]}]}.
      Los alias son variantes ya normalizadas («santa», «beato») que cuentan como la misma categoría y no se ofrecen aparte.
    · Reinos usados en fichas que no estén en ningún grupo salen como «Sin grupo»; categorías usadas en fichas y no registradas también salen en la lista.
-   · Renombrar o fusionar un reino o categoría que ya está en fichas cambia esas fichas: solo lo hace el Archivero
-     (el Cronista puede renombrar lo que aún no usa ninguna ficha). Las categorías se muestran siempre por orden alfabético. */
+   · Renombrar o fusionar un reino o categoría que ya está en fichas cambia esas fichas: lo pueden hacer el Archivero y el Cronista. Las categorías se muestran siempre por orden alfabético. */
 var ETQ_CFG_ARCHIVO='etiquetas-config.json',ETQ_CFG_CACHE_KEY='lb_etq_cfg_cache';
 var ETQ_CFG={grupos:null,categorias:null,leidoOk:false,fileId:null,folderId:null,ultimaCarga:0,cargando:false};
 var etqGPest='reinos',etqGestorEdit=null,etqGestorOcupado=false,etqUi={grupos:[],reinos:[],cats:[]};
@@ -11473,7 +11473,7 @@ function etqGestorHtmlReinos(){
 var vista=etqReinosVista();
 etqUi.grupos=[];etqUi.reinos=[];
 vista.forEach(function(gr){if(!gr.sinGrupo)etqUi.grupos.push(gr.g);});
-var h='<p class="etqg-ayuda">Los grupos son los que ves en la lista de reinos al poner «Rey de…» en una ficha. Crea los que quieras y mueve a ellos los reinos.</p>';
+var h='<p class="etqg-ayuda">Los grupos son los que ves en la lista de territorios al poner «Dirigente de…» en una ficha. Crea los que quieras y mueve a ellos los territorios: reinos, condados, ducados, imperios, pueblos nativos…</p>';
 h+='<div class="etqg-add"><input class="etqg-inp" id="etqIn_grupo" maxlength="50" placeholder="Nuevo grupo (ej: América prehispánica)" onkeydown="if(event.key===\'Enter\')etqGrupoNuevo()" aria-label="Nombre del nuevo grupo"><button type="button" class="ef-btn" onclick="etqGrupoNuevo()">'+etqIc('fa-plus')+' Crear grupo</button></div>';
 var gIdx=-1;
 vista.forEach(function(gr){
@@ -11482,18 +11482,18 @@ var gi=-1;
 if(!gr.sinGrupo){gIdx++;gi=gIdx;}
 h+='<div class="etqg-grupo'+(gr.sinGrupo?' sin':'')+'">';
 h+='<div class="etqg-gh">';
-if(gr.sinGrupo){h+='<b class="etqg-gn">Sin grupo</b><span class="etqg-cnt">'+gr.l.length+' reino'+(gr.l.length===1?'':'s')+'</span>';}
+if(gr.sinGrupo){h+='<b class="etqg-gn">Sin grupo</b><span class="etqg-cnt">'+gr.l.length+' territorio'+(gr.l.length===1?'':'s')+'</span>';}
 else if(etqGestorEdit&&etqGestorEdit.tipo==='grupo'&&etqGestorEdit.k===gi){h+=etqEditorInline(gr.g,'etqGrupoRenombrar('+gi+')',50);}
 else{
-h+='<b class="etqg-gn">'+esc(gr.g)+'</b><span class="etqg-cnt">'+gr.l.length+' reino'+(gr.l.length===1?'':'s')+'</span><span class="etqg-acc">'
+h+='<b class="etqg-gn">'+esc(gr.g)+'</b><span class="etqg-cnt">'+gr.l.length+' territorio'+(gr.l.length===1?'':'s')+'</span><span class="etqg-acc">'
 +etqBtn(etqIc('fa-arrow-up'),'Subir el grupo','etqGrupoMover('+gi+',-1)',gi===0)
 +etqBtn(etqIc('fa-arrow-down'),'Bajar el grupo','etqGrupoMover('+gi+',1)',gi===etqUi.grupos.length-1)
-+etqBtn('A–Z','Ordenar los reinos de este grupo alfabéticamente','etqGrupoOrdenar('+gi+')',gr.l.length<2)
++etqBtn('A–Z','Ordenar los territorios de este grupo alfabéticamente','etqGrupoOrdenar('+gi+')',gr.l.length<2)
 +etqBtn(etqIc('fa-pen'),'Cambiar el nombre del grupo','etqEditar(\'grupo\','+gi+')')
-+etqBtn(etqIc('fa-trash'),gr.l.length?'Para borrar el grupo, mueve antes sus reinos a otro':'Borrar el grupo','etqGrupoBorrar('+gi+')',gr.l.length>0)+'</span>';
++etqBtn(etqIc('fa-trash'),gr.l.length?'Para borrar el grupo, mueve antes sus territorios a otro':'Borrar el grupo','etqGrupoBorrar('+gi+')',gr.l.length>0)+'</span>';
 }
 h+='</div>';
-if(gr.sinGrupo)h+='<div class="etqg-ayuda" style="margin:0 0 6px">Reinos que ya están en fichas pero no tienen grupo todavía. Elige «Mover a…» para colocarlos.</div>';
+if(gr.sinGrupo)h+='<div class="etqg-ayuda" style="margin:0 0 6px">Territorios que ya están en fichas pero no tienen grupo todavía. Elige «Mover a…» para colocarlos.</div>';
 gr.l.forEach(function(it){
 var k=etqUi.reinos.length;etqUi.reinos.push({r:it.r,n:it.n,gi:gi});
 h+='<div class="etqg-row">';
@@ -11502,13 +11502,13 @@ else{
 h+='<span class="etqg-nombre">'+esc(it.r)+'</span><span class="etqg-cnt">'+etqTxtFichas(it.n)+'</span><span class="etqg-acc">';
 var opts='';etqUi.grupos.forEach(function(nm,j){if(j!==gi)opts+='<option value="'+j+'">'+esc(nm)+'</option>';});
 if(opts)h+='<select class="etqg-sel" aria-label="Mover '+escAttr(it.r)+' a otro grupo" onchange="etqReinoMover('+k+',this.value);this.value=\'\'"><option value="">Mover a…</option>'+opts+'</select>';
-h+=etqBtn(etqIc('fa-pen'),'Cambiar el nombre del reino','etqEditar(\'reino\','+k+')')
-+etqBtn(etqIc('fa-trash'),it.n?'En uso por '+etqTxtFichas(it.n)+': no se puede borrar':'Borrar el reino','etqReinoBorrar('+k+')',it.n>0||gr.sinGrupo)+'</span>';
+h+=etqBtn(etqIc('fa-pen'),'Cambiar el nombre del territorio','etqEditar(\'reino\','+k+')')
++etqBtn(etqIc('fa-trash'),it.n?'En uso por '+etqTxtFichas(it.n)+': no se puede borrar':'Borrar el territorio','etqReinoBorrar('+k+')',it.n>0||gr.sinGrupo)+'</span>';
 }
 h+='</div>';
 });
 if(!gr.sinGrupo){
-h+='<div class="etqg-add"><input class="etqg-inp" id="etqIn_reino'+gi+'" maxlength="40" placeholder="Añadir un reino a este grupo" onkeydown="if(event.key===\'Enter\')etqReinoAnadir('+gi+')" aria-label="Nuevo reino en '+escAttr(gr.g)+'"><button type="button" class="ef-btn ghost" onclick="etqReinoAnadir('+gi+')">'+etqIc('fa-plus')+' Añadir</button></div>';
+h+='<div class="etqg-add"><input class="etqg-inp" id="etqIn_reino'+gi+'" maxlength="40" placeholder="Añadir un territorio a este grupo" onkeydown="if(event.key===\'Enter\')etqReinoAnadir('+gi+')" aria-label="Nuevo territorio en '+escAttr(gr.g)+'"><button type="button" class="ef-btn ghost" onclick="etqReinoAnadir('+gi+')">'+etqIc('fa-plus')+' Añadir</button></div>';
 }
 h+='</div>';
 });
@@ -11606,12 +11606,12 @@ o.l.sort(function(a,b){return a.localeCompare(b,'es');});
 }
 async function etqGrupoBorrar(gi){
 var nombre=etqUi.grupos[gi];if(nombre==null)return;
-if(!(await confirmarApp('Se borrará el grupo «'+nombre+'». Está vacío, así que no se pierde ningún reino.',{titulo:'¿Borrar el grupo?',textoAceptar:'Borrar'})))return;
+if(!(await confirmarApp('Se borrará el grupo «'+nombre+'». Está vacío, así que no se pierde ningún territorio.',{titulo:'¿Borrar el grupo?',textoAceptar:'Borrar'})))return;
 etqGestorAccion(async function(){
 await etqCfgModificar(function(g){
 var i=-1;g.forEach(function(x,j){if(x.g===nombre)i=j;});
 if(i<0)return;
-if(g[i].l.length)throw etqErrVal('el grupo ya no está vacío; mueve antes sus reinos');
+if(g[i].l.length)throw etqErrVal('el grupo ya no está vacío; mueve antes sus territorios');
 g.splice(i,1);
 });
 });
@@ -11644,7 +11644,7 @@ o.l.push(it.r);
 async function etqReinoBorrar(k){
 var it=etqUi.reinos[k];if(!it)return;
 if(it.n>0){toast('«'+it.r+'» está en '+etqTxtFichas(it.n)+': no se puede borrar',true);return;}
-if(!(await confirmarApp('Se quitará «'+it.r+'» de la lista de reinos. Ninguna ficha lo usa.',{titulo:'¿Borrar el reino?',textoAceptar:'Borrar'})))return;
+if(!(await confirmarApp('Se quitará «'+it.r+'» de la lista de territorios. Ninguna ficha lo usa.',{titulo:'¿Borrar el territorio?',textoAceptar:'Borrar'})))return;
 var kr=normTxt(it.r);
 etqGestorAccion(async function(){
 await etqCfgModificar(function(g){g.forEach(function(x){x.l=x.l.filter(function(r){return normTxt(r)!==kr;});});});
@@ -11661,7 +11661,7 @@ var plan=etqPlanFichas(function(t){var x=etqParse(t);if(x.tipo!=='reinado'||norm
 if(plan.length||existente){
 var msg=existente?('«'+viejo+'» se fusionará con «'+existente+'», que ya existe.'):('«'+viejo+'» pasará a llamarse «'+destino+'».');
 if(plan.length)msg+=' Se cambiará en '+etqTxtFichas(plan.length)+'.';
-if(!(await confirmarApp(msg+' Recuerda publicar después el árbol oficial para que lleguen a todos.',{titulo:'¿Cambiar el nombre del reino?',textoAceptar:'Continuar'})))return;
+if(!(await confirmarApp(msg+' Recuerda publicar después el árbol oficial para que lleguen a todos.',{titulo:'¿Cambiar el nombre del territorio?',textoAceptar:'Continuar'})))return;
 }
 etqGestorAccion(async function(){
 await etqCfgModificar(function(g){
@@ -11677,7 +11677,7 @@ x.l=nl;
 });
 });
 var cuantas=await etqAplicarPlanFichas(plan);
-if(cuantas)toast('Reino renombrado en '+etqTxtFichas(cuantas));
+if(cuantas)toast('Territorio renombrado en '+etqTxtFichas(cuantas));
 });
 }
 /* ---- Categorías de personajes ---- */
@@ -23732,7 +23732,7 @@ if(estabaCargando&&document.getElementById('vCam').classList.contains('active'))
 </div>
 <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="font-size:12px;color:var(--muted)">Los cambios se guardan solos en <b>Datos/etiquetas-config.json</b>.</span><span id="etqGestorEstado" role="status" aria-live="polite" style="margin-left:auto;font-size:12px;color:var(--muted)"></span></div>
 <div id="etqGestorAviso" role="alert"></div>
-<div class="etqg-tabs" role="tablist"><button type="button" role="tab" class="etqg-tab on" id="etqTabReinos" onclick="etqGestorPestana('reinos')"><i class="fa-solid fa-crown" aria-hidden="true"></i> Reinos y grupos</button><button type="button" role="tab" class="etqg-tab" id="etqTabCats" onclick="etqGestorPestana('cats')"><i class="fa-solid fa-star" aria-hidden="true"></i> Personajes relevantes</button></div>
+<div class="etqg-tabs" role="tablist"><button type="button" role="tab" class="etqg-tab on" id="etqTabReinos" onclick="etqGestorPestana('reinos')"><i class="fa-solid fa-crown" aria-hidden="true"></i> Territorios y grupos</button><button type="button" role="tab" class="etqg-tab" id="etqTabCats" onclick="etqGestorPestana('cats')"><i class="fa-solid fa-star" aria-hidden="true"></i> Personajes relevantes</button></div>
 <div id="etqGestorCuerpo" style="overflow-y:auto;-webkit-overflow-scrolling:touch;padding-right:2px"></div>
 </div>
 </div>
@@ -23769,7 +23769,7 @@ if(estabaCargando&&document.getElementById('vCam').classList.contains('active'))
 </div>
 <div id="herrEtiquetasGroup" style="display:none">
 <div class="herr-subhead">Etiquetas</div>
-<button class="herr-item herr-req-drive" onclick="cerrarHerramientas();etqGestorAbrir()"><div class="herr-icon"><i class="fa-solid fa-tags"></i></div><div class="herr-text"><div class="herr-title">Gestor de etiquetas</div><div class="herr-desc">Reinos y sus grupos, y categorías de personajes relevantes: añade, renombra y reorganiza. Se guarda en Datos/etiquetas-config.json</div></div></button>
+<button class="herr-item herr-req-drive" onclick="cerrarHerramientas();etqGestorAbrir()"><div class="herr-icon"><i class="fa-solid fa-tags"></i></div><div class="herr-text"><div class="herr-title">Gestor de etiquetas</div><div class="herr-desc">Territorios (reinos, condados, pueblos…) y sus grupos, y categorías de personajes relevantes: añade, renombra y reorganiza. Se guarda en Datos/etiquetas-config.json</div></div></button>
 </div>
 <div id="herrGestorColabGroup" style="display:none">
 <div class="herr-subhead">Datos</div>
