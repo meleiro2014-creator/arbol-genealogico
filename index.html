@@ -2019,12 +2019,15 @@ setTimeout(function(){URL.revokeObjectURL(u);},4000);
 }
 
 /* ===== VERSION Y REGISTRO DE CAMBIOS (punto 15) ===== */
-var APP_VERSION = '2026.12.01.1';
+var APP_VERSION = '2026.12.02.1';
 var APP_CHANGELOG = [
+  { version:'2026.12.02.1', fecha:'2026-12-02', cambios:[
+    'Gestor de etiquetas: el Cronista ya puede renombrar y fusionar reinos y categorías de personajes aunque estén en fichas (antes solo el Archivero). El cambio se aplica en todas esas fichas y queda pendiente de que el Archivero publique el árbol oficial.'
+  ]},
   { version:'2026.12.01.1', fecha:'2026-12-01', cambios:[
     'La Galería de Ilustres tiene ahora su propio botón en la portada («Ilustres», con la corona), junto a Herramientas. Ya no está dentro de Herramientas.',
     'Nuevo «Gestor de etiquetas» (Herramientas → Etiquetas, para Archivero y Cronista). Los reinos ya no son una lista fija: puedes crear grupos de reinos (por ejemplo «América prehispánica»), poner en ellos los reinos que quieras, moverlos de un grupo a otro, añadir reinos nuevos, ordenar los grupos y cambiar el nombre de grupos y reinos. Los reinos que están en fichas y no tienen grupo salen en «Sin grupo» para que los coloques.',
-    'Gestor de etiquetas, personajes relevantes: las categorías se muestran siempre por orden alfabético (también al elegirlas en la ficha), y se pueden añadir, renombrar y borrar. Si renombras o fusionas un reino o una categoría que ya está en fichas, se cambia en todas ellas (solo el Archivero; el Cronista puede renombrar lo que aún no usa ninguna ficha, y añadir o mover todo lo demás). Lo que ninguna ficha usa se puede borrar.',
+    'Gestor de etiquetas, personajes relevantes: las categorías se muestran siempre por orden alfabético (también al elegirlas en la ficha), y se pueden añadir, renombrar y borrar. Si renombras o fusionas un reino o una categoría que ya está en fichas, se cambia en todas ellas (Archivero y Cronista; el Cronista también puede renombrar y fusionar lo que ya usan las fichas). Lo que ninguna ficha usa se puede borrar.',
     'El catálogo se guarda en Datos/etiquetas-config.json de Drive, igual para todos los perfiles; cada cambio vuelve a leer el archivo antes de escribir, para que Archivero y Cronista no se pisen. Mientras ese archivo no exista, siguen valiendo las listas de siempre.'
   ]},
   { version:'2026.11.29.1', fecha:'2026-11-29', cambios:[
@@ -11655,7 +11658,6 @@ var kv=normTxt(viejo),kn=normTxt(n);
 var existente=(kn!==kv)?etqReinosDisponibles().mapa[kn]:null; /* otro reino con ese nombre: se fusionan */
 var destino=existente||n;
 var plan=etqPlanFichas(function(t){var x=etqParse(t);if(x.tipo!=='reinado'||normTxt(x.reino)!==kv)return null;return x.titulo+' de '+destino+' ('+x.desde+'-'+x.hasta+')';});
-if(plan.length&&!esAdministrador()){toast('«'+viejo+'» está en '+etqTxtFichas(plan.length)+': solo el Archivero puede renombrarlo, porque cambia esas fichas',true);return;}
 if(plan.length||existente){
 var msg=existente?('«'+viejo+'» se fusionará con «'+existente+'», que ya existe.'):('«'+viejo+'» pasará a llamarse «'+destino+'».');
 if(plan.length)msg+=' Se cambiará en '+etqTxtFichas(plan.length)+'.';
@@ -11711,7 +11713,6 @@ var viejas=[kv].concat(ent?ent.al:[]);
 var otro=cats.filter(function(e){return e!==ent&&(normTxt(e.c)===kn||e.al.indexOf(kn)>=0);})[0]||null; /* otra categoría con ese nombre: se fusionan */
 var destino=otro?otro.c:n;
 var plan=etqPlanFichas(function(t){var x=etqParse(t);if(x.tipo!=='personaje'||!x.cat||viejas.indexOf(normTxt(x.cat))<0)return null;return ETQ_PERSONAJE+' ('+destino+')';});
-if(plan.length&&!esAdministrador()){toast('«'+viejo+'» está en '+etqTxtFichas(plan.length)+': solo el Archivero puede renombrarla, porque cambia esas fichas',true);return;}
 if(plan.length||otro){
 var msg=otro?('«'+viejo+'» se fusionará con «'+otro.c+'», que ya existe.'):('«'+viejo+'» pasará a llamarse «'+destino+'».');
 if(plan.length)msg+=' Se cambiará en '+etqTxtFichas(plan.length)+'.';
