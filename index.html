@@ -2019,8 +2019,11 @@ setTimeout(function(){URL.revokeObjectURL(u);},4000);
 }
 
 /* ===== VERSION Y REGISTRO DE CAMBIOS (punto 15) ===== */
-var APP_VERSION = '2026.12.03.1';
+var APP_VERSION = '2026.12.03.2';
 var APP_CHANGELOG = [
+  { version:'2026.12.03.2', fecha:'2026-12-03', cambios:[
+    'Importar fotos desde Drive (Archivero y Cronista): en «Archivos sin persona coincidente» ahora se ve cada foto en miniatura (al pulsarla se amplía) y se pueden eliminar, una a una o las marcadas. Van a la papelera de Drive. No se deja eliminar la foto de una ficha nueva que figure en el registro de cambios.'
+  ]},
   { version:'2026.12.03.1', fecha:'2026-12-03', cambios:[
     '«Dirigentes» pasa a llamarse «Monarcas y Jefes» en la ficha y en la Galería de linajes. Las etiquetas ya guardadas no cambian.'
   ]},
@@ -11875,6 +11878,7 @@ function crearResultadoImportFotos(origen,modo){
 return{origen:origen,modo:modo||'todas',encontrados:0,reconocidas:0,asociadas:0,sinCambios:0,sinPersona:[],errores:[]};
 }
 function abrirModalImportFotos(titulo){
+liberarFotosSinPersona();
 document.getElementById('impFotosTitulo').textContent=titulo;
 document.getElementById('impFotosProgresoTexto').textContent='Preparando...';
 document.getElementById('impFotosProgresoBarra').style.width='0%';
@@ -11887,6 +11891,7 @@ document.getElementById('modalImportFotos').style.display='flex';
 function cerrarModalImportFotos(){
 if(importFotosEnCurso){toast('Espera a que termine la importación en curso',true);return;}
 document.getElementById('modalImportFotos').style.display='none';
+liberarFotosSinPersona();
 }
 var impFotosUltimaActualizacion=0;
 function actualizarProgresoImportFotos(hechos,total,textoExtra){
@@ -11940,10 +11945,162 @@ h+='</div>';
 if(res.pausa)h+='<div class="backup-warn" style="display:flex;max-width:none;margin-top:10px"><i class="fa-solid fa-triangle-exclamation"></i> Importación pausada: se han procesado '+res.pausa.hechas+' fotos (ya guardadas en este dispositivo) y quedan '+res.pausa.restantes+' por descargar, porque la conexión con Drive ha caducado o se ha cortado. Reconecta con Drive, pulsa de nuevo «Importar fotos» y elige «solo las que han cambiado» para continuar donde se quedó.</div>';
 if(res.modo==='cambiadas')h+='<p style="font-size:11px;color:var(--muted);margin-top:8px">Modo "solo las que han cambiado": se han omitido los archivos cuya fecha de modificación no es más reciente que la de la foto ya guardada de esa persona.</p>';
 if(res.asociadas)h+='<p style="font-size:11px;color:var(--muted);margin-top:8px">Si alguna de estas personas ya tenía una fotografía, se ha sustituido por la nueva.</p>';
-h+=renderDetalleImportFotos('Archivos sin persona coincidente (no se adivinan coincidencias aproximadas, por seguridad)',res.sinPersona);
+var gestionarSinPersona=res.origen==='drive'&&res.sinPersona.length&&puedeGestionarFotosSinPersona();
+if(gestionarSinPersona)h+='<div id="fspZona"></div>';
+else h+=renderDetalleImportFotos('Archivos sin persona coincidente (no se adivinan coincidencias aproximadas, por seguridad)',res.sinPersona);
 h+=renderDetalleImportFotos('Fotografías con errores',res.errores);
 if(res.reconocidas&&!res.sinPersona.length&&!res.errores.length&&!res.pausa)h+='<p style="font-size:12px;color:var(--green);margin-top:10px"><i class="fa-solid fa-circle-check"></i> Todas las fotografías reconocidas se han asociado correctamente.</p>';
 cont.innerHTML=h;
+if(gestionarSinPersona)iniciarFotosSinPersona(res.sinPersona);
+}
+/* ===== FOTOS SIN PERSONA: ver y eliminar (Archivero y Cronista) =====
+   Archivos de la carpeta FOTO de Drive cuyo nombre no es el ID de ninguna ficha de este dispositivo.
+   Eliminar = mover a la papelera de Drive (recuperable). Como los datos del dispositivo pueden ir por
+   detrás, se consulta el registro de cambios y no se deja borrar la foto de una ficha recién creada. */
+var FSP={items:[],urls:{},cola:Promise.resolve(),turno:0,ocupado:false};
+function puedeGestionarFotosSinPersona(){return esAdministrador()||esColaborador();}
+function liberarFotosSinPersona(){
+cerrarVisorFotoSinPersona();
+Object.keys(FSP.urls).forEach(function(k){URL.revokeObjectURL(FSP.urls[k]);});
+FSP.urls={};FSP.items=[];FSP.turno++;FSP.cola=Promise.resolve();
+}
+async function iniciarFotosSinPersona(lista){
+liberarFotosSinPersona();
+var turno=FSP.turno;
+FSP.items=lista.map(function(it){return{nombre:it.nombre,base:it.base,fileId:it.fileId,motivo:it.motivo,marcada:false,protegida:false,error:''};});
+var zona=document.getElementById('fspZona');
+if(!zona)return;
+zona.innerHTML='<p style="font-size:12px;color:var(--muted);margin-top:10px"><i class="fa-solid fa-spinner fa-spin"></i> Comprobando las fotos sin persona…</p>';
+var nuevas={},comprobado=true;
+try{
+(await descargarCambiosDrive()).cambios.forEach(function(c){
+if(c.estado==='rechazado')return;
+if(c.tipo==='crear')nuevas[c.personaId]=true;
+else if(c.tipo==='eliminar')delete nuevas[c.personaId];
+});
+}catch(e){comprobado=false;}
+if(turno!==FSP.turno)return;
+FSP.items.forEach(function(it){it.protegida=!!nuevas[it.base];});
+var h='<div style="margin-top:10px"><div class="ef-label" style="margin-bottom:5px">Fotos sin persona coincidente (<span id="fspTotal"></span>)</div>';
+h+='<p style="font-size:11px;color:var(--muted);margin:0 0 6px">Pulsa una miniatura para ampliarla. Al eliminar, el archivo va a la papelera de Drive. Antes, asegúrate de que no sea de una ficha que todavía no ha llegado a este dispositivo.</p>';
+if(!comprobado)h+='<div class="backup-warn" style="display:flex;max-width:none;margin-bottom:6px"><i class="fa-solid fa-triangle-exclamation"></i> No se ha podido consultar el registro de cambios: revisa bien cada foto antes de eliminarla.</div>';
+h+='<div style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:6px">';
+h+='<label style="font-size:12px;display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="fspTodas" onchange="marcarTodasFotosSinPersona(this.checked)"> Marcar todas</label>';
+h+='<button type="button" class="ef-btn" id="fspBorrarMarcadas" onclick="eliminarFotosSinPersonaMarcadas()"></button></div>';
+h+='<div id="fspLista" style="border:1px solid var(--border);border-radius:8px;padding:2px 10px"></div></div>';
+zona.innerHTML=h;
+pintarFotosSinPersona();
+}
+function pintarFotosSinPersona(){
+var cont=document.getElementById('fspLista');
+if(!cont)return;
+var h='';
+FSP.items.forEach(function(it,i){
+h+='<div style="display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px dotted var(--border)">';
+h+='<input type="checkbox" aria-label="Marcar '+escAttr(it.nombre)+'"'+(it.marcada?' checked':'')+(it.protegida||FSP.ocupado?' disabled':'')+' onchange="marcarFotoSinPersona('+i+',this.checked)">';
+h+='<button type="button" id="fspMini'+i+'" onclick="abrirVisorFotoSinPersona('+i+')" aria-label="Ver '+escAttr(it.nombre)+'" style="width:56px;height:56px;flex:none;padding:0;border:1px solid var(--border);border-radius:8px;background:var(--bg);overflow:hidden;cursor:zoom-in;font-size:9px;color:var(--muted)">…</button>';
+h+='<div style="flex:1;min-width:0;font-size:11px;overflow-wrap:anywhere"><b>'+esc(it.nombre)+'</b><br>';
+if(it.protegida)h+='<span style="color:#C4653A">Hay una ficha nueva con este ID en el registro de cambios: no se puede eliminar.</span>';
+else h+='<span style="color:'+(it.error?'#C4653A':'var(--muted)')+'">'+esc(it.error||it.motivo)+'</span>';
+h+='</div>';
+if(!it.protegida)h+='<button type="button" class="ef-btn ghost" style="flex:none;padding:6px 10px" title="Eliminar" aria-label="Eliminar '+escAttr(it.nombre)+'"'+(FSP.ocupado?' disabled':'')+' onclick="eliminarFotoSinPersona('+i+')"><i class="fa-solid fa-trash"></i></button>';
+h+='</div>';
+});
+cont.innerHTML=h||'<p style="font-size:12px;color:var(--green);margin:8px 0"><i class="fa-solid fa-circle-check"></i> Ya no queda ninguna foto sin persona.</p>';
+document.getElementById('fspTotal').textContent=FSP.items.length;
+actualizarBotonFotosSinPersona();
+FSP.items.forEach(cargarMiniaturaSinPersona);
+}
+/* Las miniaturas se descargan de una en una para no saturar Drive. */
+function cargarMiniaturaSinPersona(it){
+if(FSP.urls[it.fileId]){ponerMiniaturaSinPersona(it);return;}
+if(it.pedida)return;
+it.pedida=true;
+var turno=FSP.turno;
+FSP.cola=FSP.cola.then(async function(){
+if(turno!==FSP.turno||FSP.items.indexOf(it)<0)return;
+try{
+var blob=await descargarFotoDriveRobusta(it.fileId);
+if(turno!==FSP.turno)return;
+FSP.urls[it.fileId]=URL.createObjectURL(blob);
+}catch(e){it.sinVista=true;}
+ponerMiniaturaSinPersona(it);
+});
+}
+function ponerMiniaturaSinPersona(it){
+var b=document.getElementById('fspMini'+FSP.items.indexOf(it));
+if(!b)return;
+if(it.sinVista||!FSP.urls[it.fileId]){b.textContent='Sin vista previa';return;}
+var img=document.createElement('img');
+img.alt='';img.style.cssText='width:100%;height:100%;object-fit:cover';
+img.onerror=function(){it.sinVista=true;b.textContent='Sin vista previa';};
+img.src=FSP.urls[it.fileId];
+b.textContent='';b.appendChild(img);
+}
+function abrirVisorFotoSinPersona(i){
+var it=FSP.items[i];
+if(!it||it.sinVista||!FSP.urls[it.fileId])return;
+document.getElementById('fspVisorImg').src=FSP.urls[it.fileId];
+document.getElementById('fspVisorNombre').textContent=it.nombre;
+document.getElementById('modalVisorSinPersona').style.display='flex';
+}
+function cerrarVisorFotoSinPersona(){
+var v=document.getElementById('modalVisorSinPersona');
+if(v)v.style.display='none';
+}
+function marcarFotoSinPersona(i,valor){
+if(FSP.items[i])FSP.items[i].marcada=valor;
+actualizarBotonFotosSinPersona();
+}
+function marcarTodasFotosSinPersona(valor){
+FSP.items.forEach(function(it){it.marcada=valor&&!it.protegida;});
+pintarFotosSinPersona();
+}
+function actualizarBotonFotosSinPersona(){
+var b=document.getElementById('fspBorrarMarcadas'),t=document.getElementById('fspTodas');
+if(!b)return;
+var n=FSP.items.filter(function(it){return it.marcada;}).length;
+var libres=FSP.items.filter(function(it){return !it.protegida;}).length;
+b.disabled=FSP.ocupado||!n;
+b.style.opacity=b.disabled?'0.5':'';
+b.innerHTML=FSP.ocupado?'<i class="fa-solid fa-spinner fa-spin"></i> Eliminando…':'<i class="fa-solid fa-trash"></i> Eliminar marcadas ('+n+')';
+if(t){t.checked=!!n&&n===libres;t.disabled=FSP.ocupado||!libres;}
+}
+function eliminarFotoSinPersona(i){
+if(FSP.items[i])eliminarFotosSinPersona([FSP.items[i]]);
+}
+function eliminarFotosSinPersonaMarcadas(){
+eliminarFotosSinPersona(FSP.items.filter(function(it){return it.marcada;}));
+}
+async function eliminarFotosSinPersona(lista){
+if(!puedeGestionarFotosSinPersona()){toast('Solo el Archivero o un Cronista puede eliminar estas fotos',true);return;}
+lista=lista.filter(function(it){return !it.protegida;});
+if(!lista.length||FSP.ocupado)return;
+var que=lista.length===1?'el archivo "'+lista[0].nombre+'"':lista.length+' archivos';
+if(!(await confirmarApp('Se moverá a la papelera de Drive '+que+' de la carpeta FOTO. Desaparece para toda la familia.',{titulo:'Eliminar fotos sin persona',textoAceptar:'Eliminar'})))return;
+var turno=FSP.turno,hechas=0,fallos=0;
+FSP.ocupado=true;pintarFotosSinPersona();
+try{
+for(var i=0;i<lista.length&&turno===FSP.turno;i++){
+var it=lista[i];
+/* La ficha puede haber llegado mientras la ventana estaba abierta. */
+if(PI[it.base]){it.protegida=true;it.marcada=false;continue;}
+try{
+if(!(await asegurarTokenDriveImport()))throw new Error('la sesión de Drive caducó, reconéctate');
+await driveEliminarArchivo(it.fileId);
+var pos=FSP.items.indexOf(it);
+if(pos>=0)FSP.items.splice(pos,1);
+hechas++;
+}catch(e){
+fallos++;
+it.error=/ 403$/.test(e.message)?'Drive no permite a tu cuenta eliminar este archivo. Pídeselo al Archivero.':'No se ha podido eliminar: '+e.message;
+}
+}
+}finally{
+FSP.ocupado=false;pintarFotosSinPersona();
+}
+if(hechas)toast(hechas===1?'Foto movida a la papelera de Drive':hechas+' fotos movidas a la papelera de Drive');
+if(fallos)toast(fallos===1?'Una foto no se ha podido eliminar':fallos+' fotos no se han podido eliminar',true);
 }
 function handleFotoSeleccionada(ev){
 var file=ev.target.files&&ev.target.files[0];
@@ -12382,7 +12539,7 @@ var base=nombreSinExtensionImportado(f.name);
 var persona=PI[base];
 if(listaPendBorrar.indexOf(String(base))>=0)continue; /* foto retirada: pendiente de borrar en Drive */
 if(!persona){
-res.sinPersona.push({nombre:f.name,motivo:impFotosCategoriaTexto('sin_persona')});
+res.sinPersona.push({nombre:f.name,motivo:impFotosCategoriaTexto('sin_persona'),fileId:f.id,base:base});
 continue;
 }
 if(f.size!==undefined&&Number(f.size)===0){ /* subida que se quedó a medias: no hay nada que leer */
@@ -23949,6 +24106,11 @@ if(estabaCargando&&document.getElementById('vCam').classList.contains('active'))
 <div id="impFotosResumen" style="display:none;overflow:auto"></div>
 </div>
 </div>
+<div id="modalVisorSinPersona" role="dialog" aria-modal="true" aria-label="Foto sin persona" onclick="cerrarVisorFotoSinPersona()" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:260;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:20px;">
+<img id="fspVisorImg" alt="Foto sin persona" style="max-width:100%;max-height:75vh;object-fit:contain;border-radius:8px">
+<div id="fspVisorNombre" style="color:#fff;font-size:13px"></div>
+<button type="button" class="ef-btn" onclick="cerrarVisorFotoSinPersona()">Cerrar</button>
+</div>
 <!-- ===== TAREA 4: refinamiento de ANOCALC — modal de configuración de medias ===== -->
 <div id="modalConfigANOCALC" role="dialog" aria-modal="true" aria-labelledby="modalConfigANOCALCTitulo" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:240;align-items:center;justify-content:center;padding:20px;">
 <div style="background:var(--card);border:2px solid var(--border);border-radius:18px;padding:22px;max-width:460px;width:100%;max-height:82vh;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,0.2);">
@@ -24021,7 +24183,8 @@ var MODAL_CLOSERS={
 'modalDepuracionLUGARCALC':function(){if(typeof cerrarDepuracionLUGARCALC==='function')cerrarDepuracionLUGARCALC();},
 'modalUsuarios':function(){if(typeof cerrarGestionUsuarios==='function')cerrarGestionUsuarios();},
 'modalConexiones':function(){if(typeof cerrarRegistroConexiones==='function')cerrarRegistroConexiones();},
-'modalPromptLimpiezaIA':function(){if(typeof cerrarPromptLimpiezaIA==='function')cerrarPromptLimpiezaIA();}
+'modalPromptLimpiezaIA':function(){if(typeof cerrarPromptLimpiezaIA==='function')cerrarPromptLimpiezaIA();},
+'modalVisorSinPersona':function(){cerrarVisorFotoSinPersona();}
 };
 var lastFocused=null;
 function esVisible(m){return m&&getComputedStyle(m).display!=='none';}
