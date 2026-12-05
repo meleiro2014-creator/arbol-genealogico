@@ -2023,10 +2023,10 @@ setTimeout(function(){URL.revokeObjectURL(u);},4000);
 }
 
 /* ===== VERSION Y REGISTRO DE CAMBIOS (punto 15) ===== */
-var APP_VERSION = '2026.12.05.3';
+var APP_VERSION = '2026.12.05.5';
 var APP_CHANGELOG = [
-  { version:'2026.12.05.3', fecha:'2026-12-05', cambios:[
-    'Gestor de datos (Archivero), «Posibles duplicados»: nueva categoría «Ramas enteras duplicadas». Agrupa las parejas de duplicados seguros y muy probables que están emparentadas entre sí (padres o cónyuges también duplicados) y muestra cada rama con su número de parejas, fichas con foto y fichas revisadas. «Fusionar la rama» las fusiona todas de una vez respetando foto y revisión: se conserva la ficha revisada y, si no, la que tiene foto; si las dos fichas de una pareja tienen foto, hay que elegir cuál se queda; la marca de revisada nunca se pierde. Las ramas con fichas ambiguas (en más de una pareja) no se fusionan de golpe.',
+  { version:'2026.12.05.5', fecha:'2026-12-05', cambios:[
+    'Gestor de datos (Archivero), «Posibles duplicados»: nueva categoría «Ramas enteras duplicadas». Agrupa las parejas de duplicados seguros, muy probables y posibles que están emparentadas entre sí (padres o cónyuges también duplicados) y muestra cada rama con su número de parejas, fichas con foto y fichas revisadas. «Fusionar la rama» las fusiona todas de una vez respetando foto y revisión: se conserva la ficha revisada y, si no, la que tiene foto; si las dos fichas de una pareja tienen foto, hay que elegir cuál se queda; la marca de revisada nunca se pierde. Las ramas con fichas ambiguas (en más de una pareja) no se fusionan de golpe. Se parte de las parejas seguras, muy probables y posibles (no las de baja confianza) y se añaden sus padres y cónyuges con el mismo nombre («parejas deducidas»), como hace «Arreglar», para que la rama no se rompa en los antepasados, que suelen tener menos pruebas.',
     'Pantalla de inicio: desaparece la banda clara que quedaba bajo la tarjeta crema. La tarjeta ahora llega hasta el final de la pantalla mientras no haya resultados de búsqueda debajo.',
     'Gestor de datos: corregida la presentación de las tarjetas de categoría. El título y la descripción se salían de la tarjeta y se montaban sobre la siguiente (la cabecera de cada tarjeta heredaba la altura fija de la barra superior). Ahora cada tarjeta crece lo que necesite su texto.'
   ]},
@@ -15844,13 +15844,13 @@ items:sub.map(function(pr){return{tipo:'dup',aId:pr.a.ID,bId:pr.b.ID,score:pr.sc
 accionMasiva:nv.soloSeguros?{etiqueta:'Arreglar los '+sub.length+' duplicados seguros'}:null
 });
 });
-/* Ramas enteras duplicadas: parejas seguras / muy probables emparentadas entre sí (padres o cónyuges también duplicados). */
+/* Ramas enteras duplicadas: parejas seguras, muy probables y posibles emparentadas entre sí (padres o cónyuges también duplicados). */
 var ramasDup=gesDetectarRamasDup(todos);
 if(ramasDup.length)cats.push({
 id:'ramas_duplicadas',fuente:'ramas_dup',grupo:'duplicados',
 titulo:'Ramas enteras duplicadas',
 icono:'fa-sitemap',severidad:'critica',
-descripcion:ramasDup.length+' rama(s) formadas por 2 o más parejas de duplicados seguros o muy probables que están emparentadas entre sí (padres o cónyuges también duplicados). Cada tarjeta indica cuántas parejas tiene la rama y cuántas fichas tienen foto o están revisadas. Al fusionar se conserva primero la ficha revisada y, si no, la que tiene foto; si las dos fichas de una pareja tienen foto, tienes que elegir cuál se queda. La marca de revisada nunca se pierde. Pide confirmación y no se puede deshacer.',
+descripcion:ramasDup.length+' rama(s) formadas por 2 o más parejas emparentadas entre sí (padres o cónyuges también duplicados). Se parte de las parejas de duplicados seguros, muy probables y posibles (las de baja confianza no cuentan) y se añaden sus padres y cónyuges con el mismo nombre (parejas «deducidas»), como hace «Arreglar». Cada tarjeta indica cuántas parejas tiene la rama y cuántas fichas tienen foto o están revisadas. Al fusionar se conserva primero la ficha revisada y, si no, la que tiene foto; si las dos fichas de una pareja tienen foto, tienes que elegir cuál se queda. La marca de revisada nunca se pierde. Pide confirmación y no se puede deshacer.',
 items:ramasDup,
 accionMasiva:null
 });
@@ -16193,7 +16193,7 @@ try{await cederPantalla();rGesLigero();}
 finally{ocultarProgresoAccion();}
 }
 /* --- Ramas enteras duplicadas (Gestor de datos, grupo «Posibles duplicados») ---
-   Une las parejas de duplicados SEGUROS y MUY PROBABLES (puntuación >= 90) que están emparentadas entre sí:
+   Une las parejas de duplicados SEGUROS, MUY PROBABLES y POSIBLES (puntuación >= 65) que están emparentadas entre sí:
    padre/madre de las dos fichas también duplicados, o cónyuges también duplicados. Cada grupo de 2 o más parejas es una «rama».
    Reglas para respetar la foto y la revisión:
    · En cada pareja se conserva primero la ficha REVISADA; si ninguna o las dos lo están, la que tiene FOTO; si no, la regla de siempre
@@ -16219,10 +16219,41 @@ return gesRamaConservarAuto(a,b);
 }
 function gesRamaFotoEnAmbas(pr){var a=PI[pr.aId],b=PI[pr.bId];return !!(a&&b&&a.FOTO&&b.FOTO);}
 function gesDetectarRamasDup(todos){
-var pares=todos.filter(function(pr){return !DUP_IGNORADOS[pr.a.ID+'|'+pr.b.ID]&&(pr.seguro||pr.score>=90);});
+var anclas=todos.filter(function(pr){return !DUP_IGNORADOS[pr.a.ID+'|'+pr.b.ID]&&(pr.seguro||pr.score>=65);});
+if(!anclas.length)return [];
+/* Las parejas seguras y muy probables son las «anclas». A partir de ellas se añaden, igual que hace «Arreglar», las parejas que ELLAS IMPLICAN:
+   padre/madre y cónyuges con el mismo nombre en las dos fichas (si dos hijos son la misma persona, sus padres también lo son). Esas parejas
+   deducidas suelen tener poca puntuación propia (no tienen padres que comparar) y por eso no salen como seguras; sin ellas la rama se rompería. */
+var pares=[],porClave={};
+function anadir(a,b,score,seguro,impl){
+var k1=a.ID+'|'+b.ID,k2=b.ID+'|'+a.ID;
+if(porClave[k1]!==undefined)return porClave[k1];
+var i=pares.length;
+pares.push({a:a,b:b,score:score,seguro:!!seguro,impl:!!impl});
+porClave[k1]=i;porClave[k2]=i;
+return i;
+}
+function implicada(x,y){
+if(!x||!y||x.ID===y.ID)return;
+if(DUP_IGNORADOS[x.ID+'|'+y.ID]||DUP_IGNORADOS[y.ID+'|'+x.ID])return;
+if(normTxt(fn(x))!==normTxt(fn(y)))return;
+if(porClave[x.ID+'|'+y.ID]!==undefined)return;
+var ev=dupEvaluarPar(x,y);
+if(ev.descartado)return;
+anadir(x,y,ev.score,ev.seguro,true);
+}
+anclas.forEach(function(pr){anadir(pr.a,pr.b,pr.score,pr.seguro,false);});
+for(var q=0;q<pares.length&&q<20000;q++){
+var pr0=pares[q];
+['PADRE','MADRE'].forEach(function(c){
+var x=pr0.a[c],y=pr0.b[c];
+if(!x||!y||x===y)return;
+implicada(PI[x],PI[y]);
+});
+var c1=dupConyuges(pr0.a),c2=dupConyuges(pr0.b);
+c1.forEach(function(x){c2.forEach(function(y){implicada(x,y);});});
+}
 if(pares.length<2)return [];
-var porClave={};
-pares.forEach(function(pr,i){porClave[pr.a.ID+'|'+pr.b.ID]=i;porClave[pr.b.ID+'|'+pr.a.ID]=i;});
 var jefe=pares.map(function(_,i){return i;});
 function raiz(i){while(jefe[i]!==i){jefe[i]=jefe[jefe[i]];i=jefe[i];}return i;}
 function unir(i,j){var x=raiz(i),y=raiz(j);if(x!==y)jefe[x]=y;}
@@ -16262,7 +16293,7 @@ var ambigua=false;
 var lista=idxs.map(function(i){
 var pr=pares[i];
 [pr.a.ID,pr.b.ID].forEach(function(id){if(cuentaGlobal[id]>1)ambigua=true;});
-return{aId:pr.a.ID,bId:pr.b.ID,score:pr.score,seguro:!!pr.seguro,nivel:niv(i,0)};
+return{aId:pr.a.ID,bId:pr.b.ID,score:pr.score,seguro:!!pr.seguro,impl:!!pr.impl,nivel:niv(i,0)};
 });
 lista.sort(function(x,y){return (x.nivel-y.nivel)||(y.score-x.score);});
 items.push({tipo:'rama',n:lista.length,ambigua:ambigua,pares:lista});
@@ -16303,7 +16334,7 @@ var auto=gesRamaConservarAuto(a,b)[0].ID;
 function marcas(p){return (p.FOTO?' <i class="fa-solid fa-image" title="Tiene foto"></i>':'')+(p.REVISADA==='1'?' <i class="fa-solid fa-circle-check" style="color:var(--green)" title="Revisada"></i>':'');}
 function lado(p){var y=pdAnioTexto(p);return esc(fn(p).trim()||'(sin nombre)')+(y?' · '+esc(y):'')+' <span style="color:var(--muted)">(ID '+esc(p.ID)+')</span>'+marcas(p);}
 var sel=m[key]||'';
-h+='<div style="font-size:12px;padding:5px 0;border-top:1px dashed var(--border)">'+(pr.nivel?'<span style="color:var(--muted)">↳ </span>':'')+lado(a)+' <b>≡</b> '+lado(b)+'<br>';
+h+='<div style="font-size:12px;padding:5px 0;border-top:1px dashed var(--border)">'+(pr.nivel?'<span style="color:var(--muted)">↳ </span>':'')+lado(a)+' <b>≡</b> '+lado(b)+(pr.impl?' <span style="font-size:10px;color:var(--muted)">(deducida: mismo nombre que sus hijos/cónyuge duplicados)</span>':'')+'<br>';
 h+='<label style="font-size:11px;color:var(--muted)">Se conserva: <select data-key="'+escAttr(key)+'" onchange="gesRamaElegir(this)" style="font-size:11px;padding:2px 4px;border:1.5px solid '+(foto2&&!sel?'#C4653A':'var(--border)')+';border-radius:6px;background:var(--card);color:inherit">';
 h+='<option value=""'+(sel?'':' selected')+'>'+(foto2?'— elegir (las dos tienen foto) —':'Automático (ID '+esc(auto)+')')+'</option>';
 h+='<option value="'+escAttr(a.ID)+'"'+(sel===a.ID?' selected':'')+'>ID '+esc(a.ID)+'</option><option value="'+escAttr(b.ID)+'"'+(sel===b.ID?' selected':'')+'>ID '+esc(b.ID)+'</option></select></label></div>';
