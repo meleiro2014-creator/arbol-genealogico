@@ -2023,9 +2023,10 @@ setTimeout(function(){URL.revokeObjectURL(u);},4000);
 }
 
 /* ===== VERSION Y REGISTRO DE CAMBIOS (punto 15) ===== */
-var APP_VERSION = '2026.12.05.2';
+var APP_VERSION = '2026.12.05.3';
 var APP_CHANGELOG = [
-  { version:'2026.12.05.2', fecha:'2026-12-05', cambios:[
+  { version:'2026.12.05.3', fecha:'2026-12-05', cambios:[
+    'Gestor de datos (Archivero), «Posibles duplicados»: nueva categoría «Ramas enteras duplicadas». Agrupa las parejas de duplicados seguros y muy probables que están emparentadas entre sí (padres o cónyuges también duplicados) y muestra cada rama con su número de parejas, fichas con foto y fichas revisadas. «Fusionar la rama» las fusiona todas de una vez respetando foto y revisión: se conserva la ficha revisada y, si no, la que tiene foto; si las dos fichas de una pareja tienen foto, hay que elegir cuál se queda; la marca de revisada nunca se pierde. Las ramas con fichas ambiguas (en más de una pareja) no se fusionan de golpe.',
     'Pantalla de inicio: desaparece la banda clara que quedaba bajo la tarjeta crema. La tarjeta ahora llega hasta el final de la pantalla mientras no haya resultados de búsqueda debajo.',
     'Gestor de datos: corregida la presentación de las tarjetas de categoría. El título y la descripción se salían de la tarjeta y se montaban sobre la siguiente (la cabecera de cada tarjeta heredaba la altura fija de la barra superior). Ahora cada tarjeta crece lo que necesite su texto.'
   ]},
@@ -15843,6 +15844,16 @@ items:sub.map(function(pr){return{tipo:'dup',aId:pr.a.ID,bId:pr.b.ID,score:pr.sc
 accionMasiva:nv.soloSeguros?{etiqueta:'Arreglar los '+sub.length+' duplicados seguros'}:null
 });
 });
+/* Ramas enteras duplicadas: parejas seguras / muy probables emparentadas entre sí (padres o cónyuges también duplicados). */
+var ramasDup=gesDetectarRamasDup(todos);
+if(ramasDup.length)cats.push({
+id:'ramas_duplicadas',fuente:'ramas_dup',grupo:'duplicados',
+titulo:'Ramas enteras duplicadas',
+icono:'fa-sitemap',severidad:'critica',
+descripcion:ramasDup.length+' rama(s) formadas por 2 o más parejas de duplicados seguros o muy probables que están emparentadas entre sí (padres o cónyuges también duplicados). Cada tarjeta indica cuántas parejas tiene la rama y cuántas fichas tienen foto o están revisadas. Al fusionar se conserva primero la ficha revisada y, si no, la que tiene foto; si las dos fichas de una pareja tienen foto, tienes que elegir cuál se queda. La marca de revisada nunca se pierde. Pide confirmación y no se puede deshacer.',
+items:ramasDup,
+accionMasiva:null
+});
 /* Cónyuges con nombres parecidos: personas con 2 o más cónyuges que parecen la misma persona. */
 var conyPar=gesDetectarConyugesParecidos();
 if(conyPar.length)cats.push({
@@ -16179,6 +16190,178 @@ DUP_IGNORADOS[it.aId+'|'+it.bId]=true;
 toast('Pareja marcada como no duplicada');
 mostrarProgresoAccion('Actualizando el Gestor de datos...');
 try{await cederPantalla();rGesLigero();}
+finally{ocultarProgresoAccion();}
+}
+/* --- Ramas enteras duplicadas (Gestor de datos, grupo «Posibles duplicados») ---
+   Une las parejas de duplicados SEGUROS y MUY PROBABLES (puntuación >= 90) que están emparentadas entre sí:
+   padre/madre de las dos fichas también duplicados, o cónyuges también duplicados. Cada grupo de 2 o más parejas es una «rama».
+   Reglas para respetar la foto y la revisión:
+   · En cada pareja se conserva primero la ficha REVISADA; si ninguna o las dos lo están, la que tiene FOTO; si no, la regla de siempre
+     (más hijos, más datos, ID menor). La foto de la ficha eliminada pasa a la conservada si esta no tiene (lo hace fusionarPersonas).
+   · Si las dos fichas de una pareja tienen foto, NO se decide solo: hay que elegir cuál se conserva antes de poder fusionar.
+   · La marca de revisada nunca se pierde: si la ficha eliminada estaba revisada, la conservada queda revisada.
+   · Si una ficha aparece en más de una pareja de la rama (ambigüedad), no se puede fusionar de golpe. */
+function gesRamaKeepMapa(){GES_UI.ramaKeep=GES_UI.ramaKeep||{};return GES_UI.ramaKeep;}
+function gesRamaAbMapa(){GES_UI.ramaAb=GES_UI.ramaAb||{};return GES_UI.ramaAb;}
+function gesRamaConservarAuto(a,b){
+var ra=a.REVISADA==='1',rb=b.REVISADA==='1';
+if(ra!==rb)return ra?[a,b]:[b,a];
+var fa=!!a.FOTO,fb=!!b.FOTO;
+if(fa!==fb)return fa?[a,b]:[b,a];
+return dupElegirConservar(a,b);
+}
+function gesRamaConservar(pr){
+var a=PI[pr.aId],b=PI[pr.bId];
+var man=gesRamaKeepMapa()[pr.aId+'|'+pr.bId];
+if(man===pr.aId)return [a,b];
+if(man===pr.bId)return [b,a];
+return gesRamaConservarAuto(a,b);
+}
+function gesRamaFotoEnAmbas(pr){var a=PI[pr.aId],b=PI[pr.bId];return !!(a&&b&&a.FOTO&&b.FOTO);}
+function gesDetectarRamasDup(todos){
+var pares=todos.filter(function(pr){return !DUP_IGNORADOS[pr.a.ID+'|'+pr.b.ID]&&(pr.seguro||pr.score>=90);});
+if(pares.length<2)return [];
+var porClave={};
+pares.forEach(function(pr,i){porClave[pr.a.ID+'|'+pr.b.ID]=i;porClave[pr.b.ID+'|'+pr.a.ID]=i;});
+var jefe=pares.map(function(_,i){return i;});
+function raiz(i){while(jefe[i]!==i){jefe[i]=jefe[jefe[i]];i=jefe[i];}return i;}
+function unir(i,j){var x=raiz(i),y=raiz(j);if(x!==y)jefe[x]=y;}
+var padresDe=pares.map(function(){return {};});
+pares.forEach(function(pr,i){
+['PADRE','MADRE'].forEach(function(c){
+var x=pr.a[c],y=pr.b[c];
+if(!x||!y||x===y)return;
+var j=porClave[x+'|'+y];
+if(j!==undefined&&j!==i){unir(i,j);padresDe[i][j]=true;}
+});
+var ca=dupConyuges(pr.a),cb=dupConyuges(pr.b);
+ca.forEach(function(x){cb.forEach(function(y){
+if(x.ID===y.ID)return;
+var j=porClave[x.ID+'|'+y.ID];
+if(j!==undefined&&j!==i)unir(i,j);
+});});
+});
+var nivel={};
+function niv(i,prof){
+if(nivel[i]!==undefined)return nivel[i];
+nivel[i]=0;
+if(prof>300)return 0;
+var m=0;
+Object.keys(padresDe[i]).forEach(function(j){m=Math.max(m,1+niv(+j,prof+1));});
+nivel[i]=m;return m;
+}
+var cuentaGlobal={};
+pares.forEach(function(pr){[pr.a.ID,pr.b.ID].forEach(function(id){cuentaGlobal[id]=(cuentaGlobal[id]||0)+1;});});
+var grupos={};
+pares.forEach(function(pr,i){var r=raiz(i);(grupos[r]=grupos[r]||[]).push(i);});
+var items=[];
+Object.keys(grupos).forEach(function(r){
+var idxs=grupos[r];
+if(idxs.length<2)return;
+var ambigua=false;
+var lista=idxs.map(function(i){
+var pr=pares[i];
+[pr.a.ID,pr.b.ID].forEach(function(id){if(cuentaGlobal[id]>1)ambigua=true;});
+return{aId:pr.a.ID,bId:pr.b.ID,score:pr.score,seguro:!!pr.seguro,nivel:niv(i,0)};
+});
+lista.sort(function(x,y){return (x.nivel-y.nivel)||(y.score-x.score);});
+items.push({tipo:'rama',n:lista.length,ambigua:ambigua,pares:lista});
+});
+items.sort(function(x,y){return y.n-x.n;});
+return items;
+}
+function gesRamaElegir(sel){
+var k=sel.getAttribute('data-key'),m=gesRamaKeepMapa();
+if(sel.value)m[k]=sel.value;else delete m[k];
+var y=gesScrollY();gesRender();gesScrollTo(y);
+}
+function gesRenderRama(c,it,idx){
+var m=gesRamaKeepMapa(),ab=gesRamaAbMapa();
+var conFoto=0,rev=0,choques=0,sinElegir=0,fichas=0;
+it.pares.forEach(function(pr){
+var a=PI[pr.aId],b=PI[pr.bId];
+if(!a||!b)return;
+fichas+=2;
+if(a.FOTO)conFoto++;if(b.FOTO)conFoto++;
+if(a.REVISADA==='1')rev++;if(b.REVISADA==='1')rev++;
+if(a.FOTO&&b.FOTO){choques++;if(!m[pr.aId+'|'+pr.bId])sinElegir++;}
+});
+var raiz=it.pares[0],pa=PI[raiz.aId],pb=PI[raiz.bId];
+var clave0=raiz.aId+'|'+raiz.bId;
+var h='<div class="inc-row"><div class="inc-icon"><i class="fa-solid fa-sitemap"></i></div><div class="inc-msg">';
+h+='<span class="inc-tag" style="color:#C4653A">Rama duplicada · '+it.n+' parejas ('+fichas+' fichas)</span><br>';
+if(pa&&pb)h+='Empieza en <b>'+esc(fn(pa).trim()||'(sin nombre)')+'</b> (ID '+esc(pa.ID)+' y ID '+esc(pb.ID)+')<br>';
+h+='<span style="color:var(--muted);font-size:11px"><i class="fa-solid fa-image"></i> '+conFoto+' ficha(s) con foto · <i class="fa-solid fa-circle-check" style="color:var(--green)"></i> '+rev+' revisada(s)</span><br>';
+if(choques)h+='<span style="color:#C4653A;font-size:11px"><i class="fa-solid fa-triangle-exclamation"></i> '+choques+' pareja(s) con foto en las dos fichas: elige cuál se conserva'+(sinElegir?' ('+sinElegir+' sin elegir)':' (ya elegidas)')+'</span><br>';
+if(it.ambigua)h+='<span style="color:#C4653A;font-size:11px"><i class="fa-solid fa-triangle-exclamation"></i> Alguna ficha aparece en más de una pareja de esta rama: no se puede fusionar de golpe; revísala a mano con «Fichas A | B».</span><br>';
+h+='<details data-k="'+escAttr(clave0)+'"'+(ab[clave0]?' open':'')+' ontoggle="gesRamaAbMapa()[this.getAttribute(\'data-k\')]=this.open" style="margin-top:6px"><summary style="cursor:pointer;font-size:12px;font-weight:700">Ver las '+it.n+' parejas</summary><div style="margin-top:6px">';
+it.pares.slice(0,300).forEach(function(pr){
+var a=PI[pr.aId],b=PI[pr.bId];
+if(!a||!b)return;
+var key=pr.aId+'|'+pr.bId,foto2=!!(a.FOTO&&b.FOTO);
+var auto=gesRamaConservarAuto(a,b)[0].ID;
+function marcas(p){return (p.FOTO?' <i class="fa-solid fa-image" title="Tiene foto"></i>':'')+(p.REVISADA==='1'?' <i class="fa-solid fa-circle-check" style="color:var(--green)" title="Revisada"></i>':'');}
+function lado(p){var y=pdAnioTexto(p);return esc(fn(p).trim()||'(sin nombre)')+(y?' · '+esc(y):'')+' <span style="color:var(--muted)">(ID '+esc(p.ID)+')</span>'+marcas(p);}
+var sel=m[key]||'';
+h+='<div style="font-size:12px;padding:5px 0;border-top:1px dashed var(--border)">'+(pr.nivel?'<span style="color:var(--muted)">↳ </span>':'')+lado(a)+' <b>≡</b> '+lado(b)+'<br>';
+h+='<label style="font-size:11px;color:var(--muted)">Se conserva: <select data-key="'+escAttr(key)+'" onchange="gesRamaElegir(this)" style="font-size:11px;padding:2px 4px;border:1.5px solid '+(foto2&&!sel?'#C4653A':'var(--border)')+';border-radius:6px;background:var(--card);color:inherit">';
+h+='<option value=""'+(sel?'':' selected')+'>'+(foto2?'— elegir (las dos tienen foto) —':'Automático (ID '+esc(auto)+')')+'</option>';
+h+='<option value="'+escAttr(a.ID)+'"'+(sel===a.ID?' selected':'')+'>ID '+esc(a.ID)+'</option><option value="'+escAttr(b.ID)+'"'+(sel===b.ID?' selected':'')+'>ID '+esc(b.ID)+'</option></select></label></div>';
+});
+if(it.pares.length>300)h+='<div style="font-size:11px;color:var(--muted);padding:6px 0">… y '+(it.pares.length-300)+' pareja(s) más (se fusionan igualmente con el botón).</div>';
+h+='</div></details>';
+var bloq=it.ambigua||sinElegir>0;
+h+='<div class="inc-actions"><button class="ef-btn" style="padding:4px 10px;font-size:11px;background:'+(bloq?'var(--muted)':'#1e8449')+';border-color:'+(bloq?'var(--muted)':'#1e8449')+'" onclick="gesFusionarRama(\''+c.id+'\','+idx+')"><i class="fa-solid fa-code-merge"></i> Fusionar la rama ('+it.n+')</button>';
+if(pa&&pb)h+='<button class="ef-btn ghost" style="padding:4px 10px;font-size:11px" onclick="abrirDual(\''+safeId(pa.ID)+'\',\''+safeId(pb.ID)+'\')"><i class="fa-solid fa-table-columns"></i> Fichas A | B (inicio)</button>';
+h+='</div></div></div>';
+return h;
+}
+async function gesFusionarRama(catId,idx){
+if(gesBloqueadoColab(catId))return;
+if(!(await exigirIdentidadGoogle()))return;
+var cat=gesCatPorId(catId);if(!cat)return;
+var it=cat.items[idx];if(!it||it.tipo!=='rama')return;
+if(it.ambigua){toast('Alguna ficha aparece en más de una pareja de esta rama: revísala a mano con «Fichas A | B»',true);return;}
+var m=gesRamaKeepMapa(),plan=[],sinElegir=0;
+it.pares.forEach(function(pr){
+var a=PI[pr.aId],b=PI[pr.bId];
+if(!a||!b)return;
+if(a.FOTO&&b.FOTO&&!m[pr.aId+'|'+pr.bId]){sinElegir++;return;}
+var kv=gesRamaConservar(pr);
+plan.push({k:kv[0],e:kv[1],pr:pr});
+});
+if(sinElegir){toast('Hay '+sinElegir+' pareja(s) con foto en las dos fichas: elige primero cuál se conserva',true);return;}
+if(!plan.length){toast('No hay nada que fusionar',true);return;}
+var conFoto=plan.filter(function(s){return s.k.FOTO||s.e.FOTO;}).length;
+var revis=plan.filter(function(s){return s.k.REVISADA==='1'||s.e.REVISADA==='1';}).length;
+var fotoPerdida=plan.filter(function(s){return s.k.FOTO&&s.e.FOTO;}).length;
+var lineas=plan.slice(0,12).map(function(s){return '• Se conserva '+(fn(s.k).trim()||'(sin nombre)')+' (ID '+s.k.ID+') y se elimina el ID '+s.e.ID;}).join('\n');
+var msg='Se van a fusionar '+plan.length+' pareja(s) de fichas de esta rama:\n'+lineas+(plan.length>12?'\n  … y '+(plan.length-12)+' más':'')+'\n\n'+
+'Fotos: '+conFoto+' ficha(s) conservan foto'+(fotoPerdida?' ('+fotoPerdida+' tenían foto en las dos: se queda la de la ficha elegida y la otra no se usa)':'')+'.\n'+
+'Revisión: '+revis+' ficha(s) quedan marcadas como revisadas (la marca nunca se pierde).\n\n'+
+'Los datos vacíos de la ficha conservada se rellenan con los de la eliminada y sus relaciones (hijos, cónyuge...) pasan a la conservada. Esta acción no se puede deshacer.';
+if(!(await confirmarApp(msg,{titulo:'Fusionar la rama',textoAceptar:'Fusionar'})))return;
+mostrarProgresoAccion('Fusionando la rama ('+plan.length+' parejas)...',0);
+try{
+await cederPantalla();
+var antes=mapaPersonas(D);
+var n=0,elim={};
+for(var i=0;i<plan.length;i++){
+var st=plan[i];
+if(!PI[st.k.ID]||!PI[st.e.ID]||elim[st.e.ID]||elim[st.k.ID])continue;
+var eraRev=st.e.REVISADA==='1';
+if(await fusionarPersonas(st.k.ID,st.e.ID,true)){
+if(eraRev&&st.k.REVISADA!=='1')st.k.REVISADA='1';
+n++;elim[st.e.ID]=st.k.ID;
+delete m[st.pr.aId+'|'+st.pr.bId];
+}
+if((i+1)%5===0||i===plan.length-1){actualizarProgresoAccion('Fusionando la rama ('+(i+1)+' de '+plan.length+')...',(i+1)/plan.length*60);await cederPantalla();}
+}
+bIdx(D);
+if(!n){toast('No se pudo fusionar ninguna pareja',true);rGesLigero();return;}
+var guard=0;while(cid&&elim[cid]&&guard++<50)cid=elim[cid];
+await gesGuardarYRefrescar(antes,'fusionar',n+' ficha(s) fusionada(s): rama completa');
+}catch(err){toast('No se pudo guardar la fusión: '+err.message,true);try{bIdx(D);rGesLigero();}catch(e2){}}
 finally{ocultarProgresoAccion();}
 }
 /* Años estimados desde el Gestor: reutiliza el motor por fases con barra de progreso propia */
@@ -17114,6 +17297,7 @@ else if(it.tipo==='apellido')h+=gesRenderApellido(it.grupo);
 else if(it.tipo==='errata')h+=gesRenderErrata(it);
 else if(it.tipo==='apc')h+=gesRenderApc(it);
 else if(it.tipo==='dup')h+=gesRenderItemDup(c,it,i);
+else if(it.tipo==='rama')h+=gesRenderRama(c,it,i);
 else if(it.tipo==='borrar')h+=gesRenderBorrar(it);
 else if(it.tipo==='sinenlazar')h+=gesRenderSinEnlazar(it);
 else if(it.tipo==='conyuges')h+=gesRenderConyuges(c,it,i);
