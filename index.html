@@ -103,6 +103,8 @@ main.ges-split .ges-cat{max-width:none}
 .hero-carousel-toggle:hover{opacity:1;color:var(--accent);border-color:var(--accent)}
 .hero-carousel-toggle.off{color:var(--accent);border-color:var(--accent);opacity:.9}
 .hero-icon-row{display:flex;justify-content:center;gap:10px;margin:10px 0 0;align-items:flex-start;flex-wrap:wrap}
+/* Inicio: la tarjeta crema llega hasta el final de la pantalla mientras no haya resultados de búsqueda debajo (antes quedaba una banda clara bajo ella). En cuanto aparecen resultados vuelve a su altura normal. */
+#vBus.active:has(#rl:empty)>.hero{min-height:calc(100vh - 68px);min-height:calc(100dvh - 68px);margin-bottom:-14px;border-radius:18px 18px 0 0;border-bottom:0;box-sizing:border-box}
 /* Inicio: sin las líneas «Conectado a Google Drive · última sync» ni «Última actualización» (más sitio en el móvil) */
 #driveStatusPill.ok,#arbolOficialFechaTxt{display:none}
 .drive-status-row:has(#driveStatusPill.ok){display:none}
@@ -1086,6 +1088,8 @@ html.dual-bloq,html.dual-bloq body{overflow:hidden}
 .ges-cat.sev-revision{border-left-color:#b8863c}
 .ges-cat.sev-info{border-left-color:var(--muted)}
 .ges-cat-head{display:flex;align-items:center;gap:12px;padding:12px 16px;cursor:pointer}
+/* La cabecera de cada tarjeta es un <header>: sin esto heredaba la regla global header{height:54px;position:sticky;z-index:100} de la barra superior y el texto se salía de la tarjeta y se solapaba con la siguiente */
+.ges-cat>header.ges-cat-head{height:auto;min-height:0;position:static;top:auto;z-index:auto;background:none;border-bottom:0;justify-content:flex-start;overflow:visible}
 .ges-cat-head:hover{background:rgba(196,101,58,.04)}
 .ges-ico{width:26px;text-align:center;color:var(--accent);font-size:15px;flex-shrink:0}
 .ges-cat-txt{flex:1;min-width:0}
@@ -2019,10 +2023,15 @@ setTimeout(function(){URL.revokeObjectURL(u);},4000);
 }
 
 /* ===== VERSION Y REGISTRO DE CAMBIOS (punto 15) ===== */
-var APP_VERSION = '2026.12.05.1';
+var APP_VERSION = '2026.12.05.2';
 var APP_CHANGELOG = [
+  { version:'2026.12.05.2', fecha:'2026-12-05', cambios:[
+    'Pantalla de inicio: desaparece la banda clara que quedaba bajo la tarjeta crema. La tarjeta ahora llega hasta el final de la pantalla mientras no haya resultados de búsqueda debajo.',
+    'Gestor de datos: corregida la presentación de las tarjetas de categoría. El título y la descripción se salían de la tarjeta y se montaban sobre la siguiente (la cabecera de cada tarjeta heredaba la altura fija de la barra superior). Ahora cada tarjeta crece lo que necesite su texto.'
+  ]},
   { version:'2026.12.05.1', fecha:'2026-12-05', cambios:[
-    'Territorios: ya se pueden llamar «Reino de…» (antes la app quitaba ese «Reino de» al escribirlo). Solo se sigue quitando un «Rey de» o «Reina de» del principio, para no repetir el título.'
+    'Territorios: ya se pueden llamar «Reino de…» (antes la app quitaba ese «Reino de» al escribirlo). Solo se sigue quitando un «Rey de» o «Reina de» del principio, para no repetir el título.',
+    'Gestor de datos (Archivero), grupo «Borrado de fichas»: nueva categoría «Personas sin enlazar con el grupo principal». Lista a quienes no están unidos por parentesco (padre, madre, hijos, hermanos o cónyuge) con el grupo principal, primero las aisladas, con casillas y un botón para marcarlas para borrar. No borra nada: las deja en «Fichas marcadas para borrar».'
   ]},
   { version:'2026.12.03.2', fecha:'2026-12-03', cambios:[
     'Importar fotos desde Drive (Archivero y Cronista): en «Archivos sin persona coincidente» ahora se ve cada foto en miniatura (al pulsarla se amplía) y se pueden eliminar, una a una o las marcadas. Van a la papelera de Drive. No se deja eliminar la foto de una ficha nueva que figure en el registro de cambios.'
@@ -13109,6 +13118,107 @@ return '<div class="inc-row"><div class="inc-msg"><label style="display:flex;gap
 '<div class="inc-actions"><button class="ef-btn ghost" style="padding:4px 10px;font-size:11px" onclick="abrirFichaEnPestana(\''+safeId(p.ID)+'\')">Ver ficha</button>'+
 '<button class="ef-btn ghost" style="padding:4px 10px;font-size:11px" onclick="gesBorrarQuitarMarca(\''+safeId(p.ID)+'\')"><i class="fa-solid fa-rotate-left"></i> Quitar marca</button></div></div></div>';
 }
+/* --- Personas sin enlazar con el grupo principal (Gestor de datos, solo Archivero) ---
+   «Grupo principal» = la componente conexa más grande por parentesco (padre, madre, hijos, hermanos y cónyuges),
+   la misma que usa calcularComponentesConexos() para la visibilidad. El campo AMIGOS no cuenta como enlace:
+   las ramas que alguien trajo como «amigo» salen aquí, pero con un aviso. Marcar NO borra nada: pone BORRAR='1'
+   (como «Marcar para borrar» de la ficha) y la ficha pasa a «Fichas marcadas para borrar», donde se borra. */
+function gesSinEnlazarSel(){GES_UI.sinSel=GES_UI.sinSel||{};return GES_UI.sinSel;}
+function gesDetectarSinEnlazar(){
+try{invalidarCachePersonasVisibles();}catch(e){}
+var comp=calcularComponentesConexos();
+if(!comp||comp.principal<0||comp.tamanos.length<2)return{items:[],tamPrincipal:0};
+var traidas={};
+D.forEach(function(p){
+amigosIdsDe(p).forEach(function(a){var n=comp.indice[String(a)];if(n!=null&&n!==comp.principal)traidas[n]=true;});
+});
+var items=[];
+D.forEach(function(p){
+var n=comp.indice[String(p.ID)];
+if(n==null||n===comp.principal||p.BORRAR==='1')return;
+items.push({tipo:'sinenlazar',id:p.ID,comp:n,tam:comp.tamanos[n],amigo:!!traidas[n]});
+});
+items.sort(function(a,b){
+return (a.tam-b.tam)||(a.comp-b.comp)||normTxt(fn(PI[a.id])).localeCompare(normTxt(fn(PI[b.id])),'es');
+});
+return{items:items,tamPrincipal:comp.tamanos[comp.principal]};
+}
+function gesSinEnlazarContar(c){
+var sel=gesSinEnlazarSel(),n=0;
+c.items.forEach(function(it){if(sel[String(it.id)])n++;});
+return n;
+}
+function gesSinEnlazarActualizarContador(){
+var el=document.getElementById('gesSinEnlCont');if(!el)return;
+var c=gesCatPorId('sin_enlazar_principal');if(!c)return;
+el.innerHTML='<b>'+gesSinEnlazarContar(c)+'</b> de '+c.items.length+' seleccionadas';
+}
+function gesSinEnlazarToggle(inp){
+var sel=gesSinEnlazarSel(),id=inp.getAttribute('data-id');
+if(inp.checked)sel[id]=true;else delete sel[id];
+gesSinEnlazarActualizarContador();
+}
+function gesSinEnlazarSelTodas(modo){
+var c=gesCatPorId('sin_enlazar_principal');if(!c)return;
+var sel={};GES_UI.sinSel=sel;
+c.items.forEach(function(it){if(modo==='todas'||(modo==='aisladas'&&it.tam===1))sel[String(it.id)]=true;});
+var y=gesScrollY();gesRender();gesScrollTo(y);
+}
+function gesSinEnlazarBarraHtml(c){
+var ais=c.items.filter(function(it){return it.tam===1;}).length;
+var b='<button class="ef-btn ghost" style="padding:4px 10px;font-size:11px" onclick="gesSinEnlazarSelTodas(\'';
+return '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:12px;margin:6px 0">'+
+'<span id="gesSinEnlCont"><b>'+gesSinEnlazarContar(c)+'</b> de '+c.items.length+' seleccionadas</span>'+
+b+'todas\')">Seleccionar todas</button>'+
+b+'aisladas\')">Solo las aisladas ('+ais+')</button>'+
+b+'ninguna\')">Ninguna</button></div>';
+}
+function gesRenderSinEnlazar(it){
+var p=PI[it.id];
+if(!p)return '<div class="inc-row"><div class="inc-msg"><span style="color:var(--muted)">ID '+esc(it.id)+' (la ficha ya no existe)</span></div></div>';
+var sel=!!gesSinEnlazarSel()[String(p.ID)];
+var y=pdAnioTexto(p);
+var avisos=[];
+avisos.push(it.tam===1?'<b>aislada</b>: sin padre, madre, hijos ni cónyuge':'bloque suelto de '+it.tam+' personas');
+if(it.amigo)avisos.push('<span style="color:#C4653A"><i class="fa-solid fa-triangle-exclamation"></i> rama enlazada como «amigo» desde otra ficha</span>');
+return '<div class="inc-row"><div class="inc-msg"><label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer">'+
+'<input type="checkbox" data-id="'+escAttr(p.ID)+'"'+(sel?' checked':'')+' onclick="gesSinEnlazarToggle(this)" style="margin-top:3px">'+
+'<span><b>'+esc(fn(p).trim()||'(sin nombre)')+'</b> <span style="color:var(--muted)">(ID '+esc(p.ID)+')</span>'+(y?' · '+esc(y):'')+
+'<br><span style="font-size:11px;color:var(--muted)">'+avisos.join(' · ')+'</span></span></label>'+
+'<div class="inc-actions"><button class="ef-btn ghost" style="padding:4px 10px;font-size:11px" onclick="abrirFichaEnPestana(\''+safeId(p.ID)+'\')">Ver ficha</button></div></div></div>';
+}
+async function gesMarcarSinEnlazar(){
+if(!esAdministrador()){toast('Solo el Archivero puede marcar fichas en bloque',true);return;}
+if(!(await exigirIdentidadGoogle()))return;
+var c=gesCatPorId('sin_enlazar_principal');if(!c)return;
+var sel=gesSinEnlazarSel();
+var lista=c.items.filter(function(it){var p=PI[it.id];return sel[String(it.id)]&&p&&p.BORRAR!=='1';});
+if(!lista.length){toast('No hay ninguna persona seleccionada',true);return;}
+var deAmigo=lista.filter(function(it){return it.amigo;}).length;
+var nombres=lista.slice(0,15).map(function(it){var p=PI[it.id];return '  · '+(fn(p).trim()||'(sin nombre)')+' (ID '+p.ID+')';}).join('\n');
+var extra=lista.length>15?('\n  … y '+(lista.length-15)+' más'):'';
+var msg='Se van a MARCAR PARA BORRAR '+lista.length+' ficha(s):\n\n'+nombres+extra+'\n\n'+
+(deAmigo?deAmigo+' de ellas pertenecen a ramas enlazadas como «amigo» desde otra ficha.\n\n':'')+
+'No se borra nada todavía: quedarán en «Fichas marcadas para borrar», donde podrás desmarcar las que quieras conservar antes de borrar definitivamente.';
+if(!(await confirmarApp(msg,{titulo:'Marcar para borrar',textoAceptar:'Marcar'})))return;
+mostrarProgresoAccion('Marcando '+lista.length+' ficha(s)...');
+var tocadas=[],antes=[];
+try{
+await cederPantalla();
+lista.forEach(function(it){var p=PI[it.id];antes.push(clonarPersona(p));p.BORRAR='1';tocadas.push(p);});
+await sPersonas(tocadas.map(function(p){return p.ID;}),{marcarANOCALCSucio:false});
+GES_UI.sinSel={};
+toast(tocadas.length+' ficha(s) marcada(s) para borrar');
+try{await registrarCambiosDesdeSnapshots(antes,tocadas,'editar');}catch(errReg){}
+await cederPantalla();
+rGesLigero();
+}catch(err){
+tocadas.forEach(function(p,i){p.BORRAR=(antes[i]&&antes[i].BORRAR)||'';});
+toast('No se pudieron marcar las fichas: '+err.message,true);
+try{rGesLigero();}catch(e2){}
+}
+finally{ocultarProgresoAccion();}
+}
 /* --- Cónyuges con nombres parecidos --- */
 var CONY_IGNORADOS={};
 function gesConyugesValidos(p){
@@ -15573,6 +15683,16 @@ descripcion:marcadasBorrar.length+' ficha(s) señalada(s) para borrar desde su f
 items:marcadasBorrar.map(function(p){return{tipo:'borrar',id:p.ID};}),
 accionMasiva:{etiqueta:'Borrar definitivamente las fichas seleccionadas'}
 });
+/* Personas que no están unidas por parentesco al grupo principal: se pueden marcar para borrar (no borra nada). */
+var sinEnlazarDet=gesDetectarSinEnlazar();
+if(sinEnlazarDet.items.length)cats.push({
+id:'sin_enlazar_principal',fuente:'sin_enlazar',grupo:'borrado',
+titulo:'Personas sin enlazar con el grupo principal',
+icono:'fa-circle-nodes',severidad:'revision',
+descripcion:sinEnlazarDet.items.length+' persona(s) no unidas por parentesco (padre, madre, hijos, hermanos o cónyuge) con el grupo principal del árbol ('+sinEnlazarDet.tamPrincipal+' personas). Van primero las aisladas. Marca las que quieras y pulsa el botón: quedan marcadas para borrar (no se borra nada todavía) y pasan a «Fichas marcadas para borrar». Ojo: las ramas traídas como «amigo» también salen aquí, con un aviso.',
+items:sinEnlazarDet.items,
+accionMasiva:{etiqueta:'Marcar para borrar las seleccionadas'}
+});
 /* §4.0 Integridad referencial: se comprueba y se muestra ANTES que nada más, porque si hay
 IDs duplicados o vínculos rotos, cualquier otra cifra de este Gestor (edades, duplicados por
 nombre, completitud...) puede estar calculada sobre un dato ya dañado. Es además la comprobación
@@ -15885,6 +16005,7 @@ if(!(await exigirIdentidadGoogle()))return;
 var cat=gesCatPorId(catId);
 if(!cat||!cat.accionMasiva)return;
 if(cat.fuente==='borrar'){await gesBorrarMarcadas();return;}
+if(cat.fuente==='sin_enlazar'){await gesMarcarSinEnlazar();return;}
 if(cat.fuente==='fallecidos'){
 await marcarFallecidosMayores100();
 mostrarProgresoAccion('Actualizando el Gestor de datos...');
@@ -16984,7 +17105,7 @@ var tam=gesTam(c.id);
 var desde=gesDesde(c.id,total);
 var vistos=c.items.slice(desde,desde+tam);
 var nav=gesNavHtml(c,desde,tam,total);
-var h=(c.fuente==='ffalso'?gesFfBarraHtml(c):'')+(c.fuente==='borrar'?gesBorrarBarraHtml(c):'')+(c.fuente==='lugares'?gesLugBarraHtml():(c.fuente==='apellidos_var'?gesApeBarraHtml():(c.fuente==='errata_prog'?gesErrBarraHtml():(c.fuente==='ape_part'?gesApcBarraHtml('part'):(c.fuente==='ape_junt'?gesApcBarraHtml('junt'):'')))))+nav+'<ul class="ges-items" style="list-style:none;padding:0;margin:6px 0 0">';
+var h=(c.fuente==='ffalso'?gesFfBarraHtml(c):'')+(c.fuente==='borrar'?gesBorrarBarraHtml(c):'')+(c.fuente==='sin_enlazar'?gesSinEnlazarBarraHtml(c):'')+(c.fuente==='lugares'?gesLugBarraHtml():(c.fuente==='apellidos_var'?gesApeBarraHtml():(c.fuente==='errata_prog'?gesErrBarraHtml():(c.fuente==='ape_part'?gesApcBarraHtml('part'):(c.fuente==='ape_junt'?gesApcBarraHtml('junt'):'')))))+nav+'<ul class="ges-items" style="list-style:none;padding:0;margin:6px 0 0">';
 vistos.forEach(function(it,j){
 var i=desde+j; /* indice ABSOLUTO dentro de c.items: los botones Solucionar/Fusionar lo usan */
 h+='<li>';
@@ -16994,6 +17115,7 @@ else if(it.tipo==='errata')h+=gesRenderErrata(it);
 else if(it.tipo==='apc')h+=gesRenderApc(it);
 else if(it.tipo==='dup')h+=gesRenderItemDup(c,it,i);
 else if(it.tipo==='borrar')h+=gesRenderBorrar(it);
+else if(it.tipo==='sinenlazar')h+=gesRenderSinEnlazar(it);
 else if(it.tipo==='conyuges')h+=gesRenderConyuges(c,it,i);
 else if(it.tipo==='ffalso')h+=gesRenderFfalso(c,it,i);
 else if(c.fuente==='inc'||c.fuente==='apellidos')h+=gesRenderItemInc(c,it,i);
