@@ -2023,8 +2023,11 @@ setTimeout(function(){URL.revokeObjectURL(u);},4000);
 }
 
 /* ===== VERSION Y REGISTRO DE CAMBIOS (punto 15) ===== */
-var APP_VERSION = '2026.12.05.6';
+var APP_VERSION = '2026.12.06.1';
 var APP_CHANGELOG = [
+  { version:'2026.12.06.1', fecha:'2026-12-06', cambios:[
+    'Categorías de personajes: se acabaron los alias. Cada categoría es solo ella misma (Explorador ya no se esconde bajo Descubridor, ni Médico bajo Científico…). Al renombrar una categoría en el Gestor de etiquetas ya no se guarda el nombre antiguo como variante.'
+  ]},
   { version:'2026.12.05.6', fecha:'2026-12-05', cambios:[
     'Gestor de datos, apellidos: nueva categoría «Padre + madre juntos en el primer apellido». Detecta personas nacidas desde 1800 (año real o calculado), con padre y madre enlazados y sin Segundo apellido, cuyo Primer apellido es justo el primer apellido del padre seguido del de la madre (los dos apellidos escritos juntos en el primero). Propone dejar el del padre en Primer apellido y el de la madre en Segundo apellido; «Fichas A | B» abre a la persona y a su padre, y se puede separar de 100 en 100. No avisa de personas portuguesas, brasileñas ni anglosajonas.'
   ]},
@@ -11259,15 +11262,15 @@ efRenderEtiquetas();
 /* Categorías de «Personaje relevante». Mismas que usa index_linajes.html (con sus variantes, para no ofrecer «santa» aparte de «Santo»);
    la lista es abierta: se suman las que ya existan en el árbol y Archivero y Cronista pueden crear nuevas. */
 var ETQ_CATS_PERSONAJE=[
-{c:'Santo',al:['santos','santa','beato','beata']},
-{c:'Descubridor',al:['descubridores','descubridora','explorador','exploradora','navegante','conquistador']},
-{c:'Político',al:['politicos','politica','gobernante','estadista','diplomatico','valido']},
-{c:'Escritor',al:['escritores','escritora','poeta','poetisa','dramaturgo','novelista','cronista']},
-{c:'Científico',al:['cientificos','cientifica','inventor','medico','matematico','astronomo']},
-{c:'Filósofo',al:['filosofos','filosofa','pensador','teologo','jurista']},
-{c:'Artista',al:['artistas','pintor','pintora','escultor','arquitecto','musico','compositor']},
-{c:'Militar',al:['militares','general','almirante','guerrero','caballero']},
-{c:'Eclesiástico',al:['eclesiasticos','eclesiastica','papa','obispo','cardenal','clerigo','religioso','religiosa','abad']}
+{c:'Santo',al:[]},
+{c:'Descubridor',al:[]},
+{c:'Político',al:[]},
+{c:'Escritor',al:[]},
+{c:'Científico',al:[]},
+{c:'Filósofo',al:[]},
+{c:'Artista',al:[]},
+{c:'Militar',al:[]},
+{c:'Eclesiástico',al:[]}
 ];
 function etqCategoriasDisponibles(){
 var vistos={},out=[];
@@ -11332,7 +11335,7 @@ cats=[];var vc={};
 x.categorias.forEach(function(c){
 if(!c||typeof c!=='object')return;
 var n=etqLimpiar(c.nombre),k=normTxt(n);if(!n||vc[k])return;vc[k]=1;
-var al=[];(Array.isArray(c.alias)?c.alias:[]).forEach(function(a){a=normTxt(a);if(a&&a!==k&&al.indexOf(a)<0)al.push(a);});
+var al=[]; /* sin alias: cada categoría es solo ella misma (los alias que traiga el archivo de Drive se ignoran) */
 cats.push({c:n,al:al});
 });
 }
@@ -11751,7 +11754,7 @@ if(o){
 [kv].concat(e.al).forEach(function(a){if(a&&a!==normTxt(o.c)&&o.al.indexOf(a)<0)o.al.push(a);});
 c.splice(c.indexOf(e),1);
 }else{
-if(e.al.indexOf(kv)<0&&kv!==kn)e.al.push(kv); /* el nombre antiguo queda como variante de la misma categoría */
+/* sin alias: el nombre antiguo no se guarda como variante; las fichas ya se cambian con el plan */
 e.c=n;
 e.al=e.al.filter(function(a){return a!==kn;});
 }
