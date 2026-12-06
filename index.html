@@ -2023,8 +2023,11 @@ setTimeout(function(){URL.revokeObjectURL(u);},4000);
 }
 
 /* ===== VERSION Y REGISTRO DE CAMBIOS (punto 15) ===== */
-var APP_VERSION = '2026.12.06.1';
+var APP_VERSION = '2026.12.06.2';
 var APP_CHANGELOG = [
+  { version:'2026.12.06.2', fecha:'2026-12-06', cambios:[
+    'Monarcas y Jefes: los territorios se agrupan por zonas y, en la Península y Baleares, por subgrupos (Al-Ándalus, Asturias–León–Castilla, Navarra, Cataluña–Aragón, Baleares, Portugal, España). En Herramientas → Gestor de etiquetas, el botón «Aplicar agrupación por zonas y subgrupos» coloca los territorios (Archivero o Cronista); no cambia ninguna ficha.'
+  ]},
   { version:'2026.12.06.1', fecha:'2026-12-06', cambios:[
     'Categorías de personajes: se acabaron los alias. Cada categoría es solo ella misma (Explorador ya no se esconde bajo Descubridor, ni Médico bajo Científico…). Al renombrar una categoría en el Gestor de etiquetas ya no se guarda el nombre antiguo como variante.'
   ]},
@@ -11194,10 +11197,10 @@ La lista de reinos es abierta: la base de abajo + todos los reinos que ya exista
 Archivero y Cronista pueden añadir un reino nuevo desde la ficha. */
 var efEtiquetasEdit=[],efEtqId=null;
 var ETQ_PERSONAJE='Personaje relevante';
-var ETQ_REINOS_BASE=[
-{g:'Península ibérica',l:['Asturias','Galicia','León','Castilla','Castilla y León','Pamplona','Navarra','Navarra y Aragón','Aragón','Catalunya','Catalunya y Aragón','Mallorca','Valencia','Portugal','España','los Suevos','los Visigodos']},
-{g:'Resto de Europa y Mediterráneo',l:['los Francos','Francia','Inglaterra','Escocia','Irlanda','Sicilia','Nápoles','Cerdeña','Italia','los Lombardos','Borgoña','Jerusalén','Chipre','Países Bajos','Bélgica','Bohemia','Hungría','Polonia','Dinamarca','Suecia','Noruega','Prusia','Baviera','Sajonia','Württemberg','Grecia']}
-];
+/* Agrupación por zonas y subgrupos (propuesta 06/12/2026). Un grupo «Zona › Subgrupo» se ve en la Galería como zona con subgrupos; un grupo sin « › » es solo zona. */
+var ETQ_PROPUESTA=[{"g":"Península y Baleares › Al-Ándalus","l":["Emirato de Córdoba","Califato de Córdoba"]},{"g":"Península y Baleares › Asturias–León–Castilla","l":["Reino de Asturias","Reino de León","Reino de Galicia","Condado y Reino de Castilla","Reinos de Castilla y León"]},{"g":"Península y Baleares › Navarra","l":["Reino de Pamplona","Reino de Navarra","Reino de Viguera","Reinos de Navarra y Aragón"]},{"g":"Península y Baleares › Cataluña–Aragón","l":["Condado de Barcelona","Condado de Urgel","Reino de Aragón","Corona de Aragón"]},{"g":"Península y Baleares › Baleares","l":["Reino de Mallorca"]},{"g":"Península y Baleares › Portugal","l":["Reino de Portugal"]},{"g":"Península y Baleares › España","l":["Reino de España"]},{"g":"Francia","l":["Reino de Francia","Vizcondado de Bearne"]},{"g":"Italia y Mediterráneo central","l":["Reino de Italia","Reino de Sicilia","Reino de Nápoles","Reino de las Dos Sicilias","Reino de Etruria","Gran Ducado de Toscana"]},{"g":"Islas Británicas","l":["Reino de Wessex","Reino de Inglaterra","Reino de Escocia","Reino Unido"]},{"g":"Europa central y Países Bajos","l":["Reino de Germania","Reino de Bohemia","Reino de Hungría","Reino de Polonia","Reino de los Obotritas","Reino de Prusia","Reino de Baviera","Reino de Wurtemberg","Reino de Hannover","Reino de Westfalia","Reino de Holanda","Reino de Bélgica"]},{"g":"Escandinavia","l":["Reino de Dinamarca","Reino de Noruega","Reino de Suecia"]},{"g":"Europa oriental y Balcanes","l":["Gran Principado de Kiev","Confederación Cumana","Reino de Serbia","Imperio Ruso","Reino de Grecia","Reino de Rumanía"]},{"g":"Oriente Próximo y Mediterráneo oriental","l":["Califato Omeya","Reino de Chipre","Reino de Armenia"]},{"g":"América › Mesoamérica","l":["Señorío de Azcapotzalco","Señorío de Tenochtitlan","Señorío de Texcoco","Señorío de Tlacopan","Señorío de Tlatelolco"]},{"g":"América › Andes","l":["Estado Inca"]},{"g":"América › Norteamérica","l":["Nación Cherokee"]}];
+var ETQ_PROP_CUBIERTOS=["Asturias","Galicia","León","Castilla","Castilla y León","Pamplona","Navarra","Navarra y Aragón","Aragón","Catalunya","Catalunya y Aragón","Mallorca","Portugal","España","Francia","Inglaterra","Wessex","Escocia","Sicilia","Nápoles","Italia","Chipre","Bélgica","Bohemia","Hungría","Polonia","Dinamarca","Suecia","Noruega","Prusia","Baviera","Württemberg","Grecia"]; /* nombres cortos de antes que ya cubre un territorio de la propuesta */
+var ETQ_REINOS_BASE=ETQ_PROPUESTA.concat([{g:'Pendientes de clasificar',l:["Valencia","los Suevos","los Visigodos","los Francos","Irlanda","Cerdeña","los Lombardos","Borgoña","Jerusalén","Países Bajos","Sajonia"]}]);
 function etqParse(t){
 t=String(t||'').trim();
 var m=t.match(/^(Dirigente|Rey|Reina) de (.+?) \((\d{1,4})-(\d{1,4})\)$/);
@@ -11501,6 +11504,7 @@ var vista=etqReinosVista();
 etqUi.grupos=[];etqUi.reinos=[];
 vista.forEach(function(gr){if(!gr.sinGrupo)etqUi.grupos.push(gr.g);});
 var h='<p class="etqg-ayuda">Los grupos son los que ves en la lista de territorios al añadir un reinado en «Monarcas y Jefes» en una ficha. Crea los que quieras y mueve a ellos los territorios: reinos, condados, ducados, imperios, pueblos nativos…</p>';
+if(etqCfgPuedeEditar())h+='<div class="etqg-add"><button type="button" class="ef-btn ghost" onclick="etqAplicarPropuesta()" title="Coloca los territorios en zonas y subgrupos; no cambia ninguna ficha">'+etqIc('fa-sitemap')+' Aplicar agrupación por zonas y subgrupos</button></div>';
 h+='<div class="etqg-add"><input class="etqg-inp" id="etqIn_grupo" maxlength="50" placeholder="Nuevo grupo (ej: América prehispánica)" onkeydown="if(event.key===\'Enter\')etqGrupoNuevo()" aria-label="Nombre del nuevo grupo"><button type="button" class="ef-btn" onclick="etqGrupoNuevo()">'+etqIc('fa-plus')+' Crear grupo</button></div>';
 var gIdx=-1;
 vista.forEach(function(gr){
@@ -11591,6 +11595,27 @@ catch(e){var msg=(e&&e.message)||String(e);etqGestorEstado('No se pudo guardar: 
 finally{etqGestorOcupado=false;etqGestorRefrescar(true);try{actualizarDatalistEtiquetas();}catch(eD){}}
 }
 /* ---- Grupos ---- */
+/* Reorganiza el catálogo en zonas y subgrupos (ETQ_PROPUESTA). No toca ninguna ficha: solo mueve territorios entre grupos del Gestor.
+   Conserva las categorías de personajes y los territorios que no están en la propuesta (quedan en sus grupos). Quita solo los nombres cortos antiguos que ya cubre la propuesta y no usa ninguna ficha. */
+async function etqAplicarPropuesta(){
+if(!etqCfgPuedeEditar()){toast('Solo el Archivero o el Cronista pueden hacerlo, con Drive conectado',true);return;}
+if(!(await confirmarApp('Los territorios se colocarán en zonas y subgrupos (Península y Baleares › Al-Ándalus, Navarra…; Francia; Islas Británicas…). Ninguna ficha cambia. Los territorios que no estén en la propuesta se quedan donde están.',{titulo:'¿Reorganizar los territorios?',textoAceptar:'Reorganizar'})))return;
+etqGestorAccion(async function(){
+var uso=etqUsos().reinos;
+await etqCfgModificar(function(g){
+var enProp={},cub={},existente={},tenian={};
+ETQ_PROPUESTA.forEach(function(p){p.l.forEach(function(r){enProp[normTxt(r)]=1;});});
+ETQ_PROP_CUBIERTOS.forEach(function(r){cub[normTxt(r)]=1;});
+g.forEach(function(x){tenian[x.g]=x.l.length;x.l.forEach(function(r){existente[normTxt(r)]=r;});});
+g.forEach(function(x){x.l=x.l.filter(function(r){var k=normTxt(r);if(enProp[k])return false;if(cub[k]&&!(uso[k]&&uso[k].n))return false;return true;});});
+var resto=g.filter(function(x){return x.l.length||!tenian[x.g];});
+var nuevos=ETQ_PROPUESTA.map(function(p){return {g:p.g,l:p.l.map(function(r){return existente[normTxt(r)]||r;})};});
+var claves={};nuevos.forEach(function(x){claves[normTxt(x.g)]=1;});
+resto=resto.filter(function(x){return !claves[normTxt(x.g)];});
+g.length=0;nuevos.concat(resto).forEach(function(x){g.push(x);});
+});
+});
+}
 function etqGrupoNuevo(){
 var inp=document.getElementById('etqIn_grupo');var n=etqNombreGrupo(inp?inp.value:'');if(!n)return;
 etqGestorAccion(async function(){
