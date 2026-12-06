@@ -65,6 +65,9 @@ nav button{padding:8px 14px}
 .res{font-size:12px;color:var(--muted)}
 .grupo-t{font-family:var(--serif);font-style:italic;font-size:19px;letter-spacing:0;color:var(--accent);margin:22px 0 10px;display:flex;align-items:center;gap:10px}
 .grupo-t:first-child{margin-top:4px}
+.subgrupo-t{font-family:var(--serif);font-style:italic;font-size:15px;color:var(--muted);margin:14px 0 8px;display:flex;align-items:center;gap:8px}
+.subgrupo-t::before{content:"";width:14px;height:1px;background:var(--border)}
+.panal+.subgrupo-t{margin-top:16px}
 .grupo-t::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--border),transparent)}
 
 /* ===== Azulejos (reinos y categorías) ===== */
@@ -312,8 +315,9 @@ html[data-tema="relieve"] .nav-hist-btn{background:linear-gradient(180deg,#45332
 html[data-tema="relieve"] .nav-hist-btn:hover{border-color:var(--accent);color:var(--accent)}
 
 /* ===== Coherencia con la web madre: títulos de sección en Cinzel ===== */
-.grupo-t,.cab-reino h2,.lam-wrap h2{font-family:'Cinzel',var(--serif);font-style:normal;font-weight:700;letter-spacing:.05em}
+.subgrupo-t,.grupo-t,.cab-reino h2,.lam-wrap h2{font-family:'Cinzel',var(--serif);font-style:normal;font-weight:700;letter-spacing:.05em}
 .grupo-t{font-size:15px}
+.subgrupo-t{font-size:12px;font-weight:400;letter-spacing:.04em}
 .cab-reino h2{font-size:25px}
 
 /* ===== Toque: zonas pulsables más amplias sin cambiar el aspecto ===== */
@@ -800,10 +804,7 @@ return s;
   botones.forEach(function(b){b.addEventListener('click',function(){irHash(b.dataset.view);});});
 
   /* ===== Reyes: portada de reinos, agrupados ===== */
-  var GRUPOS_BASE=[
-    {g:'Península ibérica',l:['Asturias','Galicia','León','Castilla','Castilla y León','Pamplona','Navarra','Navarra y Aragón','Aragón','Catalunya','Catalunya y Aragón','Mallorca','Valencia','Portugal','España','los Suevos','los Visigodos']},
-    {g:'Resto de Europa y Mediterráneo',l:['los Francos','Francia','Inglaterra','Wessex','Escocia','Irlanda','Sicilia','Nápoles','Cerdeña','Italia','los Lombardos','Borgoña','Jerusalén','Chipre','Países Bajos','Bélgica','Bohemia','Hungría','Polonia','Dinamarca','Suecia','Noruega','Prusia','Baviera','Sajonia','Württemberg','Grecia']}
-  ];
+  var GRUPOS_BASE=[{"g":"Península y Baleares › Al-Ándalus","l":["Emirato de Córdoba","Califato de Córdoba"]},{"g":"Península y Baleares › Asturias–León–Castilla","l":["Reino de Asturias","Reino de León","Reino de Galicia","Condado y Reino de Castilla","Reinos de Castilla y León","Asturias","Galicia","León","Castilla","Castilla y León"]},{"g":"Península y Baleares › Navarra","l":["Reino de Pamplona","Reino de Navarra","Reino de Viguera","Reinos de Navarra y Aragón","Pamplona","Navarra","Navarra y Aragón","Aragón"]},{"g":"Península y Baleares › Cataluña–Aragón","l":["Condado de Barcelona","Condado de Urgel","Reino de Aragón","Corona de Aragón","Catalunya","Catalunya y Aragón","Valencia"]},{"g":"Península y Baleares › Baleares","l":["Reino de Mallorca","Mallorca"]},{"g":"Península y Baleares › Portugal","l":["Reino de Portugal","Portugal"]},{"g":"Península y Baleares › España","l":["Reino de España","España"]},{"g":"Francia","l":["Reino de Francia","Vizcondado de Bearne","Francia","Borgoña"]},{"g":"Italia y Mediterráneo central","l":["Reino de Italia","Reino de Sicilia","Reino de Nápoles","Reino de las Dos Sicilias","Reino de Etruria","Gran Ducado de Toscana","Sicilia","Nápoles","Italia","Cerdeña"]},{"g":"Islas Británicas","l":["Reino de Wessex","Reino de Inglaterra","Reino de Escocia","Reino Unido","Inglaterra","Wessex","Escocia","Irlanda"]},{"g":"Europa central y Países Bajos","l":["Reino de Germania","Reino de Bohemia","Reino de Hungría","Reino de Polonia","Reino de los Obotritas","Reino de Prusia","Reino de Baviera","Reino de Wurtemberg","Reino de Hannover","Reino de Westfalia","Reino de Holanda","Reino de Bélgica","Bélgica","Bohemia","Hungría","Polonia","Prusia","Baviera","Württemberg","Países Bajos","Sajonia"]},{"g":"Escandinavia","l":["Reino de Dinamarca","Reino de Noruega","Reino de Suecia","Dinamarca","Suecia","Noruega"]},{"g":"Europa oriental y Balcanes","l":["Gran Principado de Kiev","Confederación Cumana","Reino de Serbia","Imperio Ruso","Reino de Grecia","Reino de Rumanía","Grecia"]},{"g":"Oriente Próximo y Mediterráneo oriental","l":["Califato Omeya","Reino de Chipre","Reino de Armenia","Chipre","Jerusalén"]},{"g":"América › Mesoamérica","l":["Señorío de Azcapotzalco","Señorío de Tenochtitlan","Señorío de Texcoco","Señorío de Tlacopan","Señorío de Tlatelolco"]},{"g":"América › Andes","l":["Estado Inca"]},{"g":"América › Norteamérica","l":["Nación Cherokee"]},{"g":"Pendientes de clasificar","l":["los Suevos","los Visigodos","los Francos","los Lombardos"]}];   /* zonas y subgrupos («Zona › Subgrupo»); misma propuesta que el Gestor de etiquetas, más los nombres cortos antiguos (Castilla, Aragón…) para que las etiquetas ya puestas sigan en su zona */
   function grupoDe(n){var k=sin(n);for(var i=0;i<GRUPOS_BASE.length;i++){for(var j=0;j<GRUPOS_BASE[i].l.length;j++){if(sin(GRUPOS_BASE[i].l[j])===k)return i;}}return GRUPOS_BASE.length;}
   /* Grupos de los reinos que no están en la lista base: los elige quien los añade en la app (DATOS/reinos-grupos.json, vía la app).
      Sin grupo asignado van a «Otros territorios». Un grupo nuevo sale después de los dos de siempre; «Otros territorios», el último. */
@@ -888,11 +889,14 @@ return s;
     }
     var cols=panalCols(),n=0;
     REY_COLS=cols;
-    var h='';
+    var h='',zonaAnt=null;
     gruposReinos(nombres).forEach(function(G){
       var lista=G.l;
       lista.sort(function(a,b){return REINOS[a][0].desde-REINOS[b][0].desde||a.localeCompare(b,'es');});
-      h+='<h3 class="grupo-t">'+esc(G.g)+'</h3><div class="panal">'+panalFilas(lista.map(function(nm){return celdaReino(nm,n++);}),cols)+'</div>';
+      var pz=G.g.split(/\s›\s/),zona=pz[0],sg=pz.length>1?pz.slice(1).join(' › '):'';
+      if(zona!==zonaAnt){h+='<h3 class="grupo-t">'+esc(zona)+'</h3>';zonaAnt=zona;}
+      if(sg)h+='<h4 class="subgrupo-t">'+esc(sg)+'</h4>';
+      h+='<div class="panal">'+panalFilas(lista.map(function(nm){return celdaReino(nm,n++);}),cols)+'</div>';
     });
     cont.innerHTML=h+'<p class="res panal-n">'+nombres.length+(nombres.length===1?' territorio':' territorios')+' en la galería</p>';
     if(!sinScroll)window.scrollTo(0,0);
