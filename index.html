@@ -2023,8 +2023,13 @@ setTimeout(function(){URL.revokeObjectURL(u);},4000);
 }
 
 /* ===== VERSION Y REGISTRO DE CAMBIOS (punto 15) ===== */
-var APP_VERSION = '2026.12.06.2';
+var APP_VERSION = '2026.12.06.3';
 var APP_CHANGELOG = [
+  { version:'2026.12.06.3', fecha:'2026-12-06', cambios:[
+    'Fotos y Drive: al mover una foto, fusionar fichas o eliminar un duplicado, la foto antigua solo se manda a la papelera de Drive cuando la nueva ya está subida y verificada. Si no hay sesión de Drive, ahora se avisa en vez de dejar la foto solo en este ordenador sin decir nada.',
+    'Fotos y Drive: la cola de borrados pendientes ya no borra la foto de una ficha que hoy tiene foto. «Eliminar fotos sin persona» pide una segunda confirmación (árbol actualizado).',
+    'Herramientas → Fotos → «Guardar las fotos de este ordenador»: guarda en una carpeta o ZIP las fotos de la memoria de este ordenador y sube a Drive solo las que faltan, sin sustituir ninguna.'
+  ]},
   { version:'2026.12.06.2', fecha:'2026-12-06', cambios:[
     'Monarcas y Jefes: los territorios se agrupan por zonas y, en la Península y Baleares, por subgrupos (Al-Ándalus, Asturias–León–Castilla, Navarra, Cataluña–Aragón, Baleares, Portugal, España). En Herramientas → Gestor de etiquetas, el botón «Aplicar agrupación por zonas y subgrupos» coloca los territorios (Archivero o Cronista); no cambia ninguna ficha.'
   ]},
@@ -10915,15 +10920,16 @@ p.TIENEFOTO=fotoPendiente?'Sí':'';
 p.FOTO_FECHA=new Date().toISOString();
 var fotoParaDrive=fotoPendiente,idParaDrive=id;
 fotoPendiente=undefined;
-if(fotoParaDrive)subirFotoPersonaADrive(idParaDrive,fotoParaDrive);
-else eliminarFotoPersonaDeDrive(idParaDrive);
+var subidaFotoP=fotoParaDrive?subirFotoPersonaADrive(idParaDrive,fotoParaDrive):Promise.resolve(true);
+if(!fotoParaDrive)eliminarFotoPersonaDeDrive(idParaDrive);
 /* Foto traída de otra ficha: si se marcó «moverla», se quita de la ficha de origen. */
 var origenMover=(fotoOrigenId&&fotoParaDrive&&PI[fotoOrigenId]&&String(fotoOrigenId)!==String(id))?PI[fotoOrigenId]:null;
 fotoOrigenId=null;
 if(origenMover){
 antesOrigenFoto=clonarPersona(origenMover);
 origenMover.FOTO='';origenMover.TIENEFOTO='';origenMover.FOTO_FECHA=new Date().toISOString();origenMover.FOTO_RECON='';if(origenMover.FOTO_BASE)origenMover.FOTO_BASE='';
-eliminarFotoPersonaDeDrive(origenMover.ID);
+var idOrigenDrive=origenMover.ID;
+subidaFotoP.then(function(okSub){if(okSub)eliminarFotoPersonaDeDrive(idOrigenDrive);else toast('La foto de la ficha de origen NO se ha quitado de Drive porque la nueva no se pudo subir.',true);}).catch(function(){});
 origenFotoMovida=origenMover;
 }
 }
@@ -12122,6 +12128,7 @@ lista=lista.filter(function(it){return !it.protegida;});
 if(!lista.length||FSP.ocupado)return;
 var que=lista.length===1?'el archivo "'+lista[0].nombre+'"':lista.length+' archivos';
 if(!(await confirmarApp('Se moverá a la papelera de Drive '+que+' de la carpeta FOTO. Desaparece para toda la familia.',{titulo:'Eliminar fotos sin persona',textoAceptar:'Eliminar'})))return;
+if(!(await confirmarApp('¿Has actualizado el árbol en ESTE ordenador (Restaurar árbol oficial desde Drive) justo antes de abrir esta lista?\n\nSi un colaborador ha añadido fichas que tú aún no tienes, sus fotos salen aquí como «sin persona» y se perderían para toda la familia.',{titulo:'Comprueba esto antes de eliminar',textoAceptar:'Sí, está actualizado',textoCancelar:'No, cancelar'})))return;
 var turno=FSP.turno,hechas=0,fallos=0;
 FSP.ocupado=true;pintarFotosSinPersona();
 try{
@@ -12278,19 +12285,24 @@ throw new Error('Drive guardó '+(d.size||0)+' bytes en lugar de '+blob.size);
 }
 return d;
 }
+/* Devuelve true SOLO si la foto quedó verificada en Drive; false en cualquier otro caso (y avisa siempre).
+   Quien la llama NO debe borrar de Drive ninguna otra foto hasta que esto devuelva true. */
 async function subirFotoPersonaADrive(id,dataUrl){
 try{await quitarFotoPendBorrar(id);}catch(eQ){}
-if(!driveRootFolderId||!tokenDriveValido())return;
+if(!driveRootFolderId||!tokenDriveValido()){
+toast('La foto de la ficha '+id+' NO se ha subido a Drive porque no hay sesión de Google. Se conserva en este dispositivo: conecta con Drive y usa Herramientas → «Guardar las fotos de este ordenador».',true);
+return false;
+}
 try{
 var blob=dataURLABlob(dataUrl); /* falla si la foto está vacía: no se sube nada */
-var folderId=await obtenerCarpetaFotoId(true);
-if(!folderId)return;
+var folderId=await obtenerCarpetaFotoId(false);
+if(!folderId)throw new Error('no se encontró la carpeta FOTO en Drive');
 var nombre=String(id)+'.jpg',ultimo=null;
-for(var intento=0;intento<3;intento++){ /* hasta 3 intentos: una red inestable (móvil) no debe dejar la foto sin subir */
+for(var intento=0;intento<3;intento++){
 try{
-var existente=await buscarArchivoFotoDrivePorId(nombre,folderId); /* si ya hay un archivo (incluso vacío), se rellena */
+var existente=await buscarArchivoFotoDrivePorId(nombre,folderId);
 await subirArchivoDriveVerificado(nombre,blob,'image/jpeg',folderId,existente?existente.id:null);
-return;
+return true;
 }catch(eInt){
 ultimo=eInt;
 if(eInt&&eInt.message==='sesion_caducada')break;
@@ -12299,9 +12311,155 @@ await esperarMs(900*(intento+1));
 }
 throw ultimo||new Error('No se pudo subir');
 }catch(err){
-console.warn('No se pudo sincronizar la foto de la persona '+id+' con Drive (se conserva localmente):',err.message);toast('La foto de la ficha '+id+' no se subió a Drive ('+(err.message==='sesion_caducada'?'la sesión de Google ha caducado':err.message)+'). Se conserva en este dispositivo: vuelve a guardarla cuando tengas conexión.',true);
+console.warn('No se pudo sincronizar la foto de la persona '+id+' con Drive (se conserva localmente):',err.message);
+toast('La foto de la ficha '+id+' no se subió a Drive ('+(err.message==='sesion_caducada'?'la sesión de Google ha caducado':err.message)+'). Se conserva en este dispositivo: usa Herramientas → «Guardar las fotos de este ordenador».',true);
+return false;
 }
 }
+/* ===== Guardar las fotos de este ordenador (rescate) =====
+   Las fotos de las fichas están en la memoria de este navegador (D[].FOTO). Esta utilidad:
+   1) las guarda en una carpeta del ordenador (ID.jpg, compatible con «Importar fotos desde carpeta local») o, si el
+      navegador no deja elegir carpeta, en ZIP de 150 fotos;
+   2) sube a Drive (FOTO/ID.jpg) SOLO las que no existen o están vacías; nunca sustituye una foto que ya está en Drive. */
+var gfoOcupado=false,GFO_CRC=null;
+function gfoCrc32(u8){
+if(!GFO_CRC){GFO_CRC=new Uint32Array(256);for(var n=0;n<256;n++){var c0=n;for(var k=0;k<8;k++)c0=(c0&1)?(0xEDB88320^(c0>>>1)):(c0>>>1);GFO_CRC[n]=c0>>>0;}}
+var c=0xFFFFFFFF;for(var i=0;i<u8.length;i++)c=GFO_CRC[(c^u8[i])&255]^(c>>>8);
+return (c^0xFFFFFFFF)>>>0;
+}
+function gfoZip(entradas){
+var partes=[],central=[],offset=0,enc=new TextEncoder();
+entradas.forEach(function(e){
+var nm=enc.encode(e.nombre),crc=gfoCrc32(e.datos),sz=e.datos.length;
+var lh=new DataView(new ArrayBuffer(30));
+lh.setUint32(0,0x04034b50,true);lh.setUint16(4,20,true);lh.setUint16(6,0x0800,true);lh.setUint16(8,0,true);lh.setUint16(10,0,true);lh.setUint16(12,0x21,true);lh.setUint32(14,crc,true);lh.setUint32(18,sz,true);lh.setUint32(22,sz,true);lh.setUint16(26,nm.length,true);lh.setUint16(28,0,true);
+partes.push(lh.buffer,nm,e.datos);
+var ch=new DataView(new ArrayBuffer(46));
+ch.setUint32(0,0x02014b50,true);ch.setUint16(4,20,true);ch.setUint16(6,20,true);ch.setUint16(8,0x0800,true);ch.setUint16(10,0,true);ch.setUint16(12,0,true);ch.setUint16(14,0x21,true);ch.setUint32(16,crc,true);ch.setUint32(20,sz,true);ch.setUint32(24,sz,true);ch.setUint16(28,nm.length,true);ch.setUint32(42,offset,true);
+central.push(ch.buffer,nm);
+offset+=30+nm.length+sz;
+});
+var cd=0;central.forEach(function(b){cd+=b.byteLength;});
+var end=new DataView(new ArrayBuffer(22));
+end.setUint32(0,0x06054b50,true);end.setUint16(8,entradas.length,true);end.setUint16(10,entradas.length,true);end.setUint32(12,cd,true);end.setUint32(16,offset,true);
+return new Blob(partes.concat(central,[end.buffer]),{type:'application/zip'});
+}
+function gfoFotosLocales(){
+var l=[];
+(D||[]).forEach(function(p){if(p&&p.ID!=null&&typeof p.FOTO==='string'&&p.FOTO.indexOf('data:image')===0&&p.FOTO.length>200)l.push({id:String(p.ID),dataUrl:p.FOTO});});
+return l;
+}
+function gfoEstado(t,error){var e=document.getElementById('gfoEstado');if(e){e.textContent=t;e.style.color=error?'#C4653A':'inherit';}}
+function gfoCerrar(){if(gfoOcupado&&!confirm('Hay una operación en curso. ¿Cerrar de todos modos?'))return;var m=document.getElementById('gfoModal');if(m)m.remove();}
+function gfoAbrir(){
+var lista=gfoFotosLocales();
+var m=document.getElementById('gfoModal');if(m)m.remove();
+m=document.createElement('div');m.id='gfoModal';
+m.style.cssText='position:fixed;left:0;top:0;right:0;bottom:0;z-index:100000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px';
+m.innerHTML='<div style="background:var(--card,#fff);border:1px solid var(--border,#ccc);border-radius:14px;max-width:540px;width:100%;max-height:90vh;overflow:auto;padding:18px;font-size:14px;line-height:1.45">'
++'<h3 style="margin:0 0 8px">Guardar las fotos de este ordenador</h3>'
++'<p style="margin:0 0 10px">Este ordenador tiene <b>'+lista.length+'</b> fotos en memoria. Haz primero el paso 1 (copia en tu disco) y después el 2 (subir a Drive las que falten).</p>'
++'<div style="display:flex;flex-direction:column;gap:8px">'
++'<button class="ef-btn" id="gfoBtnDisco" type="button">1. Guardarlas en una carpeta de este ordenador</button>'
++'<button class="ef-btn" id="gfoBtnDrive" type="button">2. Subir a Drive las que falten (no sustituye ninguna)</button>'
++'<button class="ef-btn ghost" id="gfoBtnCerrar" type="button">Cerrar</button></div>'
++'<div id="gfoEstado" role="status" aria-live="polite" style="margin-top:12px;font-size:13px;white-space:pre-wrap"></div></div>';
+document.body.appendChild(m);
+document.getElementById('gfoBtnDisco').onclick=gfoGuardarEnDisco;
+document.getElementById('gfoBtnDrive').onclick=gfoSubirFaltantes;
+document.getElementById('gfoBtnCerrar').onclick=gfoCerrar;
+if(!lista.length)gfoEstado('Este ordenador no tiene fotos cargadas en memoria (¿es otro navegador u otro perfil que el habitual?).',true);
+}
+async function gfoGuardarEnDisco(){
+if(gfoOcupado)return;
+var lista=gfoFotosLocales();if(!lista.length){gfoEstado('No hay fotos que guardar.',true);return;}
+gfoOcupado=true;var ok=0,mal=0;
+try{
+if(window.showDirectoryPicker){
+var dir=await window.showDirectoryPicker({mode:'readwrite'});
+for(var i=0;i<lista.length;i++){
+try{
+var blob=dataURLABlob(lista[i].dataUrl);
+var fh=await dir.getFileHandle(lista[i].id+'.jpg',{create:true});
+var w=await fh.createWritable();await w.write(blob);await w.close();ok++;
+}catch(e){mal++;}
+if(i%10===0){gfoEstado('Guardando en la carpeta… '+(i+1)+' de '+lista.length);await new Promise(function(r){setTimeout(r,0);});}
+}
+gfoEstado('Hecho: '+ok+' fotos guardadas en la carpeta elegida'+(mal?' ('+mal+' no se pudieron preparar)':'')+'. Cada archivo se llama ID.jpg.');
+}else{
+var TAM=150,parte=0;
+for(var j=0;j<lista.length;j+=TAM){
+var entradas=[];
+for(var k=j;k<Math.min(j+TAM,lista.length);k++){
+try{var bl=dataURLABlob(lista[k].dataUrl);entradas.push({nombre:lista[k].id+'.jpg',datos:new Uint8Array(await bl.arrayBuffer())});ok++;}catch(e2){mal++;}
+}
+parte++;
+var a=document.createElement('a');a.href=URL.createObjectURL(gfoZip(entradas));a.download='fotos-de-este-ordenador-parte-'+parte+'.zip';
+document.body.appendChild(a);a.click();a.remove();
+gfoEstado('Descargando ZIP '+parte+' de '+Math.ceil(lista.length/TAM)+'… (si el navegador pregunta, permite varias descargas)');
+await new Promise(function(r){setTimeout(r,1200);});
+}
+gfoEstado('Hecho: '+ok+' fotos en '+parte+' ZIP descargados'+(mal?' ('+mal+' no se pudieron preparar)':'')+'.');
+}
+}catch(err){
+if(err&&err.name==='AbortError')gfoEstado('Cancelado.');else gfoEstado('No se pudo guardar: '+(err&&err.message?err.message:err),true);
+}finally{gfoOcupado=false;}
+}
+async function gfoListarDrive(){
+var folderId=await obtenerCarpetaFotoId(false);
+if(!folderId)throw new Error('no se encontró la carpeta FOTO en Drive');
+var mapa={},token='';
+do{
+var q="'"+folderId+"' in parents and trashed=false";
+var r=await fetch('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(q)+'&fields=nextPageToken,files(id,name,size)&pageSize=1000&spaces=drive'+(token?'&pageToken='+encodeURIComponent(token):''),{headers:{Authorization:'Bearer '+driveAccessToken}});
+if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+if(!r.ok)throw new Error('Drive respondió '+r.status+' al listar FOTO');
+var d=await r.json();
+(d.files||[]).forEach(function(f){mapa[f.name]=f;});
+token=d.nextPageToken||'';
+}while(token);
+return {folderId:folderId,mapa:mapa};
+}
+async function gfoSubirFaltantes(){
+if(gfoOcupado)return;
+if(!puedeGestionarFotosSinPersona()){gfoEstado('Solo el Archivero o un Cronista puede subir fotos a Drive.',true);return;}
+var lista=gfoFotosLocales();if(!lista.length){gfoEstado('No hay fotos locales.',true);return;}
+gfoOcupado=true;
+try{
+if(!(await asegurarTokenDriveImport())||!driveRootFolderId){gfoEstado('Conecta primero con Google Drive y vuelve a pulsar.',true);return;}
+/* Estas fotos se quieren conservar: se anulan los borrados pendientes de este dispositivo */
+for(var q0=0;q0<lista.length;q0++){try{await quitarFotoPendBorrar(lista[q0].id);}catch(e0){}}
+gfoEstado('Mirando qué hay ya en la carpeta FOTO de Drive…');
+var dr=await gfoListarDrive();
+var faltan=lista.filter(function(f){var x=dr.mapa[f.id+'.jpg'];return !x||Number(x.size)===0;});
+var yaEstan=lista.length-faltan.length;
+if(!faltan.length){gfoEstado('Todas las fotos de este ordenador ya están en Drive ('+yaEstan+'). No hay nada que subir.');return;}
+if(!(await confirmarApp('Se subirán '+faltan.length+' fotos que faltan (o están vacías) en la carpeta FOTO de Drive. Las '+yaEstan+' que ya existen no se tocan.',{titulo:'Subir fotos que faltan',textoAceptar:'Subir',textoCancelar:'Cancelar'}))){gfoEstado('Cancelado.');return;}
+var hechas=0,fallos=[],sig=0;
+async function trabajador(){
+while(sig<faltan.length){
+var f=faltan[sig++];
+var subida=false,ult='';
+for(var it=0;it<3&&!subida;it++){
+try{
+if(!tokenDriveValido()&&!(await asegurarTokenDriveImport()))throw new Error('sesion_caducada');
+var blob=dataURLABlob(f.dataUrl);
+var ex=dr.mapa[f.id+'.jpg'];
+await subirArchivoDriveVerificado(f.id+'.jpg',blob,'image/jpeg',dr.folderId,ex?ex.id:null);
+subida=true;hechas++;
+}catch(e){ult=e&&e.message?e.message:String(e);if(ult==='sesion_caducada')break;await esperarMs(800*(it+1));}
+}
+if(!subida)fallos.push(f.id+' ('+ult+')');
+gfoEstado('Subiendo… '+(hechas+fallos.length)+' de '+faltan.length+' (subidas: '+hechas+', fallos: '+fallos.length+')');
+}
+}
+await Promise.all([trabajador(),trabajador(),trabajador()]);
+gfoEstado('Terminado. Ya estaban en Drive: '+yaEstan+'. Subidas ahora: '+hechas+'. Fallos: '+fallos.length+(fallos.length?'\nPrimeros fallos: '+fallos.slice(0,8).join('; ')+'\nSi dicen sesión caducada o 403, reconecta con Drive (cuenta con permiso de editor en FOTO) y repite: solo intentará las que falten.':''),fallos.length>0);
+}catch(err){
+gfoEstado('No se pudo completar: '+(err&&err.message==='sesion_caducada'?'la sesión de Google ha caducado; reconecta y repite.':(err&&err.message?err.message:err)),true);
+}finally{gfoOcupado=false;}
+}
+
 /* ===== Cola de fotos pendientes de borrar en Drive =====
    Si al quitar/mover/eliminar una foto no hay sesión de Drive (o falla), el ID se apunta en este
    dispositivo y el borrado se reintenta al conectar. Mientras un ID esté en la cola, la importación
@@ -12314,7 +12472,8 @@ async function quitarFotoPendBorrar(id){var l=await cargarFotosPendBorrar();id=S
 async function procesarFotosPendientesBorrar(){
 if(!driveRootFolderId||!tokenDriveValido())return;
 var l=(await cargarFotosPendBorrar()).slice();
-for(var i=0;i<l.length;i++){if(!tokenDriveValido())break;await eliminarFotoPersonaDeDrive(l[i]);}
+for(var i=0;i<l.length;i++){if(!tokenDriveValido())break;var pidPB=String(l[i]),ppPB=(typeof PI!=='undefined'&&PI)?PI[pidPB]:null;if(ppPB&&(ppPB.FOTO||ppPB.TIENEFOTO)){try{await quitarFotoPendBorrar(pidPB);}catch(ePB0){}continue;} /* la ficha tiene foto ahora: el borrado apuntado era antiguo */
+await eliminarFotoPersonaDeDrive(l[i]);}
 }
 async function eliminarFotoPersonaDeDrive(id){
 try{await anotarFotoPendBorrar(id);}catch(eAn){}
@@ -13012,10 +13171,10 @@ if(libre){s[libre]=String(idRe);s['ML'+libre.slice(1)]=pR['ML'+nr]||'';s['MF'+li
 rellenar.forEach(function(r){
 if(r.etq==='Etiquetas'){var u={};etiquetasArray(pR).concat(etiquetasArray(pE)).forEach(function(t){u[t]=true;});pR.ETIQUETAS=Object.keys(u).join('|');}
 else if(r.etq==='Observaciones'){pR.OBSERVACIONES=(obsR?obsR+'\n---\n':'')+obsE;}
-else if(r.etq==='Foto'){pR.FOTO=pE.FOTO;pR.FOTO_FECHA=pE.FOTO_FECHA||new Date().toISOString();if(pE.FOTO_RECON)pR.FOTO_RECON=pE.FOTO_RECON;if(pE.FOTO_BASE&&String(pE.FOTO_BASE)!==String(pR.ID))pR.FOTO_BASE=pE.FOTO_BASE;try{subirFotoPersonaADrive(pR.ID,pR.FOTO);}catch(eF){}
+else if(r.etq==='Foto'){pR.FOTO=pE.FOTO;pR.FOTO_FECHA=pE.FOTO_FECHA||new Date().toISOString();if(pE.FOTO_RECON)pR.FOTO_RECON=pE.FOTO_RECON;if(pE.FOTO_BASE&&String(pE.FOTO_BASE)!==String(pR.ID))pR.FOTO_BASE=pE.FOTO_BASE;var upFusP=null;try{upFusP=subirFotoPersonaADrive(pR.ID,pR.FOTO);}catch(eF){}
 /* La foto ha pasado a la receptora: se quita de la donante (datos y archivo FOTO/<ID>.jpg de Drive, a la papelera). */
 pE.FOTO='';pE.TIENEFOTO='';pE.FOTO_FECHA=new Date().toISOString();pE.FOTO_RECON='';if(pE.FOTO_BASE)pE.FOTO_BASE='';
-try{eliminarFotoPersonaDeDrive(pE.ID);}catch(eFD){}}
+var idDonanteDrive=pE.ID;Promise.resolve(upFusP).then(function(okFus){if(okFus)eliminarFotoPersonaDeDrive(idDonanteDrive);else toast('La foto de la ficha '+idDonanteDrive+' se conserva en Drive porque la de la ficha receptora no se pudo subir.',true);}).catch(function(){});}
 else r.campos.forEach(function(c){if(!fusVacio(pE[c]))pR[c]=pE[c];});
 });
 /* la donante se queda sin cónyuges y se marca para borrar */
@@ -15117,8 +15276,8 @@ if(fotoPasaAMantener){
 pM.FOTO_FECHA=pE.FOTO_FECHA||new Date().toISOString();
 if(!pM.FOTO_RECON&&pE.FOTO_RECON)pM.FOTO_RECON=pE.FOTO_RECON;
 if(!pM.FOTO_BASE&&pE.FOTO_BASE&&String(pE.FOTO_BASE)!==String(idMantener))pM.FOTO_BASE=pE.FOTO_BASE;
-try{subirFotoPersonaADrive(pM.ID,pM.FOTO);}catch(eFotoUp){}
-try{eliminarFotoPersonaDeDrive(idEliminar);}catch(eFotoDel){}
+var upDupP=null;try{upDupP=subirFotoPersonaADrive(pM.ID,pM.FOTO);}catch(eFotoUp){}
+var idElimDrive=idEliminar;Promise.resolve(upDupP).then(function(okDup){if(okDup)eliminarFotoPersonaDeDrive(idElimDrive);else toast('La foto de la ficha '+idElimDrive+' se conserva en Drive porque la de la ficha conservada no se pudo subir.',true);}).catch(function(){});
 }
 var etqUnion={};
 etiquetasArray(pM).forEach(function(t){etqUnion[t]=true;});
@@ -24361,6 +24520,7 @@ if(estabaCargando&&document.getElementById('vCam').classList.contains('active'))
 <button class="herr-item herr-req-drive" onclick="cerrarHerramientas();frasesAbrirEditor()"><div class="herr-icon"><i class="fa-solid fa-quote-left"></i></div><div class="herr-text"><div class="herr-title">Frases de la portada</div><div class="herr-desc">Añade, activa, oculta o borra las frases (con autor) que van rotando en la portada. Se guardan solas en Datos/frases.json</div></div></button>
 <div class="herr-subhead">Fotos</div>
 <div class="herr-item" style="cursor:default"><div class="herr-icon"><i class="fa-solid fa-folder-open"></i></div><div class="herr-text"><div class="herr-title">Importar fotos desde carpeta local</div><div class="herr-desc">Asigna fotos a personas por ID exacto del nombre de archivo, desde una carpeta de este ordenador. Solo se leen los archivos de la raíz de la carpeta elegida (no los de subcarpetas). Puedes elegir importar todas o solo las que han cambiado</div><div style="margin-top:6px"><button class="ef-btn ghost" id="herrBtnImportarLocal" style="padding:5px 10px;font-size:11px" onclick="if(importFotosEnCurso){toast('Ya hay una importación en curso',true);return;}cerrarHerramientas();solicitarImportarFotosLocal()"><i class="fa-solid fa-folder-open"></i> Carpeta local</button></div></div></div>
+<div class="herr-item" style="cursor:default"><div class="herr-icon"><i class="fa-solid fa-life-ring"></i></div><div class="herr-text"><div class="herr-title">Guardar las fotos de este ordenador</div><div class="herr-desc">Rescata las fotos que este ordenador tiene en memoria: las guarda en una carpeta (o en ZIP) y/o sube a Drive solo las que falten en FOTO, sin tocar ni sustituir las que ya están</div><div style="margin-top:6px"><button class="ef-btn ghost" style="padding:5px 10px;font-size:11px" onclick="cerrarHerramientas();gfoAbrir()"><i class="fa-solid fa-life-ring"></i> Abrir</button></div></div></div>
 <div class="herr-subhead">Copias de seguridad</div>
 <button class="herr-item herr-req-drive" onclick="subirCopiaADrive()"><div class="herr-icon"><i class="fa-brands fa-google-drive"></i></div><div class="herr-text"><div class="herr-title">Subir copia a Drive</div><div class="herr-desc">Copia blindada: sube un respaldo fechado a la carpeta protegida (fuera de FOTO/DOCUMENTOS), conservando las 5 últimas copias</div></div></button>
 <div id="subirCopiaProgresoWrap" role="status" aria-live="polite" style="display:none;margin:4px 0 10px">
