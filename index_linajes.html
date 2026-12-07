@@ -802,7 +802,7 @@ return s;
     }
     HASH_BASE=base;
     if($('dlg').open)$('dlg').close();
-    abrirFicha(rec);
+    pintarDia(tab,true);elegirPersona(rec);
   }
   $('dlg').addEventListener('close',function(){
     if($('dlg').open)return;   /* se cerró para abrir otra ficha */
@@ -818,7 +818,8 @@ return s;
     if(!CARGADO)return;
     pintarHerrBio();
     if(v==='persona'){pintarPersonaHash(decodeURIComponent(pt[1]||''));return;}
-    pintarDia(enPers?'personajes':'reyes');
+    var dentro=enPers?!!(pt[1]&&catPorSlug(decodeURIComponent(pt[1]))):!!(v==='reino'&&pt[1]&&REINO_POR_SLUG[decodeURIComponent(pt[1])]);
+    pintarDia(enPers?'personajes':'reyes',dentro);
     if(enPers)pedirEscudos(true);   /* los iconos de las categorías viven en la carpeta de escudos */
     if(enPers){
       var c=pt[1]?catPorSlug(decodeURIComponent(pt[1])):null;
@@ -1025,6 +1026,9 @@ return s;
 
   /* ===== Cabecera de Reyes: «personaje del día» (un rey distinto cada día, el mismo todo el día) ===== */
   var DIA={reyes:{k:0,id:null},personajes:{k:0,id:null}},DIA_REC=null,DIA_TAB=null,DIA_ESPERA=false,DIA_TIMER=null;
+  /* DIA_SEL: persona elegida en una galería (se enseña en la cabecera, con el mismo aspecto que el personaje del día).
+     DIA_DENTRO: se está dentro de una categoría o de un territorio (ahí no sale el personaje del día). */
+  var DIA_SEL=null,DIA_DENTRO=false;
   /* Hasta que llegan las biografías no se enseña el personaje del día: si se pintaba antes, salía uno y, al llegar las biografías,
      «saltaba» a otro (se prefiere a quien tiene biografía). Si tardan demasiado (6 s), se muestra el que toque y ya no cambia. */
   function esperaBios(){
@@ -1060,12 +1064,17 @@ return s;
     if(BIOS_OK||DIA_ESPERA)DIA[tab]={k:k,id:e2.rec.id};          /* hasta que llegan las biografías no se fija, para poder elegir a alguien que tenga */
     return e2;
   }
-  function pintarDia(tab){
+  function pintarDia(tab,dentro){
     var b=$('heroDia');if(!b)return;
+    if(dentro!==undefined||!tab){DIA_DENTRO=!!dentro&&!!tab;DIA_SEL=null;var gu=document.querySelector('.guia');if(gu)gu.style.display=DIA_DENTRO?'none':'';}   /* dentro de una categoría o un territorio no sale la abeja */   /* navegación nueva: se olvida la persona elegida */
     DIA_TAB=tab||null;
-    var e=(tab&&!esperaBios())?personajeDelDia(tab):null;
+    var e=null,sel=false;
+    if(tab&&DIA_SEL){
+      var g=poolDia(tab).vistos[DIA_SEL.id];
+      e=g||{rec:DIA_SEL,reinados:(DIA_SEL.reino?[DIA_SEL]:[])};sel=true;
+    }else if(tab&&!DIA_DENTRO&&!esperaBios())e=personajeDelDia(tab);
     if(!e){b.hidden=true;DIA_REC=null;b.className='dia';return;}
-    var r=e.rec,abre=(tab==='reyes');DIA_REC=r;
+    var r=e.rec,abre=(tab==='reyes'&&!sel);DIA_REC=r;
     var sub=tab==='reyes'
       ?e.reinados.map(function(x){return x.titulo+' de '+cap(x.reino)+' ('+(x.desde===x.hasta?x.desde:x.desde+'–'+x.hasta)+')';}).join(' · ')
       :((r.cats&&r.cats.length)?r.cats.join(' · '):'');
@@ -1074,22 +1083,31 @@ return s;
     var bioH=bio?'<div class="dia-bio"><div class="dia-bio-t" tabindex="0" role="region" aria-label="Biografía de '+esc(r.nombre)+'">'+bioHTML(bio.texto)+'</div>'+(fu.length?'<div class="dia-bio-f">'+esc(fu.join(' · '))+'</div>':'')+'</div>'
       :(BIOS_OK?'<div class="dia-bio"><div class="dia-bio-t"><p><i>Todavía no hay biografía de este personaje.</i></p></div></div>':'');
     b.className='dia'+(abre?' abre':'');
-    b.innerHTML='<span class="dia-foto"'+(abre?' role="button" tabindex="0" aria-label="Abrir la ficha de '+esc(r.nombre)+'"':'')+'>'+fotoHTML(r.foto,r.nombre)+'</span><span class="dia-txt"><span class="dia-etq">Personaje del día</span><span class="dia-nom">'+esc(r.nombre)+'</span>'+(sub?'<span class="dia-reino">'+esc(sub)+'</span>':'')+(v?'<span class="dia-vida">Vida: '+esc(v)+'</span>':'')+'</span>'+bioH;
+    b.innerHTML='<span class="dia-foto"'+(abre?' role="button" tabindex="0" aria-label="Abrir la ficha de '+esc(r.nombre)+'"':'')+'>'+fotoHTML(r.foto,r.nombre)+'</span><span class="dia-txt">'+(sel?'':'<span class="dia-etq">Personaje del día</span>')+'<span class="dia-nom">'+esc(r.nombre)+'</span>'+(sub?'<span class="dia-reino">'+esc(sub)+'</span>':'')+(v?'<span class="dia-vida">Vida: '+esc(v)+'</span>':'')+(sel&&puedeGestionarFicha()?'<button type="button" class="pill dia-ver"><i class="fa-solid fa-id-card" aria-hidden="true"></i> Ver ficha completa</button>':'')+'</span>'+bioH;
     b.hidden=false;
   }
   /* Repinta el personaje del día en la pestaña donde esté (al llegar las biografías, al cambiar una foto…) */
   function refrescaDia(){if(CARGADO&&DIA_TAB)pintarDia(DIA_TAB);}
   /* Solo en Monarcas y Jefes se abre la ficha (foto, nombre o «Ver ficha»); en Personajes no hace nada, y tocar la biografía tampoco */
   $('heroDia').addEventListener('click',function(ev){
-    if(DIA_TAB!=='reyes'||!DIA_REC)return;
+    if(!DIA_REC)return;
+    if(ev.target.closest&&ev.target.closest('.dia-ver')){abrirFicha(DIA_REC);return;}   /* ficha completa (editar biografía, foto, abrir en el árbol…) */
+    if(DIA_TAB!=='reyes'||DIA_SEL)return;
     if(ev.target.closest&&ev.target.closest('.dia-bio'))return;
     abrirFicha(DIA_REC);
   });
   $('heroDia').addEventListener('keydown',function(ev){
-    if(DIA_TAB!=='reyes'||!DIA_REC||(ev.key!=='Enter'&&ev.key!==' '))return;
+    if(DIA_TAB!=='reyes'||DIA_SEL||!DIA_REC||(ev.key!=='Enter'&&ev.key!==' '))return;
     if(!(ev.target.classList&&ev.target.classList.contains('dia-foto')))return;
     ev.preventDefault();abrirFicha(DIA_REC);
   });
+
+  /* Elegir a alguien en una galería: en vez de abrir la ficha, se enseña arriba como el personaje del día */
+  function elegirPersona(r){
+    if(!r||!DIA_TAB)return;
+    DIA_SEL=r;pintarDia(DIA_TAB);
+    window.scrollTo({top:0,behavior:'smooth'});
+  }
 
   /* ===== Reyes: página de un reino (enlace #reino/<nombre>) ===== */
   /* Cronista o archivero: si la app expone linajesEsCronistaOArchivero() manda ese perfil; si no, se mantienen los permisos anteriores. */
@@ -2294,7 +2312,7 @@ return s;
   }
 
   /* ===== Eventos ===== */
-  function clickRetrato(t){var r=t.closest&&t.closest('.retrato');if(r&&GAL[+r.getAttribute('data-i')]){abrirFicha(GAL[+r.getAttribute('data-i')]);return true;}return false;}
+  function clickRetrato(t){var r=t.closest&&t.closest('.retrato');if(r&&GAL[+r.getAttribute('data-i')]){elegirPersona(GAL[+r.getAttribute('data-i')]);return true;}return false;}
   $('reyesCont').addEventListener('click',function(ev){
     var t=ev.target,c=t.closest&&t.closest('.cel[data-reino],.azulejo');
     if(c){if(REINO_ACTUAL===null)POS.reyes=window.pageYOffset;irHash('reino/'+slug(c.getAttribute('data-reino')));return;}
