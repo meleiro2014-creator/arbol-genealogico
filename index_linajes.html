@@ -97,6 +97,8 @@ nav button{padding:8px 14px}
 .retrato .pie{font-size:13px;line-height:1.25}
 .retrato .pie b{display:block;font-family:Georgia,'Times New Roman',serif;font-weight:700;font-size:14px;line-height:1.2}
 .retrato .pie small{color:var(--muted);font-size:11.5px}
+.retrato.sel .foto{border-color:var(--accent);border-width:2.5px;box-shadow:0 0 0 3px rgba(200,150,40,.35),0 8px 16px rgba(0,0,0,.16)}
+.retrato.sel .pie b{color:var(--accent)}
 .retrato.sinbio .foto{border-color:#D23B3B;box-shadow:0 0 0 2px rgba(210,59,59,.28)}
 .retrato.sinbio .pie b{color:#D23B3B}
 .retrato .pie .falta{display:block;margin-top:2px;color:#D23B3B;font-size:11px;font-weight:700}
@@ -183,7 +185,11 @@ nav button{padding:8px 14px}
 .dia-bio-t li{position:relative;padding-left:20px;margin-bottom:3px}
 .dia-bio-t li::before{content:'';position:absolute;left:3px;top:.62em;width:6px;height:6px;background:var(--accent);transform:rotate(45deg)}
 .dia-bio-f{font-family:var(--serif);font-style:italic;font-size:13px;color:var(--muted);margin-top:8px}
-@media(max-width:640px){.dia{flex-direction:column;text-align:center;gap:14px}.dia-foto{width:min(230px,62vw)}}
+.dia.sel{position:relative}
+.dia-x{position:absolute;top:-8px;right:0;z-index:1;width:34px;height:34px;border-radius:50%;border:1.5px solid var(--border);background:var(--card);color:var(--text);font-size:20px;line-height:1;cursor:pointer;padding:0}
+.dia-x:hover,.dia-x:focus-visible{border-color:var(--accent);color:var(--accent);outline:none}
+@media(max-width:640px){.dia{flex-direction:column;text-align:center;gap:14px}.dia-foto{width:min(230px,62vw)}
+  .dia.sel{margin-top:14px;gap:10px}.dia.sel .dia-foto{width:min(130px,34vw)}.dia.sel .dia-nom{font-size:22px;margin:4px 0 4px}.dia.sel .dia-reino{font-size:15px}.dia.sel .dia-bio-t{max-height:min(24vh,170px);font-size:15px}}
 @media (prefers-reduced-motion:reduce){.dia-foto{transition:none}}
 @media (prefers-reduced-motion:reduce){.guia-abeja,.guia-abeja.zumba,.cel{animation:none}}
 
@@ -747,7 +753,7 @@ return s;
     var av=!!marca&&avisaBio();
     return lista.map(function(r,i){
       var p=pie(r),sb=av&&sinBio(r);
-      return '<button type="button" class="retrato'+(sb?' sinbio':'')+'" data-i="'+i+'"><span class="foto">'+fotoHTML(r.foto,r.nombre)+'</span><span class="pie"><b>'+esc(r.nombre||('Ficha '+r.id))+'</b>'+(p?'<small>('+esc(p)+')</small>':'')+(sb?'<span class="falta"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Sin biografía</span>':'')+'</span></button>';
+      return '<button type="button" class="retrato'+(sb?' sinbio':'')+(DIA_SEL&&r.id===DIA_SEL.id?' sel':'')+'" data-i="'+i+'"><span class="foto">'+fotoHTML(r.foto,r.nombre)+'</span><span class="pie"><b>'+esc(r.nombre||('Ficha '+r.id))+'</b>'+(p?'<small>('+esc(p)+')</small>':'')+(sb?'<span class="falta"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Sin biografía</span>':'')+'</span></button>';
     }).join('');
   }
   /* Icono de categoría: se guarda en la misma carpeta de escudos de Drive, como «cat-<nombre>.png». Va por el NOMBRE de la categoría:
@@ -806,7 +812,7 @@ return s;
   }
   $('dlg').addEventListener('close',function(){
     if($('dlg').open)return;   /* se cerró para abrir otra ficha */
-    if(/^#persona\//.test(location.hash)&&HASH_BASE){try{history.replaceState(null,'',location.pathname+location.search+'#'+HASH_BASE);}catch(e){}}
+    if(/^#persona\//.test(location.hash)&&HASH_BASE&&!DIA_SEL){try{history.replaceState(null,'',location.pathname+location.search+'#'+HASH_BASE);}catch(e){}}
   });
   function render(){
     var pt=(location.hash||'#personajes').slice(1).split('/'),v=pt[0];
@@ -1028,7 +1034,7 @@ return s;
   var DIA={reyes:{k:0,id:null},personajes:{k:0,id:null}},DIA_REC=null,DIA_TAB=null,DIA_ESPERA=false,DIA_TIMER=null;
   /* DIA_SEL: persona elegida en una galería (se enseña en la cabecera, con el mismo aspecto que el personaje del día).
      DIA_DENTRO: se está dentro de una categoría o de un territorio (ahí no sale el personaje del día). */
-  var DIA_SEL=null,DIA_DENTRO=false;
+  var DIA_SEL=null,DIA_DENTRO=false,DIA_Y=null;   /* DIA_Y: dónde estaba la galería al elegir, para volver ahí al quitar la persona */
   /* Hasta que llegan las biografías no se enseña el personaje del día: si se pintaba antes, salía uno y, al llegar las biografías,
      «saltaba» a otro (se prefiere a quien tiene biografía). Si tardan demasiado (6 s), se muestra el que toque y ya no cambia. */
   function esperaBios(){
@@ -1074,7 +1080,7 @@ return s;
       e=g||{rec:DIA_SEL,reinados:(DIA_SEL.reino?[DIA_SEL]:[])};sel=true;
     }else if(tab&&!DIA_DENTRO&&!esperaBios())e=personajeDelDia(tab);
     if(!e){b.hidden=true;DIA_REC=null;b.className='dia';return;}
-    var r=e.rec,abre=(tab==='reyes'&&!sel);DIA_REC=r;
+    var r=e.rec,abre=false;DIA_REC=r;
     var sub=tab==='reyes'
       ?e.reinados.map(function(x){return x.titulo+' de '+cap(x.reino)+' ('+(x.desde===x.hasta?x.desde:x.desde+'–'+x.hasta)+')';}).join(' · ')
       :((r.cats&&r.cats.length)?r.cats.join(' · '):'');
@@ -1082,31 +1088,47 @@ return s;
     if(bio&&bio.fuente)fu.push('Fuente: '+bio.fuente);
     var bioH=bio?'<div class="dia-bio"><div class="dia-bio-t" tabindex="0" role="region" aria-label="Biografía de '+esc(r.nombre)+'">'+bioHTML(bio.texto)+'</div>'+(fu.length?'<div class="dia-bio-f">'+esc(fu.join(' · '))+'</div>':'')+'</div>'
       :(BIOS_OK?'<div class="dia-bio"><div class="dia-bio-t"><p><i>Todavía no hay biografía de este personaje.</i></p></div></div>':'');
-    b.className='dia'+(abre?' abre':'');
-    b.innerHTML='<span class="dia-foto"'+(abre?' role="button" tabindex="0" aria-label="Abrir la ficha de '+esc(r.nombre)+'"':'')+'>'+fotoHTML(r.foto,r.nombre)+'</span><span class="dia-txt">'+(sel?'':'<span class="dia-etq">Personaje del día</span>')+'<span class="dia-nom">'+esc(r.nombre)+'</span>'+(sub?'<span class="dia-reino">'+esc(sub)+'</span>':'')+(v?'<span class="dia-vida">Vida: '+esc(v)+'</span>':'')+(sel&&puedeGestionarFicha()?'<button type="button" class="pill dia-ver"><i class="fa-solid fa-id-card" aria-hidden="true"></i> Ver ficha completa</button>':'')+'</span>'+bioH;
+    b.className='dia'+(sel?' sel':'');
+    b.innerHTML=(sel?'<button type="button" class="dia-x" aria-label="Quitar a '+esc(r.nombre)+' de la cabecera" title="Cerrar">×</button>':'')+'<span class="dia-foto"'+(abre?' role="button" tabindex="0" aria-label="Abrir la ficha de '+esc(r.nombre)+'"':'')+'>'+fotoHTML(r.foto,r.nombre)+'</span><span class="dia-txt">'+(sel?'':'<span class="dia-etq">Personaje del día</span>')+'<span class="dia-nom">'+esc(r.nombre)+'</span>'+(sub?'<span class="dia-reino">'+esc(sub)+'</span>':'')+(v?'<span class="dia-vida">Vida: '+esc(v)+'</span>':'')+(puedeGestionarFicha()?'<button type="button" class="pill dia-ver"><i class="fa-solid fa-id-card" aria-hidden="true"></i> Ver ficha completa</button>':'')+'</span>'+bioH;
     b.hidden=false;
   }
   /* Repinta el personaje del día en la pestaña donde esté (al llegar las biografías, al cambiar una foto…) */
   function refrescaDia(){if(CARGADO&&DIA_TAB)pintarDia(DIA_TAB);}
   /* Solo en Monarcas y Jefes se abre la ficha (foto, nombre o «Ver ficha»); en Personajes no hace nada, y tocar la biografía tampoco */
   $('heroDia').addEventListener('click',function(ev){
-    if(!DIA_REC)return;
-    if(ev.target.closest&&ev.target.closest('.dia-ver')){abrirFicha(DIA_REC);return;}   /* ficha completa (editar biografía, foto, abrir en el árbol…) */
-    if(DIA_TAB!=='reyes'||DIA_SEL)return;
-    if(ev.target.closest&&ev.target.closest('.dia-bio'))return;
-    abrirFicha(DIA_REC);
-  });
-  $('heroDia').addEventListener('keydown',function(ev){
-    if(DIA_TAB!=='reyes'||DIA_SEL||!DIA_REC||(ev.key!=='Enter'&&ev.key!==' '))return;
-    if(!(ev.target.classList&&ev.target.classList.contains('dia-foto')))return;
-    ev.preventDefault();abrirFicha(DIA_REC);
+    var t=ev.target;if(!t.closest)return;
+    if(t.closest('.dia-x')){quitarElegida();return;}
+    if(DIA_REC&&t.closest('.dia-ver'))abrirFicha(DIA_REC);   /* ficha completa (editar biografía, foto, abrir en el árbol…) */
   });
 
   /* Elegir a alguien en una galería: en vez de abrir la ficha, se enseña arriba como el personaje del día */
+  function baseActual(){
+    if(DIA_TAB==='reyes')return REINO_ACTUAL!==null?'reino/'+slug(REINO_ACTUAL):'reyes';
+    var cl=$('galCat')?$('personajesCont').dataset.cat:null;
+    return cl?'personajes/'+slug(cl):'personajes';
+  }
+  function marcaSel(){
+    var id=DIA_SEL&&DIA_SEL.id;
+    Array.prototype.forEach.call(document.querySelectorAll('.retrato'),function(el){
+      var r=GAL[+el.getAttribute('data-i')];
+      el.classList.toggle('sel',!!(id&&r&&r.id===id));
+    });
+  }
   function elegirPersona(r){
     if(!r||!DIA_TAB)return;
-    DIA_SEL=r;pintarDia(DIA_TAB);
+    if(!DIA_SEL)DIA_Y=window.pageYOffset;
+    if(!/^#persona\//.test(location.hash))HASH_BASE=baseActual();
+    DIA_SEL=r;pintarDia(DIA_TAB);marcaSel();
+    /* la dirección recuerda a quién se ve (sin repintar la galería): al recargar o compartir el enlace sale la misma persona */
+    try{history.replaceState(null,'',location.pathname+location.search+'#persona/'+encodeURIComponent(r.id));}catch(e){}
     window.scrollTo({top:0,behavior:'smooth'});
+  }
+  function quitarElegida(){
+    if(!DIA_SEL)return;
+    var y=DIA_Y;DIA_SEL=null;DIA_Y=null;
+    if(/^#persona\//.test(location.hash)&&HASH_BASE){try{history.replaceState(null,'',location.pathname+location.search+'#'+HASH_BASE);}catch(e){}}
+    pintarDia(DIA_TAB);marcaSel();
+    if(y!==null)irA(y);
   }
 
   /* ===== Reyes: página de un reino (enlace #reino/<nombre>) ===== */
