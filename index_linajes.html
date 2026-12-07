@@ -830,7 +830,7 @@ return s;
     pedirEscudos();   /* los escudos solo se descargan al entrar en Reyes */
   }
   window.addEventListener('hashchange',render);
-  botones.forEach(function(b){b.addEventListener('click',function(){irHash(b.dataset.view);});});
+  botones.forEach(function(b){b.addEventListener('click',function(){POS[b.dataset.view]=null;irHash(b.dataset.view);});});
 
   /* ===== Estirpe: abanico de 16 apellidos y cronología de cada uno ===== */
   var EST_P=null,EST_OTRO=null;
@@ -871,11 +871,30 @@ return s;
     $('estOtro').addEventListener('click',function(){estElegir(c);});
     var n=0;for(var k=16;k<32;k++)if(a[k])n++;var g=$('guiaTxt');if(g){g.dataset.v='';g.textContent=n?'Aquí están tus '+n+' apellidos de hace cuatro generaciones. Toca uno y subo contigo por su estirpe.':'Aún no conozco a tus tatarabuelos en el árbol; añádelos y aquí aparecerán tus apellidos.';}
   }
+  /* Año de nacimiento: el real; si no se conoce, el calculado de la ficha (ANOCALC) y, si tampoco, una estimación por los hijos (−30 años el padre, −26 la madre),
+     por los padres (+30) o por el año de fallecimiento (−60). Devuelve {v:año, est:true si es estimado} o null. */
+  var EST_H=null;
+  function estHijos(){
+    if(EST_H)return EST_H;EST_H={};
+    Object.keys(EST_P).forEach(function(k){var p=EST_P[k];['PADRE','MADRE'].forEach(function(f){var q=String(p[f]==null?'':p[f]);if(q&&EST_P[q])(EST_H[q]=EST_H[q]||[]).push({p:p,f:f});});});
+    return EST_H;
+  }
+  function estAnioDe(id){
+    var p=EST_P[id];if(!p)return null;
+    var nc=entero(p.NACA);if(nc!==null)return{v:nc,est:false};
+    var ac=entero(p.ANOCALC);if(ac!==null)return{v:ac,est:true};
+    var best=null;(estHijos()[id]||[]).forEach(function(h){var y=entero(h.p.NACA);if(y===null)y=entero(h.p.ANOCALC);if(y!==null){var e=y-(h.f==='PADRE'?30:26);if(best===null||e<best)best=e;}});
+    if(best!==null)return{v:best,est:true};
+    var ys=[];estPadres(id).forEach(function(x){if(x){var y=entero(EST_P[x].NACA);if(y===null)y=entero(EST_P[x].ANOCALC);if(y!==null)ys.push(y);}});
+    if(ys.length)return{v:Math.min.apply(null,ys)+30,est:true};
+    var d=entero(p.DEFA);if(d!==null)return{v:d-60,est:true};
+    return null;
+  }
   function estLineaVista(c,yo,a,sl){
     var gi=-1,i;for(i=16;i<32;i++){if(a[i]&&slug(estApe(a[i]))===sl){gi=i;break;}}
     if(gi<0){irHash('estirpe');return;}
     var S=sin(estApe(a[gi])),nom=estApe(a[gi]),col=estColores(a)[S]||'#C4653A',vistos={},nodos=[];
-    function add(id,d,via,hijo){if(vistos[id])return;vistos[id]=1;var p=EST_P[id];var nc=entero(p.NACA);nodos.push({id:id,p:p,d:d,via:via||0,hijo:hijo||null,nac:nc,est:nc===null?entero(p.ANOCALC):null,def:entero(p.DEFA)});}
+    function add(id,d,via,hijo){if(vistos[id])return;vistos[id]=1;var p=EST_P[id];var nc=entero(p.NACA);nodos.push({id:id,p:p,d:d,via:via||0,hijo:hijo||null,nac:nc,est:nc===null?(function(){var e=estAnioDe(id);return e?e.v:null;})():null,def:entero(p.DEFA)});}
     add(yo,0,0);
     for(i=16;i<32;i++){if(!a[i]||sin(estApe(a[i]))!==S)continue;var x=i,pat=false;
       /* de la bisabuela/o hacia ti: entra quien lleva el apellido (o una variante) y también quien enlaza por línea paterna, para no cortar la cadena */
@@ -886,8 +905,9 @@ return s;
     var h='<div class="est-cab"><button type="button" class="pill" id="estVolver"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Mis apellidos</button><h2 style="color:'+col+'">'+esc(nom)+'</h2><p>'+nodos.length+' personas · '+(maxd+1)+' generaciones'+(viejo?' · desde '+viejo.nac:'')+'</p></div><ol class="est-linea" style="--c:'+col+'">';
     /* solo el cónyuge que es el otro progenitor del siguiente eslabón de la cadena */
     function cony(n){if(!n.hijo||!vistos[n.hijo])return '';var pr=estPadres(n.hijo),oid=pr[0]===n.id?pr[1]:(pr[1]===n.id?pr[0]:null),op=oid?EST_P[oid]:null;if(!op)return '';var an=aniosTxt(entero(op.NACA),entero(op.DEFA),String(op.FALLECIDO)==='0');return '<span class="est-cony" data-c="'+esc(oid)+'">⚭ '+esc(nombreDe(op))+(an?' · '+esc(an):'')+'</span>';}
-    nodos.forEach(function(n){var p=n.p,v=String(p.FALLECIDO)==='0',an=aniosTxt(n.nac!==null?n.nac:(n.est!==null?'c. '+n.est:null),n.def,v),lu=String(p.LUGARNAC||'').split(',')[0].trim();
-      h+='<li class="est-nodo"><span class="est-anio">'+(n.nac!==null?n.nac:(n.est!==null?'<i title="Año estimado">c. '+n.est+'</i>':'¿?'))+'</span><span class="est-punto"></span><button type="button" class="est-card" data-id="'+esc(n.id)+'">'+(imgOk(p.FOTO)?'<span class="est-foto">'+fotoHTML(p.FOTO,nombreDe(p))+'</span>':'')+'<span class="est-tx"><b>'+esc(nombreDe(p)||('Ficha '+n.id))+'</b>'+(n.id===yo?' <em>(tú)</em>':'')+(n.via===2?' <em>(por línea paterna)</em>':'')+'<small>'+esc([an,lu].filter(Boolean).join(' · '))+'</small>'+cony(n)+'<span class="est-firma"></span></span></button></li>';});
+    nodos.forEach(function(n){var p=n.p,v=String(p.FALLECIDO)==='0',an=aniosTxt(n.nac!==null?n.nac:n.est,n.def,v),lu=String(p.LUGARNAC||'').split(',')[0].trim();
+      if(sin(lu).trim()===S)lu='';   /* en la estirpe Ulloa no se repite «Ulloa» en cada tarjeta */
+      h+='<li class="est-nodo"><span class="est-anio">'+(n.nac!==null?n.nac:(n.est!==null?'<i title="Año estimado">'+n.est+'</i>':'¿?'))+'</span><span class="est-punto"></span><button type="button" class="est-card" data-id="'+esc(n.id)+'">'+(imgOk(p.FOTO)?'<span class="est-foto">'+fotoHTML(p.FOTO,nombreDe(p))+'</span>':'')+'<span class="est-tx"><b>'+esc(nombreDe(p)||('Ficha '+n.id))+'</b>'+(n.id===yo?' <em>(tú)</em>':'')+(n.via===2?' <em>(por línea paterna)</em>':'')+'<small>'+esc([an,lu].filter(Boolean).join(' · '))+'</small>'+cony(n)+'<span class="est-firma"></span></span></button></li>';});
     c.innerHTML=h+'</ol>';estFirmas(c);
     c.querySelectorAll('.est-cony').forEach(function(sp){sp.addEventListener('click',function(e){e.stopPropagation();var q=EST_P[sp.dataset.c];if(!q)return;abrirFicha({id:sp.dataset.c,nombre:nombreDe(q),foto:q.FOTO,nac:entero(q.NACA),def:entero(q.DEFA),vivo:String(q.FALLECIDO)==='0'});});});
     $('estVolver').addEventListener('click',function(){irHash('estirpe');});
@@ -976,7 +996,11 @@ return s;
     var l=REINOS[n],k=l.length,s=span(l),tx=k+(k===1?' persona':' personas'),sg=rangoSiglos(s.a,s.b);
     return '<button type="button" class="cel'+(QUIETO?' quieta':'')+'" style="animation-delay:'+(i*45)+'ms" data-reino="'+esc(n)+'" title="'+esc(cap(n)+' · '+sg)+'" aria-label="'+esc(cap(n)+', '+tx+', '+sg)+'"><span class="cel-hex"><span class="cel-in esc"></span><span class="cel-esc">'+escudoHTML(n)+'</span><span class="cel-nom"><b>'+esc(cap(n))+'</b><small>'+tx+'</small></span></span></button>';
   }
+  /* Posición de la portada (panal) al entrar en un territorio o categoría: al volver con «Territorios»/«Categorías» se regresa a ese punto, no al principio */
+  var POS={reyes:null,personajes:null};
+  function irA(y){window.scrollTo(0,y);if(window.pageYOffset<y-2)requestAnimationFrame(function(){window.scrollTo(0,y);});}
   function pintarReinos(sinScroll){
+    var venia=REINO_ACTUAL!==null,volver=(venia&&POS.reyes!==null)?POS.reyes:null;
     REINO_ACTUAL=null;
     var cont=$('reyesCont'),nombres=Object.keys(REINOS);
     if(!nombres.length){
@@ -995,7 +1019,8 @@ return s;
       h+='<div class="panal">'+panalFilas(lista.map(function(nm){return celdaReino(nm,n++);}),cols)+'</div>';
     });
     cont.innerHTML=h+'<p class="res panal-n">'+nombres.length+(nombres.length===1?' territorio':' territorios')+' en la galería</p>';
-    if(!sinScroll)window.scrollTo(0,0);
+    if(volver!==null){irA(volver);POS.reyes=null;}
+    else if(!sinScroll)window.scrollTo(0,0);
   }
 
   /* ===== Cabecera de Reyes: «personaje del día» (un rey distinto cada día, el mismo todo el día) ===== */
@@ -1288,6 +1313,7 @@ return s;
     return '<button type="button" class="cel'+(QUIETO?' quieta':'')+'" style="animation-delay:'+(n*45)+'ms" data-cat="'+esc(slug(x.cat.clave))+'" aria-label="'+esc(x.cat.plural+', '+nPers(k)+(nb?', '+nb+' sin biografía':'')+(nf?', '+nf+' sin foto':''))+'"><span class="cel-hex"><span class="cel-in esc"></span><span class="cel-esc">'+iconoCatHTML(x.cat)+'</span><span class="cel-nom"><b>'+esc(x.cat.plural)+'</b><small>'+nPers(k)+'</small></span></span>'+(nb?'<span class="insig" title="'+nb+' sin biografía"><i class="fa-solid fa-book-open" aria-hidden="true"></i>'+nb+'</span>':'')+(nf?'<span class="insig foto" title="'+nf+' sin foto"><i class="fa-solid fa-camera" aria-hidden="true"></i>'+nf+'</span>':'')+'</button>';
   }
   function pintarPortadaPers(){
+    var volver=($('galCat')&&POS.personajes!==null)?POS.personajes:null;
     var cont=$('personajesCont'),cats=CAT_LISTA.filter(function(x){return x.personas.length;}),cols=panalCols(),filas='',n=0;
     PANAL_COLS=cols;
     var conCat=CAT_LISTA.some(function(x){return x.cat!==OTROS&&x.personas.length;});
@@ -1296,7 +1322,7 @@ return s;
     cont.innerHTML='<div id="tilesCat" class="panal">'+filas+'</div><p class="res panal-n">'+nPers(PERS.length)+' en la galería</p>'+
       (hayIns?'<p class="res ley-ins">'+(avisaBio()?'<span class="bio"><i class="fa-solid fa-book-open" aria-hidden="true"></i> sin biografía</span>':'')+(avisaFoto()?'<span class="fot"><i class="fa-solid fa-camera" aria-hidden="true"></i> sin foto</span>':'')+'</p>':'')+
       (conCat?'':'<p class="ayuda-cat">Para que un personaje aparezca en una categoría, en su ficha pulsa «Editar» en Etiquetas, elige la categoría en la lista (Santo, Escritor…) y pulsa <b>Marcar como personaje relevante</b>. Si encaja en varias, repítelo con cada una. Sin categoría irá a «Otros personajes».</p>');
-    window.scrollTo(0,0);
+    if(volver!==null){irA(volver);POS.personajes=null;}else window.scrollTo(0,0);
   }
   var rsT;
   window.addEventListener('resize',function(){clearTimeout(rsT);rsT=setTimeout(function(){
@@ -2213,14 +2239,14 @@ return s;
     return cargarLotes(enPers?ca.concat(re):re.concat(ca));
   }
   /* Con caché salen al instante; Drive los renueva por detrás. Además se precargan unos segundos después de arrancar. */
-  var ESC_PEDIDOS=false;
+  var ESC_PEDIDOS=false,ESC_BARRA=false;   /* ESC_BARRA: la barra con la abeja la está usando la carga de escudos */
   function pedirEscudos(silencioso){
     cargarCacheEscudos();
     if(ESC_PEDIDOS||!CARGADO||DRIVE===false)return;
     ESC_PEDIDOS=true;
     var barra=silencioso!==true&&!REFRESCANDO&&(location.hash||'#personajes').indexOf('#personajes')!==0&&!Object.keys(ESCUDOS).length;
-    if(barra){$('actTxt').textContent='Cargando los escudos…';$('actBee').innerHTML=barraAbeja();$('actBar').hidden=false;}
-    cargarEscudos().catch(function(){}).then(function(){if(barra&&!REFRESCANDO){$('actBee').innerHTML='';$('actBar').hidden=true;}});
+    if(barra){ESC_BARRA=true;$('actTxt').textContent='Cargando los escudos…';$('actBee').innerHTML=barraAbeja();$('actBar').hidden=false;}
+    cargarEscudos().catch(function(){}).then(function(){if(barra){ESC_BARRA=false;if(!REFRESCANDO){$('actBee').innerHTML='';$('actBar').hidden=true;}}});
   }
   function guardarEscudo(n,d){
     var o=opener_();
@@ -2271,7 +2297,7 @@ return s;
   function clickRetrato(t){var r=t.closest&&t.closest('.retrato');if(r&&GAL[+r.getAttribute('data-i')]){abrirFicha(GAL[+r.getAttribute('data-i')]);return true;}return false;}
   $('reyesCont').addEventListener('click',function(ev){
     var t=ev.target,c=t.closest&&t.closest('.cel[data-reino],.azulejo');
-    if(c){irHash('reino/'+slug(c.getAttribute('data-reino')));return;}
+    if(c){if(REINO_ACTUAL===null)POS.reyes=window.pageYOffset;irHash('reino/'+slug(c.getAttribute('data-reino')));return;}
     if(t.closest&&t.closest('#btnReinos')){irHash('reyes');return;}
     if(t.closest&&t.closest('#btnEscudo')){$('fileEscudo').click();return;}
     clickRetrato(t);
@@ -2283,7 +2309,7 @@ return s;
   });
   $('personajesCont').addEventListener('click',function(ev){
     var t=ev.target,c=t.closest&&t.closest('.cel[data-cat]');
-    if(c){irHash('personajes/'+c.getAttribute('data-cat'));return;}
+    if(c){if(!$('galCat'))POS.personajes=window.pageYOffset;irHash('personajes/'+c.getAttribute('data-cat'));return;}
     if(t.closest&&t.closest('#btnCats')){irHash('personajes');return;}
     if(t.closest&&t.closest('#btnIco')){$('fileIco').click();return;}
     clickRetrato(t);
@@ -2355,7 +2381,7 @@ return s;
       cargarGruposReinos();cargarCategoriasPersonajes();
       var avisa=esGestor()!==false;
       if(avisa){$('actTxt').textContent='Comprobando biografías…';$('actBee').innerHTML=barraAbeja();$('actBar').hidden=false;}
-      return cargarBiografias().catch(function(){}).then(function(){if(avisa&&!REFRESCANDO&&!ESC_PEDIDOS){$('actBee').innerHTML='';$('actBar').hidden=true;}});
+      return cargarBiografias().catch(function(){}).then(function(){if(avisa&&!REFRESCANDO&&!ESC_BARRA){$('actBee').innerHTML='';$('actBar').hidden=true;}});
     });
   }
   cargarPersonas().then(arranque).catch(function(){CARGADO=true;PERS=[];REINOS={};render();});
