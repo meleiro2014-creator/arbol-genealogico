@@ -396,9 +396,9 @@ button,.pill,.retrato,.cel,.dia{touch-action:manipulation;-webkit-tap-highlight-
 .est-chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:12px 0}.est-chip{border:2px solid var(--c,#cfc4b4);color:var(--text);background:var(--card);border-radius:999px;padding:6px 12px;font:700 13px Lato,sans-serif;min-height:36px;cursor:pointer}.est-chip.est-vacio{border-style:dashed;color:var(--muted);cursor:default}
 .est-otro{text-align:center;margin:8px 0 18px}.est-sel{text-align:center;padding:18px 8px}.est-sel input{width:100%;max-width:360px;margin:10px 0;padding:10px 12px;border:2px solid var(--border);border-radius:10px;font:16px Lato,sans-serif}#estRes{display:flex;flex-direction:column;gap:6px;align-items:center}
 .est-linea{list-style:none;position:relative;max-width:520px;margin:6px auto 30px;padding:0}.est-linea::before{content:'';position:absolute;left:62px;top:0;bottom:0;width:5px;border-radius:3px;background:var(--c)}
-.est-nodo{position:relative;display:flex;align-items:center;gap:0;padding:8px 0}.est-anio{width:52px;text-align:right;font:700 15px var(--serif);color:var(--muted);flex:none}.est-punto{width:17px;height:17px;border-radius:50%;background:var(--card);border:4px solid var(--c);margin:0 8px 0 5px;flex:none;z-index:1}
+.est-nodo{position:relative;display:flex;align-items:center;gap:0;padding:8px 0}.est-anio i{font-weight:400;opacity:.8}.est-anio{width:52px;text-align:right;font:700 15px var(--serif);color:var(--muted);flex:none}.est-punto{width:17px;height:17px;border-radius:50%;background:var(--card);border:4px solid var(--c);margin:0 8px 0 5px;flex:none;z-index:1}
 .est-card{flex:1;min-width:0;display:flex;align-items:center;gap:10px;text-align:left;background:var(--card);border:2px solid var(--border);border-radius:12px;padding:8px 10px;cursor:pointer;font-family:'Lato',sans-serif;color:var(--text)}.est-card:hover{border-color:var(--c)}
-.est-foto{width:46px;height:56px;border-radius:8px;overflow:hidden;flex:none;background:#efe6d8}.est-foto img,.est-foto svg{width:100%;height:100%;object-fit:cover;display:block}.est-tx{display:flex;flex-direction:column;min-width:0}.est-tx b{font:700 15px var(--serif)}.est-tx em{font-style:normal;color:var(--accent);font-size:12px}.est-tx small{color:var(--muted);font-size:12px}
+.est-foto{width:46px;height:56px;border-radius:8px;overflow:hidden;flex:none;background:#efe6d8}.est-foto img,.est-foto svg{width:100%;height:100%;object-fit:cover;display:block}.est-tx{display:flex;flex-direction:column;min-width:0}.est-tx b{font:700 15px var(--serif)}.est-tx em{font-style:normal;color:var(--accent);font-size:12px}.est-firma img{display:block;max-width:150px;max-height:38px;margin-top:3px;mix-blend-mode:multiply;opacity:.9}.est-tx small{color:var(--muted);font-size:12px}
 </style>
 </head>
 <body>
@@ -847,21 +847,22 @@ return s;
     var gi=-1,i;for(i=16;i<32;i++){if(a[i]&&slug(estApe(a[i]))===sl){gi=i;break;}}
     if(gi<0){irHash('estirpe');return;}
     var S=sin(estApe(a[gi])),nom=estApe(a[gi]),col=estColores(a)[S]||'#C4653A',vistos={},nodos=[];
-    function add(id,d){if(vistos[id])return;vistos[id]=1;var p=EST_P[id];nodos.push({id:id,p:p,d:d,nac:entero(p.NACA),def:entero(p.DEFA)});}
+    function add(id,d){if(vistos[id])return;vistos[id]=1;var p=EST_P[id];var nc=entero(p.NACA);nodos.push({id:id,p:p,d:d,nac:nc,est:nc===null?entero(p.ANOCALC):null,def:entero(p.DEFA)});}
     add(yo,0);
     for(i=16;i<32;i++){if(!a[i]||sin(estApe(a[i]))!==S)continue;var x=i;while(x>=1){if(a[x]&&estLleva(a[x],S))add(a[x],Math.floor(Math.log(x)/Math.LN2));x>>=1;}
       var cur=a[i],d=4,n=0;while(n++<40){var pa=estPadres(cur),nx=(pa[0]&&estLleva(pa[0],S))?pa[0]:(pa[1]&&estLleva(pa[1],S))?pa[1]:null;if(!nx||vistos[nx])break;d++;add(nx,d);cur=nx;}}
-    nodos.forEach(function(n){n.k=n.nac!==null?n.nac:(new Date().getFullYear()-30*n.d);});
-    nodos.sort(function(x,y){return y.k-x.k||x.d-y.d;});
+    nodos.sort(function(x,y){return x.d-y.d||(y.nac!==null?y.nac:(y.est||0))-(x.nac!==null?x.nac:(x.est||0));});
     var conAnio=nodos.filter(function(n){return n.nac!==null;}),viejo=conAnio.length?conAnio[conAnio.length-1]:null,maxd=0;nodos.forEach(function(n){if(n.d>maxd)maxd=n.d;});
     var h='<div class="est-cab"><button type="button" class="pill" id="estVolver"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Mis apellidos</button><h2 style="color:'+col+'">'+esc(nom)+'</h2><p>'+nodos.length+' personas · '+(maxd+1)+' generaciones'+(viejo?' · desde '+viejo.nac:'')+'</p></div><ol class="est-linea" style="--c:'+col+'">';
-    nodos.forEach(function(n){var p=n.p,v=String(p.FALLECIDO)==='0',an=aniosTxt(n.nac,n.def,v),lu=String(p.LUGARNAC||'').split(',')[0].trim();
-      h+='<li class="est-nodo"><span class="est-anio">'+(n.nac!==null?n.nac:'¿?')+'</span><span class="est-punto"></span><button type="button" class="est-card" data-id="'+esc(n.id)+'"><span class="est-foto">'+fotoHTML(p.FOTO,nombreDe(p))+'</span><span class="est-tx"><b>'+esc(nombreDe(p)||('Ficha '+n.id))+'</b>'+(n.id===yo?' <em>(tú)</em>':'')+'<small>'+esc([an,lu].filter(Boolean).join(' · '))+'</small></span></button></li>';});
-    c.innerHTML=h+'</ol>';
+    nodos.forEach(function(n){var p=n.p,v=String(p.FALLECIDO)==='0',an=aniosTxt(n.nac!==null?n.nac:(n.est!==null?'c. '+n.est:null),n.def,v),lu=String(p.LUGARNAC||'').split(',')[0].trim();
+      h+='<li class="est-nodo"><span class="est-anio">'+(n.nac!==null?n.nac:(n.est!==null?'<i title="Año estimado">c. '+n.est+'</i>':'¿?'))+'</span><span class="est-punto"></span><button type="button" class="est-card" data-id="'+esc(n.id)+'">'+(imgOk(p.FOTO)?'<span class="est-foto">'+fotoHTML(p.FOTO,nombreDe(p))+'</span>':'')+'<span class="est-tx"><b>'+esc(nombreDe(p)||('Ficha '+n.id))+'</b>'+(n.id===yo?' <em>(tú)</em>':'')+'<small>'+esc([an,lu].filter(Boolean).join(' · '))+'</small><span class="est-firma"></span></span></button></li>';});
+    c.innerHTML=h+'</ol>';estFirmas(c);
     $('estVolver').addEventListener('click',function(){irHash('estirpe');});
     c.querySelectorAll('.est-card').forEach(function(b){b.addEventListener('click',function(){var n=nodos.filter(function(x){return x.id===b.dataset.id;})[0],p=n.p;abrirFicha({id:n.id,nombre:nombreDe(p),foto:p.FOTO,nac:n.nac,def:n.def,vivo:String(p.FALLECIDO)==='0'});});});
     var g=$('guiaTxt');if(g){g.dataset.v='';g.textContent=viejo?'El más antiguo que conozco con '+nom+' es '+nombreDe(viejo.p)+', de '+viejo.nac+'. Toca a quien quieras y abro su ficha.':'Esta estirpe aún no tiene años conocidos; toca a cualquiera y abro su ficha.';}
   }
+  /* Firmas de la carpeta FIRMAS de Drive, vía la app (solo con la app abierta y Drive conectado) */
+  function estFirmas(c){var o=opener_();if(!o||typeof o.firmaCargarIndice!=='function'||typeof o.firmaObtenerUrl!=='function')return;try{o.firmaCargarIndice().then(function(ix){if(!ix)return;c.querySelectorAll('.est-card').forEach(function(b){var id=b.dataset.id;if(!ix[id])return;o.firmaObtenerUrl(id).then(function(u){var s=b.querySelector('.est-firma');if(u&&s)s.innerHTML='<img src="'+u+'" alt="Firma">';}).catch(function(){});});}).catch(function(){});}catch(e){}}
   function pintarEstirpe(sl){var c=$('estirpeCont');c.innerHTML=cargandoHTML('Buscando tus antepasados…');estDatos().then(function(){var yo=estYo();if(!yo){estElegir(c);return;}var a=estAbanico(yo);if(sl)estLineaVista(c,yo,a,sl);else estAbanicoVista(c,yo,a);});}
 
   /* ===== Reyes: portada de reinos, agrupados ===== */
