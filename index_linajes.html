@@ -390,6 +390,15 @@ button,.pill,.retrato,.cel,.dia{touch-action:manipulation;-webkit-tap-highlight-
   .retrato .pie b{font-size:15.5px}
   .retrato .pie small{display:block;font-size:12px;margin-top:2px}
 }
+/* ===== Estirpe ===== */
+.est-cab{text-align:center;margin:6px 0 10px}.est-cab h2{font-size:30px}.est-cab p{color:var(--muted);font-family:var(--serif);font-style:italic;margin-top:2px}.est-cab .pill{margin-bottom:8px}
+.est-fan{display:block;width:100%;max-width:420px;margin:0 auto}.est-g{cursor:pointer}.est-g text{fill:#fff;font:700 9.5px Lato,sans-serif;pointer-events:none}.est-g:hover path,.est-g:focus-visible path{filter:brightness(1.18)}.est-vacio{cursor:default;opacity:.55}
+.est-chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:12px 0}.est-chip{border:2px solid var(--c,#cfc4b4);color:var(--text);background:var(--card);border-radius:999px;padding:6px 12px;font:700 13px Lato,sans-serif;min-height:36px;cursor:pointer}.est-chip.est-vacio{border-style:dashed;color:var(--muted);cursor:default}
+.est-otro{text-align:center;margin:8px 0 18px}.est-sel{text-align:center;padding:18px 8px}.est-sel input{width:100%;max-width:360px;margin:10px 0;padding:10px 12px;border:2px solid var(--border);border-radius:10px;font:16px Lato,sans-serif}#estRes{display:flex;flex-direction:column;gap:6px;align-items:center}
+.est-linea{list-style:none;position:relative;max-width:520px;margin:6px auto 30px;padding:0}.est-linea::before{content:'';position:absolute;left:62px;top:0;bottom:0;width:5px;border-radius:3px;background:var(--c)}
+.est-nodo{position:relative;display:flex;align-items:center;gap:0;padding:8px 0}.est-anio{width:52px;text-align:right;font:700 15px var(--serif);color:var(--muted);flex:none}.est-punto{width:17px;height:17px;border-radius:50%;background:var(--card);border:4px solid var(--c);margin:0 8px 0 5px;flex:none;z-index:1}
+.est-card{flex:1;min-width:0;display:flex;align-items:center;gap:10px;text-align:left;background:var(--card);border:2px solid var(--border);border-radius:12px;padding:8px 10px;cursor:pointer;font-family:'Lato',sans-serif;color:var(--text)}.est-card:hover{border-color:var(--c)}
+.est-foto{width:46px;height:56px;border-radius:8px;overflow:hidden;flex:none;background:#efe6d8}.est-foto img,.est-foto svg{width:100%;height:100%;object-fit:cover;display:block}.est-tx{display:flex;flex-direction:column;min-width:0}.est-tx b{font:700 15px var(--serif)}.est-tx em{font-style:normal;color:var(--accent);font-size:12px}.est-tx small{color:var(--muted);font-size:12px}
 </style>
 </head>
 <body>
@@ -402,6 +411,7 @@ button,.pill,.retrato,.cel,.dia{touch-action:manipulation;-webkit-tap-highlight-
   <nav id="mn" role="tablist" aria-label="Galería de Ilustres">
     <button class="active" role="tab" aria-selected="true" data-view="personajes"><i class="fa-solid fa-user-group" aria-hidden="true"></i> <span class="mh">Personajes</span></button>
     <button role="tab" aria-selected="false" data-view="reyes"><i class="fa-solid fa-landmark" aria-hidden="true"></i> <span class="mh">Monarcas y Jefes</span></button>
+    <button role="tab" aria-selected="false" data-view="estirpe"><i class="fa-solid fa-timeline" aria-hidden="true"></i> <span class="mh">Estirpe</span></button>
   </nav>
   <button type="button" class="nav-hist-btn" id="btnAct" title="Actualizar con los cambios hechos en la app" aria-label="Actualizar con los cambios hechos en la app"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i></button>
 </header>
@@ -432,6 +442,7 @@ button,.pill,.retrato,.cel,.dia{touch-action:manipulation;-webkit-tap-highlight-
     </details>
     <div class="view active" id="v-personajes" role="tabpanel"><div id="personajesCont"></div></div>
     <div class="view" id="v-reyes" role="tabpanel"><div id="reyesCont"></div></div>
+    <div class="view" id="v-estirpe" role="tabpanel"><div id="estirpeCont"></div></div>
   </div>
 </main>
 
@@ -486,7 +497,7 @@ button,.pill,.retrato,.cel,.dia{touch-action:manipulation;-webkit-tap-highlight-
 <script>
 (function(){
   var botones=document.querySelectorAll('#mn button');
-  var ids=['personajes','reyes'];
+  var ids=['personajes','reyes','estirpe'];
   function $(id){return document.getElementById(id);}
 
   /* ===== Utilidades ===== */
@@ -731,7 +742,7 @@ return s;
   function icoCat(c){return '<span class="cat-ico emb"><span class="cat-in">'+emblemaSVG(c)+'</span></span>';}
 
   /* ===== Abeja guía: saluda al Guardián y, al tocarla, le enseña a un ilustre al azar ===== */
-  var SALUDO={personajes:'Bienvenido, Guardián. Toca una celda del panal y te llevo con quienes ilustran tu linaje.',reyes:'Estos son los territorios de tus antepasados (reinos, condados, pueblos…). Toca uno y verás a quienes los gobernaron.'};
+  var SALUDO={estirpe:'Soy tu abeja guía. Aquí ves los apellidos de tus antepasados; elige uno y te llevo por su estirpe, de ti hacia el pasado.',personajes:'Bienvenido, Guardián. Toca una celda del panal y te llevo con quienes ilustran tu linaje.',reyes:'Estos son los territorios de tus antepasados (reinos, condados, pueblos…). Toca uno y verás a quienes los gobernaron.'};
   function saludar(v){var e=$('guiaTxt');if(e&&e.dataset.v!==v){e.dataset.v=v;e.textContent=SALUDO[v];}}
   function iniciarGuia(){
     var b=$('guiaBee');if(!b)return;
@@ -784,6 +795,7 @@ return s;
   function render(){
     var pt=(location.hash||'#personajes').slice(1).split('/'),v=pt[0];
     var enPers=(v==='personajes');
+    if(v==='estirpe'){activarTab('estirpe');saludar('estirpe');if(!CARGADO)return;pintarDia(false);pintarEstirpe(pt[1]?decodeURIComponent(pt[1]):'');return;}
     activarTab(enPers?'personajes':'reyes');
     pintarEtiquetasInformes();
     saludar(enPers?'personajes':'reyes');
@@ -802,6 +814,55 @@ return s;
   }
   window.addEventListener('hashchange',render);
   botones.forEach(function(b){b.addEventListener('click',function(){irHash(b.dataset.view);});});
+
+  /* ===== Estirpe: abanico de 16 apellidos y cronología de cada uno ===== */
+  var EST_P=null,EST_OTRO=null;
+  function leerTodos(){return new Promise(function(res){var r;try{r=indexedDB.open('Genealogia');}catch(e){res([]);return;}r.onupgradeneeded=function(e){try{e.target.transaction.abort();}catch(x){}};r.onerror=r.onblocked=function(){res([]);};r.onsuccess=function(){var db=r.result;if(!db.objectStoreNames.contains('personas')){db.close();res([]);return;}var out=[],c;try{c=db.transaction('personas','readonly').objectStore('personas').openCursor();}catch(e){db.close();res([]);return;}c.onsuccess=function(ev){var cur=ev.target.result;if(cur){if(cur.value)out.push(cur.value);cur.continue();}else{db.close();res(out);}};c.onerror=function(){db.close();res(out);};};});}
+  function estDatos(){if(EST_P)return Promise.resolve(EST_P);var o=opener_();var s=(o&&o.D&&o.D.length)?Promise.resolve(o.D):leerTodos();return s.then(function(a){var m={};a.forEach(function(p){if(p&&p.ID!=null)m[String(p.ID)]=p;});EST_P=m;return m;});}
+  function estYo(){if(EST_OTRO&&EST_P[EST_OTRO])return EST_OTRO;var o=opener_(),id=null;try{if(o&&typeof o.miFichaId==='function')id=o.miFichaId();}catch(e){}if(!id){try{id=localStorage.getItem('lb_yo');}catch(e){}}return id&&EST_P[String(id)]?String(id):null;}
+  function estPadres(id){var p=EST_P[id];if(!p)return[null,null];var a=String(p.PADRE==null?'':p.PADRE),b=String(p.MADRE==null?'':p.MADRE);return[EST_P[a]?a:null,EST_P[b]?b:null];}
+  function estApe(id){var p=EST_P[id];return p?String(p.APELLIDO1||'').trim():'';}
+  function estLleva(id,S){var p=EST_P[id];return !!p&&(sin(p.APELLIDO1).trim()===S||sin(p.APELLIDO2).trim()===S);}
+  function estAbanico(yo){var a=[null,yo];for(var i=2;i<32;i++){var h=a[i>>1];a[i]=h?estPadres(h)[i&1]:null;}return a;}
+  function estColores(a){var m={},n=0;for(var i=16;i<32;i++){var s=a[i]?sin(estApe(a[i])):'';if(s&&!(s in m)){m[s]=n++;}}var t=Math.max(n,1);Object.keys(m).forEach(function(k){m[k]='hsl('+Math.round(m[k]*360/t)+',48%,42%)';});return m;}
+  function estElegir(c){
+    c.innerHTML='<div class="est-sel"><p>¿De quién quieres ver la estirpe?</p><input type="search" id="estBus" placeholder="Escribe un nombre…" autocomplete="off"><div id="estRes"></div></div>';
+    var inp=$('estBus');inp.addEventListener('input',function(){var q=sin(inp.value).trim(),h='';if(q.length>=3){var n=0;Object.keys(EST_P).some(function(k){var p=EST_P[k];if(sin(nombreDe(p)).indexOf(q)>=0){h+='<button type="button" class="pill" data-id="'+esc(k)+'">'+esc(nombreDe(p))+' <small>'+esc(aniosTxt(entero(p.NACA),entero(p.DEFA),false))+'</small></button>';n++;}return n>=8;});}$('estRes').innerHTML=h;});
+    $('estRes').addEventListener('click',function(e){var b=e.target.closest('button[data-id]');if(!b)return;EST_OTRO=b.dataset.id;try{if(!localStorage.getItem('lb_yo'))localStorage.setItem('lb_yo',EST_OTRO);}catch(x){}irHash('estirpe');pintarEstirpe('');});
+  }
+  function estArco(r0,r1,a0,a1){function P(r,a){a=a*Math.PI/180;return(r*Math.cos(a)).toFixed(1)+' '+(r*Math.sin(a)).toFixed(1);}var g=a1-a0>180?1:0;return 'M'+P(r1,a0)+'A'+r1+' '+r1+' 0 '+g+' 1 '+P(r1,a1)+'L'+P(r0,a1)+'A'+r0+' '+r0+' 0 '+g+' 0 '+P(r0,a0)+'Z';}
+  function estAbanicoVista(c,yo,a){
+    var col=estColores(a),R=[22,58,94,130,172],svg='<svg viewBox="-176 -176 352 352" class="est-fan" role="img" aria-label="Tus dieciséis apellidos">',chips='';
+    for(var i=2;i<32;i++){var g=Math.floor(Math.log(i)/Math.LN2),j=i-Math.pow(2,g),sp=360/Math.pow(2,g),a0=-90+j*sp+.4,a1=-90+(j+1)*sp-.4,d=i*Math.pow(2,4-g),dp=a[d>=16&&d<32?d:0]||null,sn=dp?sin(estApe(dp)):'',fill=a[i]&&sn&&col[sn]?col[sn]:'#cfc4b4',s=estArco(R[g-1],R[g],a0,a1);
+      if(g<4){svg+='<path d="'+s+'" fill="'+fill+'" fill-opacity="'+(a[i]?'.55':'.35')+'" stroke="#FBF7F0" stroke-width="1.5"/>';}
+      else{var ap=a[i]?estApe(a[i]):'',mid=(a0+a1)/2,fl=mid>90&&mid<270?180:0;svg+='<g class="est-g'+(ap?'':' est-vacio')+'"'+(ap?' data-s="'+esc(slug(ap))+'" tabindex="0" role="button" aria-label="'+esc(ap)+'"':'')+'><path d="'+s+'" fill="'+fill+'" stroke="#FBF7F0" stroke-width="1.5"/><text transform="rotate('+mid+') translate(151 0) rotate('+fl+')" text-anchor="middle" dominant-baseline="central">'+esc(ap?(ap.length>11?ap.slice(0,10)+'…':ap):'?')+'</text></g>';
+        chips+=ap?'<button type="button" class="est-chip" data-s="'+esc(slug(ap))+'" style="--c:'+fill+'">'+esc(ap)+'</button>':'<span class="est-chip est-vacio">por descubrir</span>';}}
+    svg+='<circle r="21" fill="#fff" stroke="#E8DFD4"/><text text-anchor="middle" dominant-baseline="central" font-size="11" fill="#3D2C1E" font-weight="700">Yo</text></svg>';
+    c.innerHTML='<div class="est-cab"><h2>Tu estirpe</h2><p>'+esc(nombreDe(EST_P[yo]))+' · toca un apellido</p></div>'+svg+'<div class="est-chips">'+chips+'</div><p class="est-otro"><button type="button" class="pill" id="estOtro"><i class="fa-solid fa-user-magnifying-glass" aria-hidden="true"></i> Ver la estirpe de otra persona</button></p>';
+    c.querySelectorAll('[data-s]').forEach(function(e){e.addEventListener('click',function(){irHash('estirpe/'+e.dataset.s);});e.addEventListener('keydown',function(ev){if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();irHash('estirpe/'+e.dataset.s);}});});
+    $('estOtro').addEventListener('click',function(){estElegir(c);});
+    var n=0;for(var k=16;k<32;k++)if(a[k])n++;var g=$('guiaTxt');if(g){g.dataset.v='';g.textContent=n?'Aquí están tus '+n+' apellidos de hace cuatro generaciones. Toca uno y subo contigo por su estirpe.':'Aún no conozco a tus tatarabuelos en el árbol; añádelos y aquí aparecerán tus apellidos.';}
+  }
+  function estLineaVista(c,yo,a,sl){
+    var gi=-1,i;for(i=16;i<32;i++){if(a[i]&&slug(estApe(a[i]))===sl){gi=i;break;}}
+    if(gi<0){irHash('estirpe');return;}
+    var S=sin(estApe(a[gi])),nom=estApe(a[gi]),col=estColores(a)[S]||'#C4653A',vistos={},nodos=[];
+    function add(id,d){if(vistos[id])return;vistos[id]=1;var p=EST_P[id];nodos.push({id:id,p:p,d:d,nac:entero(p.NACA),def:entero(p.DEFA)});}
+    add(yo,0);
+    for(i=16;i<32;i++){if(!a[i]||sin(estApe(a[i]))!==S)continue;var x=i;while(x>=1){if(a[x]&&estLleva(a[x],S))add(a[x],Math.floor(Math.log(x)/Math.LN2));x>>=1;}
+      var cur=a[i],d=4,n=0;while(n++<40){var pa=estPadres(cur),nx=(pa[0]&&estLleva(pa[0],S))?pa[0]:(pa[1]&&estLleva(pa[1],S))?pa[1]:null;if(!nx||vistos[nx])break;d++;add(nx,d);cur=nx;}}
+    nodos.forEach(function(n){n.k=n.nac!==null?n.nac:(new Date().getFullYear()-30*n.d);});
+    nodos.sort(function(x,y){return y.k-x.k||x.d-y.d;});
+    var conAnio=nodos.filter(function(n){return n.nac!==null;}),viejo=conAnio.length?conAnio[conAnio.length-1]:null,maxd=0;nodos.forEach(function(n){if(n.d>maxd)maxd=n.d;});
+    var h='<div class="est-cab"><button type="button" class="pill" id="estVolver"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Mis apellidos</button><h2 style="color:'+col+'">'+esc(nom)+'</h2><p>'+nodos.length+' personas · '+(maxd+1)+' generaciones'+(viejo?' · desde '+viejo.nac:'')+'</p></div><ol class="est-linea" style="--c:'+col+'">';
+    nodos.forEach(function(n){var p=n.p,v=String(p.FALLECIDO)==='0',an=aniosTxt(n.nac,n.def,v),lu=String(p.LUGARNAC||'').split(',')[0].trim();
+      h+='<li class="est-nodo"><span class="est-anio">'+(n.nac!==null?n.nac:'¿?')+'</span><span class="est-punto"></span><button type="button" class="est-card" data-id="'+esc(n.id)+'"><span class="est-foto">'+fotoHTML(p.FOTO,nombreDe(p))+'</span><span class="est-tx"><b>'+esc(nombreDe(p)||('Ficha '+n.id))+'</b>'+(n.id===yo?' <em>(tú)</em>':'')+'<small>'+esc([an,lu].filter(Boolean).join(' · '))+'</small></span></button></li>';});
+    c.innerHTML=h+'</ol>';
+    $('estVolver').addEventListener('click',function(){irHash('estirpe');});
+    c.querySelectorAll('.est-card').forEach(function(b){b.addEventListener('click',function(){var n=nodos.filter(function(x){return x.id===b.dataset.id;})[0],p=n.p;abrirFicha({id:n.id,nombre:nombreDe(p),foto:p.FOTO,nac:n.nac,def:n.def,vivo:String(p.FALLECIDO)==='0'});});});
+    var g=$('guiaTxt');if(g){g.dataset.v='';g.textContent=viejo?'El más antiguo que conozco con '+nom+' es '+nombreDe(viejo.p)+', de '+viejo.nac+'. Toca a quien quieras y abro su ficha.':'Esta estirpe aún no tiene años conocidos; toca a cualquiera y abro su ficha.';}
+  }
+  function pintarEstirpe(sl){var c=$('estirpeCont');c.innerHTML=cargandoHTML('Buscando tus antepasados…');estDatos().then(function(){var yo=estYo();if(!yo){estElegir(c);return;}var a=estAbanico(yo);if(sl)estLineaVista(c,yo,a,sl);else estAbanicoVista(c,yo,a);});}
 
   /* ===== Reyes: portada de reinos, agrupados ===== */
   var GRUPOS_BASE=[{"g":"Península y Baleares › Al-Ándalus","l":["Emirato de Córdoba","Califato de Córdoba"]},{"g":"Península y Baleares › Asturias–León–Castilla","l":["Reino de Asturias","Reino de León","Reino de Galicia","Condado y Reino de Castilla","Reinos de Castilla y León","Asturias","Galicia","León","Castilla","Castilla y León"]},{"g":"Península y Baleares › Navarra","l":["Reino de Pamplona","Reino de Navarra","Reino de Viguera","Reinos de Navarra y Aragón","Pamplona","Navarra","Navarra y Aragón","Aragón"]},{"g":"Península y Baleares › Aragón–Cataluña","l":["Condado de Barcelona","Condado de Urgel","Reino de Aragón","Corona de Aragón","Catalunya","Catalunya y Aragón","Valencia"]},{"g":"Península y Baleares › Baleares","l":["Reino de Mallorca","Mallorca"]},{"g":"Península y Baleares › Portugal","l":["Reino de Portugal","Portugal"]},{"g":"Península y Baleares › España","l":["Reino de España","España"]},{"g":"Francia","l":["Reino de Francia","Vizcondado de Bearne","Francia","Borgoña"]},{"g":"Italia y Mediterráneo central","l":["Reino de Italia","Reino de Sicilia","Reino de Nápoles","Reino de las Dos Sicilias","Reino de Etruria","Gran Ducado de Toscana","Sicilia","Nápoles","Italia","Cerdeña"]},{"g":"Islas Británicas","l":["Reino de Wessex","Reino de Inglaterra","Reino de Escocia","Reino Unido","Inglaterra","Wessex","Escocia","Irlanda"]},{"g":"Europa central y Países Bajos","l":["Reino de Germania","Reino de Bohemia","Reino de Hungría","Reino de Polonia","Reino de los Obotritas","Reino de Prusia","Reino de Baviera","Reino de Wurtemberg","Reino de Hannover","Reino de Westfalia","Reino de Holanda","Reino de Bélgica","Bélgica","Bohemia","Hungría","Polonia","Prusia","Baviera","Württemberg","Países Bajos","Sajonia"]},{"g":"Escandinavia","l":["Reino de Dinamarca","Reino de Noruega","Reino de Suecia","Dinamarca","Suecia","Noruega"]},{"g":"Europa oriental y Balcanes","l":["Gran Principado de Kiev","Confederación Cumana","Reino de Serbia","Imperio Ruso","Reino de Grecia","Reino de Rumanía","Grecia"]},{"g":"Oriente Próximo y Mediterráneo oriental","l":["Califato Omeya","Reino de Chipre","Reino de Armenia","Chipre","Jerusalén"]},{"g":"América › Mesoamérica","l":["Señorío de Azcapotzalco","Señorío de Tenochtitlan","Señorío de Texcoco","Señorío de Tlacopan","Señorío de Tlatelolco"]},{"g":"América › Andes","l":["Estado Inca"]},{"g":"América › Norteamérica","l":["Nación Cherokee"]},{"g":"Pendientes de clasificar","l":["los Suevos","los Visigodos","los Francos","los Lombardos"]}];   /* zonas y subgrupos («Zona › Subgrupo»); misma propuesta que el Gestor de etiquetas, más los nombres cortos antiguos (Castilla, Aragón…) para que las etiquetas ya puestas sigan en su zona */
