@@ -235,6 +235,34 @@ main.ges-split .ges-cat{max-width:none}
 
 .frase-dia:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:8px}
 @media(prefers-reduced-motion:reduce){.frase-dia{transition:none}}
+
+/* ===== Abeja guía: tira en el flujo de la pantalla (Inicio y Ficha), nunca flotando sobre el contenido ===== */
+.abeja-tira{display:flex;align-items:center;gap:8px;margin:4px 0 0;text-align:left}
+.abeja-ficha{margin:0 0 12px}
+.ab-bee{flex:none;position:relative;width:44px;height:32px;border:0;background:none;cursor:pointer;padding:0;animation:abFlota 3.4s ease-in-out infinite;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.ab-bee::after{content:'';position:absolute;inset:-8px}
+.ab-bee.zumba{animation:abZumba .7s ease}
+.ab-svg{width:100%;height:100%;display:block;overflow:visible}
+.ab-globo{position:relative;flex:1;min-width:0;background:var(--card);border:1.5px solid var(--accent);border-radius:14px;padding:7px 30px 7px 12px;font-size:13px;line-height:1.35;color:var(--text);box-shadow:0 2px 8px rgba(120,85,40,.14)}
+.ab-globo::before{content:'';position:absolute;left:-7px;top:50%;width:11px;height:11px;background:var(--card);border-left:1.5px solid var(--accent);border-bottom:1.5px solid var(--accent);transform:translateY(-50%) rotate(45deg)}
+.ab-texto{display:block;cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none}
+.ab-texto:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:8px}
+.ab-x{position:absolute;top:0;right:0;width:28px;height:28px;border:0;background:none;color:var(--muted);font-size:18px;line-height:1;cursor:pointer;padding:0}
+.ab-x::after{content:'';position:absolute;inset:-8px}
+.abeja-tira .frase-txt{font-size:13.5px;color:var(--text)}
+.frase-dia.ab-consejo .frase-txt{font-style:normal}
+.ab-txt{display:block;overflow-wrap:anywhere}
+/* Abeja oculta (o desactivada): la frase vuelve a verse centrada, como antes */
+.abeja-tira.sin{display:block;text-align:center;margin:0}
+.abeja-tira.sin .ab-bee,.abeja-tira.sin .ab-x{display:none}
+.abeja-tira.sin .ab-globo{background:none;border:0;box-shadow:none;padding:0}
+.abeja-tira.sin .ab-globo::before{display:none}
+.abeja-tira.sin .frase-txt{font-size:15px;color:var(--muted)}
+/* Con el teclado abierto (escribiendo) la abeja se aparta para no quitar sitio */
+body.ab-teclado .abeja-tira:not(.sin){display:none}
+@keyframes abFlota{0%,100%{transform:translate(0,0) rotate(-3deg)}50%{transform:translate(3px,-4px) rotate(3deg)}}
+@keyframes abZumba{0%{transform:translate(0,0) rotate(0)}30%{transform:translate(10px,-8px) rotate(20deg)}60%{transform:translate(-6px,-3px) rotate(-18deg)}100%{transform:translate(0,0) rotate(0)}}
+@media(prefers-reduced-motion:reduce){.ab-bee,.ab-bee.zumba{animation:none}}
 .frase-item{border:1px solid var(--border);border-radius:12px;padding:10px;margin-bottom:8px;display:flex;flex-direction:column;gap:6px;background:var(--bg)}
 .frase-item.off{opacity:.6}
 .frase-item textarea,.frase-item input[type=text],.frases-nueva textarea,.frases-nueva input[type=text],#frasesVarias{width:100%;font:inherit;font-size:14px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--text);resize:vertical}
@@ -1253,7 +1281,7 @@ body.perfil-cronista .solo-cronista,body.perfil-admin .solo-cronista{display:fle
 <div class="hero">
 <h1>Libro de los Ancestros</h1>
 <p id="subtituloInicio">Tu árbol genealógico familiar</p>
-<div id="fraseDia" class="frase-dia" style="display:none" role="button" tabindex="0" onclick="frasesSiguiente()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();frasesSiguiente();}" aria-label="Frase de la portada. Pulsa para ver la siguiente"><span class="frase-txt" id="fraseDiaTxt"></span><span class="frase-aut" id="fraseDiaAut"></span></div>
+<div id="fraseDia" class="frase-dia" style="display:none"><div class="abeja-tira" id="abejaTiraInicio"><button type="button" class="ab-bee" id="abejaBeeInicio" onclick="abejaTocarInicio(event)" aria-label="Tócame y te doy un consejo"></button><div class="ab-globo"><div class="ab-texto" role="button" tabindex="0" onclick="frasesSiguiente()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();frasesSiguiente();}" aria-label="Frase de la portada. Pulsa para ver la siguiente"><span class="frase-txt" id="fraseDiaTxt"></span><span class="frase-aut" id="fraseDiaAut"></span></div><button type="button" class="ab-x" onclick="abejaCerrar('inicio',event)" aria-label="Ocultar la abeja guía en esta pantalla">×</button></div></div></div>
 <div style="text-align:center">
 <div class="drive-status-row">
 <div class="drive-status drive-status-info" id="driveStatusPill"><span class="dot" id="driveStatusDot"></span><span id="driveStatusTxt">Comprobando Google Drive...</span></div>
@@ -1625,7 +1653,7 @@ function frasesPintar(forzar){
 var cont=document.getElementById('fraseDia'),sub=document.getElementById('subtituloInicio');
 if(!cont)return;
 var act=frasesActivas();
-if(!act.length){cont.style.display='none';if(sub)sub.style.display='';frasesClave='';return;}
+if(!act.length){if(typeof abejaInicioSinFrases==='function'&&abejaInicioSinFrases(cont,sub))return;cont.style.display='none';if(sub)sub.style.display='';frasesClave='';return;}
 var b=frasesBloque();
 if(b!==frasesBloqueToques){frasesToques=0;frasesBloqueToques=b;}
 var idx=(b+frasesToques)%act.length,f=act[idx];
@@ -1634,11 +1662,131 @@ if(!forzar&&clave===frasesClave&&cont.style.display!=='none')return;
 var primera=(frasesClave===''||cont.style.display==='none');
 frasesClave=clave;
 var tx=document.getElementById('fraseDiaTxt'),au=document.getElementById('fraseDiaAut');
-function poner(){tx.textContent=f.texto;au.textContent=f.autor?'— '+f.autor:'';au.style.display=f.autor?'block':'none';cont.style.opacity='1';}
+function poner(){cont.classList.remove('ab-consejo');tx.textContent=f.texto;au.textContent=f.autor?'— '+f.autor:'';au.style.display=f.autor?'block':'none';cont.style.opacity='1';}
 cont.style.display='block';if(sub)sub.style.display='none';
 if(primera){poner();return;}
 cont.style.opacity='0';setTimeout(poner,260);
 }
+
+/* ===== Abeja guía (Inicio y Ficha) =====
+   Tira dentro del flujo de la pantalla (bee + globo de máximo 2-3 líneas), nunca flotando: así no tapa nada en el móvil.
+   - Inicio: la abeja «dice» la frase del día; al tocarla da un consejo (12 s) y vuelve la frase.
+   - Ficha: una línea bajo el nombre con lo que se puede hacer ahora mismo (solo cosas ciertas para esa persona).
+   - El Guardián (solo lectura) ve los consejos de uso; el Archivero y los Cronistas solo ven avisos útiles (p. ej. falta conectar Drive).
+   - Se oculta con la × (por pantalla), con el interruptor «Abeja guía» de Herramientas, y mientras hay teclado abierto. */
+var ABEJA={iIni:0,iFic:0,tmrIni:null};
+var ABEJA_LS='lb_abeja_guia',ABEJA_LS_OC='lb_abeja_oculta_';
+function abejaActiva(){try{return localStorage.getItem(ABEJA_LS)!=='0';}catch(e){return true;}}
+function abejaOculta(pant){try{return localStorage.getItem(ABEJA_LS_OC+pant)==='1';}catch(e){return false;}}
+function abejaVisible(pant){return abejaActiva()&&!abejaOculta(pant);}
+function abejaMontar(raiz){
+(raiz||document).querySelectorAll('.ab-bee').forEach(function(b){
+if(b.querySelector('svg'))return;
+var sv=pbBeeSvg();sv.setAttribute('class','ab-svg');b.appendChild(sv);
+});
+}
+function abejaZumbar(b){if(!b)return;b.classList.remove('zumba');void b.offsetWidth;b.classList.add('zumba');}
+function abejaTipsInicio(){
+var t=[],lector=esLector(),conectado=tokenDriveValido();
+/* El aviso de «sin conexión con Drive» ya lo da la pastilla de esta pantalla: no se repite aquí. */
+if(lector){
+t.push('En la ficha de cada persona tienes su Cronología'+(conectado?' y sus Documentos.':'. Los Documentos aparecen al conectar con Drive.'));
+t.push('Escribe un nombre en el buscador y, al elegirlo, vas directo a su ficha.');
+t.push('En el Árbol puedes arrastrar para recorrerlo y tocar a una persona para ir a su ficha.');
+t.push('La corona te lleva a la Galería de Ilustres: los personajes famosos ligados a tu árbol.');
+}
+return t;
+}
+function abejaTipsFicha(id){
+var p=PI[id],t=[];if(!p)return t;
+var lector=esLector(),conectado=tokenDriveValido();
+if(!conectado)t.push('Para ver «Documentos»'+(lector?'':' y editar')+', conecta con Google Drive: toca la abeja de arriba.');
+if(lector){
+var anio=null;try{anio=getYearReal(p);}catch(e){}
+if(anio!==null||p.ANOCALC)t.push('Pulsa «Cronología» (arriba) y verás su vida año a año.');
+if(conectado)t.push('En «Documentos» (arriba) están sus archivos y papeles.');
+var hijos=(HD[id]||[]).length,herm=0;try{herm=Math.max(0,gHerm(id).length-1);}catch(e){}
+if(hijos||herm)t.push('Toca la pestaña «Familia» para saltar a sus hermanos e hijos.');
+t.push('«Familia extendida» te lleva a sus abuelos, bisabuelos y tatarabuelos.');
+}
+return t;
+}
+function abejaIdxFicha(id,n){
+var h=0,i,d=Math.floor(Date.now()/86400000);
+for(i=0;i<String(id).length;i++)h=(h*31+String(id).charCodeAt(i))%100003;
+return n?((h+d+ABEJA.iFic)%n):0;
+}
+function abejaTiraFicha(id){
+try{
+if(!abejaVisible('ficha')||haySeccionEditando())return '';
+if((typeof __dualAb!=='undefined'&&__dualAb)||(typeof __splitGes!=='undefined'&&__splitGes))return '';
+var tips=abejaTipsFicha(id);if(!tips.length)return '';
+return '<div class="abeja-tira abeja-ficha" id="abejaTiraFicha"><button type="button" class="ab-bee" onclick="abejaTocarFicha(event)" aria-label="Tócame y te doy otro consejo"></button>'
++'<div class="ab-globo"><span class="ab-txt" id="abejaTxtFicha" role="status">'+esc(tips[abejaIdxFicha(id,tips.length)])+'</span>'
++'<button type="button" class="ab-x" onclick="abejaCerrar(\'ficha\',event)" aria-label="Ocultar la abeja guía en esta pantalla">×</button></div></div>';
+}catch(e){return '';}
+}
+function abejaTocarFicha(ev){
+if(ev)ev.stopPropagation();
+var b=ev&&ev.currentTarget;abejaZumbar(b);
+var tips=abejaTipsFicha(cid),el=document.getElementById('abejaTxtFicha');
+if(!el||tips.length<2)return;
+ABEJA.iFic++;el.textContent=tips[abejaIdxFicha(cid,tips.length)];
+}
+/* Inicio */
+function abejaInicioSinFrases(cont,sub){
+if(!abejaVisible('inicio'))return false;
+var tips=abejaTipsInicio();if(!tips.length)return false;
+var tx=document.getElementById('fraseDiaTxt'),au=document.getElementById('fraseDiaAut');if(!tx)return false;
+tx.textContent=tips[ABEJA.iIni%tips.length];if(au){au.textContent='';au.style.display='none';}
+cont.classList.add('ab-consejo');cont.style.opacity='1';cont.style.display='block';if(sub)sub.style.display='none';
+return true;
+}
+function abejaTocarInicio(ev){
+if(ev)ev.stopPropagation();
+abejaZumbar(document.getElementById('abejaBeeInicio'));
+var tips=abejaTipsInicio(),cont=document.getElementById('fraseDia');
+if(!tips.length){frasesSiguiente();return;}
+ABEJA.iIni++;
+if(!frasesActivas().length){frasesPintar(true);return;}
+var tx=document.getElementById('fraseDiaTxt'),au=document.getElementById('fraseDiaAut');
+tx.textContent=tips[ABEJA.iIni%tips.length];au.textContent='';au.style.display='none';cont.classList.add('ab-consejo');
+clearTimeout(ABEJA.tmrIni);
+ABEJA.tmrIni=setTimeout(function(){frasesPintar(true);},12000);
+}
+function abejaAplicarInicio(){
+var t=document.getElementById('abejaTiraInicio');if(!t)return;
+t.classList.toggle('sin',!abejaVisible('inicio'));
+abejaMontar(t);
+try{frasesPintar(true);}catch(e){}
+}
+function abejaCerrar(pant,ev){
+if(ev)ev.stopPropagation();
+try{localStorage.setItem(ABEJA_LS_OC+pant,'1');}catch(e){}
+if(pant==='inicio')abejaAplicarInicio();
+else{var t=document.getElementById('abejaTiraFicha');if(t)t.remove();}
+try{toast('Abeja guía oculta. Puedes volver a activarla en Herramientas → Abeja guía');}catch(e){}
+}
+function abejaActualizarBotonHerr(){
+var d=document.getElementById('herrAbejaDesc');
+if(d)d.textContent=abejaActiva()?'Activada: la abeja te cuenta cosas en Inicio y en la ficha. Pulsa para desactivarla':'Desactivada. Pulsa para que la abeja vuelva a acompañarte en Inicio y en la ficha';
+}
+function abejaAlternarGlobal(){
+var on=abejaActiva();
+try{
+if(on)localStorage.setItem(ABEJA_LS,'0');
+else{localStorage.removeItem(ABEJA_LS);['inicio','ficha'].forEach(function(k){localStorage.removeItem(ABEJA_LS_OC+k);});}
+}catch(e){}
+abejaActualizarBotonHerr();abejaAplicarInicio();
+try{if(typeof __vistaActual!=='undefined'&&__vistaActual==='fic'&&cid&&!haySeccionEditando())rFic(cid);}catch(e){}
+try{toast(on?'Abeja guía desactivada':'Abeja guía activada');}catch(e){}
+}
+(function(){
+function campo(t){return !!t&&(/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)||t.isContentEditable);}
+document.addEventListener('focusin',function(e){if(campo(e.target))document.body.classList.add('ab-teclado');});
+document.addEventListener('focusout',function(){setTimeout(function(){if(!campo(document.activeElement))document.body.classList.remove('ab-teclado');},150);});
+document.addEventListener('DOMContentLoaded',function(){abejaAplicarInicio();abejaActualizarBotonHerr();});
+})();
 function frasesSiguiente(){
 if(frasesActivas().length<2)return;
 frasesBloqueToques=frasesBloque();frasesToques++;frasesPintar(true);
@@ -2023,9 +2171,11 @@ setTimeout(function(){URL.revokeObjectURL(u);},4000);
 }
 
 /* ===== VERSION Y REGISTRO DE CAMBIOS (punto 15) ===== */
-var APP_VERSION = '2026.12.07.1';
+var APP_VERSION = '2026.12.07.2';
 var APP_CHANGELOG = [
-  { version:'2026.12.07.1', fecha:'2026-12-07', cambios:[
+  { version:'2026.12.07.2', fecha:'2026-12-07', cambios:[
+    'Fotos y Drive: las fotos que se borran (de una ficha, al fusionar o eliminar duplicados, o desde «Eliminar fotos sin persona») ya no van a la papelera de Drive: el archivo original se mueve a la carpeta FOTO-BORRADAS con el nombre AAAA-MM-DD_ID.jpg. Si no se puede archivar, la foto no se borra y se avisa.',
+    'Abeja guía: en Inicio la abeja «dice» la frase del día y, al tocarla, da un consejo; en la ficha aparece una línea con lo que se puede hacer (Cronología, Documentos, Familia). Es una tira dentro de la pantalla, nunca flotando; se oculta con la × o con el interruptor «Abeja guía» de Herramientas, y se aparta mientras se escribe. El Archivero y los Cronistas solo ven avisos útiles (p. ej. falta conectar Drive).',
     'Monarcas y Jefes: el subgrupo de la Península se llama ahora «Aragón–Cataluña» (antes «Cataluña–Aragón») en la propuesta de zonas. Si ya aplicaste la agrupación, renómbralo también en Herramientas → Gestor de etiquetas.'
   ]},
   { version:'2026.12.06.3', fecha:'2026-12-06', cambios:[
@@ -7585,6 +7735,7 @@ finally{tieneFotoEnCurso=false;}
 }
 function mostrarHerramientas(){
 mostrarVersionEnHerramientas();
+try{abejaActualizarBotonHerr();}catch(eAb){}
 document.getElementById('modalHerramientas').style.display='flex';
 refrescarGrupoAdminHerramientas();
 actualizarVisibilidadHerramientasDrive();
@@ -11063,6 +11214,7 @@ var etqsFicha=etiquetasArray(p);
 if(etqsFicha.length){
 h+='<div style="margin:-6px 0 14px">'+etqsFicha.map(function(t){return '<span class="etq-chip" title="Ver todas las personas con esta etiqueta" onclick="verFichasConEtiqueta(\''+safeId(etqBase(t))+'\')"><i class="fa-solid '+etqIcono(t)+'" style="font-size:9px"></i> '+esc(etqVer(t))+'</span>';}).join('')+'</div>';
 }
+h+=abejaTiraFicha(id);
 h+=htmlAvisosFicha(id);
 /* ===== Pestañas Datos / Familia / Abuelos / Hermanos ===== */
 var lugarNacHtml=htmlLugarFicha(p);
@@ -11155,6 +11307,7 @@ h+='<div class="fic-tab-panel'+(tabInicial==='familia'?' active':'')+'" data-tab
 h+='<div class="fs fic-tab-panel'+(tabInicial==='extendida'?' active':'')+'" data-tab="extendida"><h3>Familia extendida</h3>'+secExtendida+'</div>';
 ficEl().innerHTML=h;
 cid=id;
+try{abejaMontar(ficEl());}catch(eAb){}
 if(editSec.etiquetas){actualizarDatalistEtiquetas();efRenderEtiquetas();}
 actualizarAvisoConexionEdicion();
 }
@@ -24521,6 +24674,7 @@ if(estabaCargando&&document.getElementById('vCam').classList.contains('active'))
 <div class="herr-subhead herr-req-drive">Colaborar</div>
 <button class="herr-item herr-req-drive" onclick="cerrarHerramientas();abrirAportar()"><div class="herr-icon"><i class="fa-solid fa-share-nodes"></i></div><div class="herr-text"><div class="herr-title">Compartir fotos o documentos</div><div class="herr-desc">Envía fotos o documentos con un comentario. El Archivero los revisa antes de guardarlos en su carpeta</div></div></button>
 <div class="herr-subhead">Dispositivo</div>
+<button class="herr-item" id="herrAbejaBtn" onclick="abejaAlternarGlobal()"><div class="herr-icon"><i class="fa-solid fa-comment-dots"></i></div><div class="herr-text"><div class="herr-title">Abeja guía</div><div class="herr-desc" id="herrAbejaDesc"></div></div></button>
 <button class="herr-item" id="herrInstalarBtn" onclick="instalarPWA()"><div class="herr-icon"><i class="fa-solid fa-arrow-down"></i></div><div class="herr-text"><div class="herr-title">Instalar aplicación</div><div class="herr-desc">Añade Libro de los Ancestros como app independiente en este dispositivo</div></div></button>
 <div id="driveOpProgresoWrap" role="status" aria-live="polite" style="display:none;margin:4px 0 10px">
 <div class="pb" style="margin:0;display:block"><div class="pf"></div></div>
