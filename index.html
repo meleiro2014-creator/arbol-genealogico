@@ -4626,7 +4626,7 @@ try{var f=await obtenerConfigRaizDrive();if(!f)return false;
 var r=await fetch('https://www.googleapis.com/drive/v3/files/'+f.id+'?alt=media',{headers:{Authorization:'Bearer '+driveAccessToken}});
 if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
 if(!r.ok)return false;var cfg=await r.json();var id=cfg&&cfg.driveRootFolderId?String(cfg.driveRootFolderId):'';
-if(!id)return false;driveRootFolderId=id;driveDocumentosFolderId=null;driveFotoFolderId=null;driveArbolOficialFolderId=null;driveDatosFolderId=null;driveConexionesFolderId=null;driveBasuraFolderId=null;await guardarCarpetaDocumentos();return true;
+if(!id)return false;driveRootFolderId=id;driveDocumentosFolderId=null;driveFotoFolderId=null;driveArbolOficialFolderId=null;driveDatosFolderId=null;driveConexionesFolderId=null;driveBasuraFolderId=null;driveFotoBorradasFolderId=null;await guardarCarpetaDocumentos();return true;
 }catch(err){console.warn('No se pudo cargar la configuración común de Drive:',err);return false;}}
 async function guardarConfigRaizDrive(){
 if(!tokenDriveValido())throw new Error('Conecta primero Google Drive');
@@ -4834,11 +4834,12 @@ if(!entrada)return;
 var folderId=extraerIdCarpetaDrive(entrada);
 if(!folderId){toast('No se pudo reconocer el ID de la carpeta',true);return;}
 driveRootFolderId=folderId;
-driveDocumentosFolderId=null;driveFotoFolderId=null;driveArbolOficialFolderId=null;driveDatosFolderId=null;driveConexionesFolderId=null;driveBasuraFolderId=null;
+driveDocumentosFolderId=null;driveFotoFolderId=null;driveArbolOficialFolderId=null;driveDatosFolderId=null;driveConexionesFolderId=null;driveBasuraFolderId=null;driveFotoBorradasFolderId=null;
 try{await guardarCarpetaDocumentos();await guardarConfigRaizDrive();toast('Carpeta raíz de Google Drive configurada para todos los usuarios');registrarSincronizacionDrive();actualizarDriveStatusPill();if(cid)rFic(cid);}catch(err){toast('No se pudo guardar la configuración: '+err.message,true);}
 }
 var driveDocumentosFolderId=null;
 var driveFotoFolderId=null;
+var driveFotoBorradasFolderId=null; /* carpeta FOTO-BORRADAS (junto a FOTO): aquí va el ORIGINAL de toda foto que se borra */
 var driveBasuraFolderId=null; /* carpeta DOCUMENTOS/BASURA, para mover en vez de esconder los archivos "eliminados" */
 /* obtenerCarpetaDocumentosId(crear): localiza la carpeta "DOCUMENTOS" dentro de la
 carpeta raíz configurada. Si crear=true y no existe, la crea (necesario para poder
@@ -12127,7 +12128,7 @@ if(!puedeGestionarFotosSinPersona()){toast('Solo el Archivero o un Cronista pued
 lista=lista.filter(function(it){return !it.protegida;});
 if(!lista.length||FSP.ocupado)return;
 var que=lista.length===1?'el archivo "'+lista[0].nombre+'"':lista.length+' archivos';
-if(!(await confirmarApp('Se moverá a la papelera de Drive '+que+' de la carpeta FOTO. Desaparece para toda la familia.',{titulo:'Eliminar fotos sin persona',textoAceptar:'Eliminar'})))return;
+if(!(await confirmarApp('Se moverá '+que+' de la carpeta FOTO a la carpeta FOTO-BORRADAS de Drive (no se borra). Desaparece de las fichas para toda la familia.',{titulo:'Eliminar fotos sin persona',textoAceptar:'Eliminar'})))return;
 if(!(await confirmarApp('¿Has actualizado el árbol en ESTE ordenador (Restaurar árbol oficial desde Drive) justo antes de abrir esta lista?\n\nSi un colaborador ha añadido fichas que tú aún no tienes, sus fotos salen aquí como «sin persona» y se perderían para toda la familia.',{titulo:'Comprueba esto antes de eliminar',textoAceptar:'Sí, está actualizado',textoCancelar:'No, cancelar'})))return;
 var turno=FSP.turno,hechas=0,fallos=0;
 FSP.ocupado=true;pintarFotosSinPersona();
@@ -12138,19 +12139,19 @@ var it=lista[i];
 if(PI[it.base]){it.protegida=true;it.marcada=false;continue;}
 try{
 if(!(await asegurarTokenDriveImport()))throw new Error('la sesión de Drive caducó, reconéctate');
-await driveEliminarArchivo(it.fileId);
+await archivarFotoEnBorradas(it.fileId,it.base||it.nombre,await obtenerCarpetaFotoId(false),it.nombre);
 var pos=FSP.items.indexOf(it);
 if(pos>=0)FSP.items.splice(pos,1);
 hechas++;
 }catch(e){
 fallos++;
-it.error=/ 403$/.test(e.message)?'Drive no permite a tu cuenta eliminar este archivo. Pídeselo al Archivero.':'No se ha podido eliminar: '+e.message;
+it.error=/ 403/.test(e.message)?'Drive no permite a tu cuenta mover este archivo. Pídeselo al Archivero.':'No se ha podido archivar (la foto sigue en FOTO): '+e.message;
 }
 }
 }finally{
 FSP.ocupado=false;pintarFotosSinPersona();
 }
-if(hechas)toast(hechas===1?'Foto movida a la papelera de Drive':hechas+' fotos movidas a la papelera de Drive');
+if(hechas)toast(hechas===1?'Foto movida a FOTO-BORRADAS':hechas+' fotos movidas a FOTO-BORRADAS');
 if(fallos)toast(fallos===1?'Una foto no se ha podido eliminar':fallos+' fotos no se han podido eliminar',true);
 }
 function handleFotoSeleccionada(ev){
@@ -12475,6 +12476,45 @@ var l=(await cargarFotosPendBorrar()).slice();
 for(var i=0;i<l.length;i++){if(!tokenDriveValido())break;var pidPB=String(l[i]),ppPB=(typeof PI!=='undefined'&&PI)?PI[pidPB]:null;if(ppPB&&(ppPB.FOTO||ppPB.TIENEFOTO)){try{await quitarFotoPendBorrar(pidPB);}catch(ePB0){}continue;} /* la ficha tiene foto ahora: el borrado apuntado era antiguo */
 await eliminarFotoPersonaDeDrive(l[i]);}
 }
+/* ===== FOTO-BORRADAS: ninguna foto se manda ya a la papelera de Drive =====
+   Mandar a la papelera exige ser DUEÑO del archivo y la papelera se vacía sola a los 30 días; por eso alguna
+   foto se había esfumado sin dejar rastro. Ahora el ORIGINAL (el mismo archivo, no una copia) se MUEVE a la
+   carpeta FOTO-BORRADAS, que está dentro de la carpeta raíz y hereda sus permisos (mover solo exige ser editor).
+   El archivo se renombra «AAAA-MM-DD_ID.jpg» (fecha del borrado + ID de la ficha) y lleva en sus propiedades
+   el ID de la persona y quién lo borró. REGLA DE ORO: si no se puede archivar, NO se borra nada. */
+var FOTO_BORRADAS_NOMBRE='FOTO-BORRADAS';
+async function obtenerCarpetaFotoBorradas(crearSiNoExiste){
+if(driveFotoBorradasFolderId)return driveFotoBorradasFolderId;
+var q="'"+driveRootFolderId+"' in parents and name='"+FOTO_BORRADAS_NOMBRE+"' and mimeType='application/vnd.google-apps.folder' and trashed=false";
+var r=await fetch('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(q)+'&fields=files(id,name)&spaces=drive',{headers:{Authorization:'Bearer '+driveAccessToken}});
+if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+if(!r.ok)throw new Error('Drive respondió '+r.status+' al buscar la carpeta '+FOTO_BORRADAS_NOMBRE);
+var d=await r.json();
+if(d.files&&d.files.length){driveFotoBorradasFolderId=d.files[0].id;return driveFotoBorradasFolderId;}
+if(!crearSiNoExiste)return null;
+var rc=await fetch('https://www.googleapis.com/drive/v3/files',{method:'POST',headers:{Authorization:'Bearer '+driveAccessToken,'Content-Type':'application/json'},body:JSON.stringify({name:FOTO_BORRADAS_NOMBRE,parents:[driveRootFolderId],mimeType:'application/vnd.google-apps.folder'})});
+if(rc.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+if(!rc.ok)throw new Error('Drive respondió '+rc.status+' al crear la carpeta '+FOTO_BORRADAS_NOMBRE);
+driveFotoBorradasFolderId=(await rc.json()).id;
+return driveFotoBorradasFolderId;
+}
+/* Mueve fileId (que está en folderOrigenId) a FOTO-BORRADAS con el nombre «AAAA-MM-DD_ID.jpg». Lanza error si no lo consigue. */
+async function archivarFotoEnBorradas(fileId,personaId,folderOrigenId,nombreOriginal){
+if(!folderOrigenId)throw new Error('no se encontró la carpeta FOTO');
+var destino=await obtenerCarpetaFotoBorradas(true);
+if(!destino)throw new Error('no se encontró la carpeta '+FOTO_BORRADAS_NOMBRE);
+var hoy=new Date(),pad=function(n){return(n<10?'0':'')+n;};
+var fecha=hoy.getFullYear()+'-'+pad(hoy.getMonth()+1)+'-'+pad(hoy.getDate());
+var ext=(String(nombreOriginal||'').match(/\.[a-z0-9]+$/i)||['.jpg'])[0].toLowerCase();
+var quien='';try{quien=(googleIdentidad&&(googleIdentidad.email||googleIdentidad.name))||'';}catch(e){}
+var props={origenPersonaId:String(personaId),borradaEl:hoy.toISOString(),borradaPor:String(quien).slice(0,100),nombreOriginal:String(nombreOriginal||'')};
+var r=await fetch('https://www.googleapis.com/drive/v3/files/'+fileId+'?addParents='+encodeURIComponent(destino)+'&removeParents='+encodeURIComponent(folderOrigenId)+'&fields=id,parents',{method:'PATCH',headers:{Authorization:'Bearer '+driveAccessToken,'Content-Type':'application/json'},body:JSON.stringify({name:fecha+'_'+String(personaId)+ext,properties:props})});
+if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+if(!r.ok)throw new Error('Drive respondió '+r.status+' al mover la foto a '+FOTO_BORRADAS_NOMBRE);
+var d=await r.json();
+if(!d.parents||d.parents.indexOf(destino)<0)throw new Error('la foto no aparece en '+FOTO_BORRADAS_NOMBRE+' tras moverla');
+return d.id;
+}
 async function eliminarFotoPersonaDeDrive(id){
 try{await anotarFotoPendBorrar(id);}catch(eAn){}
 if(!driveRootFolderId||!tokenDriveValido())return;
@@ -12484,12 +12524,12 @@ if(!folderId)return;
 var nombre=String(id)+'.jpg';
 var existente=await buscarArchivoFotoDrivePorId(nombre,folderId);
 if(!existente){await quitarFotoPendBorrar(id);return;}
-var r=await fetch('https://www.googleapis.com/drive/v3/files/'+existente.id,{method:'PATCH',headers:{Authorization:'Bearer '+driveAccessToken,'Content-Type':'application/json'},body:JSON.stringify({trashed:true})});
-if(r.status===401){driveAccessToken=null;return;}
-if(r.ok)await quitarFotoPendBorrar(id);
-else toast('No se pudo borrar en Drive la foto de la ficha '+id+' (¿sin permiso de editor?). Se reintentará al conectar.',true);
+/* El original NO se borra: se archiva en FOTO-BORRADAS. Si eso falla, la foto se queda donde está. */
+await archivarFotoEnBorradas(existente.id,id,folderId,existente.name);
+await quitarFotoPendBorrar(id);
 }catch(err){
-console.warn('No se pudo eliminar la foto de la persona '+id+' en Drive:',err.message);
+console.warn('No se pudo archivar la foto de la persona '+id+' en FOTO-BORRADAS (se conserva en FOTO):',err.message);
+if(err&&err.message!=='sesion_caducada')toast('La foto de la ficha '+id+' NO se ha borrado de Drive porque no se pudo archivar en '+FOTO_BORRADAS_NOMBRE+' ('+err.message+'). Se conserva en FOTO y se reintentará al conectar.',true);
 }
 }
 /* ===== Detección de "solo las que han cambiado" =====
