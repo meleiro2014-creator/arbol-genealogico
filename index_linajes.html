@@ -409,7 +409,7 @@ button,.pill,.retrato,.cel,.dia{touch-action:manipulation;-webkit-tap-highlight-
 }
 /* ===== Estirpe ===== */
 .est-cab{text-align:center;margin:6px 0 10px}.est-cab h2{font-size:30px}.est-cab p{color:var(--muted);font-family:var(--serif);font-style:italic;margin-top:2px}.est-cab .pill{margin-bottom:8px}
-.est-fan{display:block;width:100%;max-width:420px;margin:0 auto}.est-g{cursor:pointer}.est-g text{fill:#fff;font:700 9.5px Lato,sans-serif;pointer-events:none}.est-g:hover path,.est-g:focus-visible path{filter:brightness(1.18)}.est-vacio{cursor:default;opacity:.55}
+.est-fan{display:block;width:100%;max-width:500px;margin:0 auto}.est-g{cursor:pointer}.est-g text{fill:#fff;font:700 9.5px Lato,sans-serif;pointer-events:none}.est-g:hover path,.est-g:focus-visible path{filter:brightness(1.18)}.est-vacio{cursor:default;opacity:.55}.est-m text{fill:#3D2C1E}.est-sub{text-align:center;color:var(--muted);font-family:var(--serif);font-style:italic;margin:14px 0 -4px}
 .est-chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:12px 0}.est-chip{border:2px solid var(--c,#cfc4b4);color:var(--text);background:var(--card);border-radius:999px;padding:6px 12px;font:700 13px Lato,sans-serif;min-height:36px;cursor:pointer}.est-chip.est-vacio{border-style:dashed;color:var(--muted);cursor:default}
 .est-otro{text-align:center;margin:8px 0 18px}.est-sel{text-align:center;padding:18px 8px}.est-sel input{width:100%;max-width:360px;margin:10px 0;padding:10px 12px;border:2px solid var(--border);border-radius:10px;font:16px Lato,sans-serif}#estRes{display:flex;flex-direction:column;gap:6px;align-items:center}
 .est-linea{list-style:none;position:relative;max-width:520px;margin:6px auto 30px;padding:0}.est-linea::before{content:'';position:absolute;left:62px;top:0;bottom:0;width:5px;border-radius:3px;background:var(--c)}
@@ -858,7 +858,7 @@ return s;
     for(i=0;i<2;i++)if(pa[i]&&estParece(pa[i],S))return{id:pa[i],via:1};
     k=(p&&!estSimil(p.APELLIDO1,S)&&estSimil(p.APELLIDO2,S))?1:0;
     return pa[k]?{id:pa[k],via:2}:null;}
-  function estAbanico(yo){var a=[null,yo];for(var i=2;i<32;i++){var h=a[i>>1];a[i]=h?estPadres(h)[i&1]:null;}return a;}
+  function estAbanico(yo){var a=[null,yo];for(var i=2;i<64;i++){var h=a[i>>1];a[i]=h?estPadres(h)[i&1]:null;}return a;}
   function estColores(a){var m={},n=0;for(var i=16;i<32;i++){var s=a[i]?sin(estApe(a[i])):'';if(s&&!(s in m)){m[s]=n++;}}var t=Math.max(n,1);Object.keys(m).forEach(function(k){m[k]='hsl('+Math.round(m[k]*360/t)+',48%,42%)';});return m;}
   function estElegir(c){
     c.innerHTML='<div class="est-sel"><p>¿De quién quieres ver la estirpe?</p><input type="search" id="estBus" placeholder="Escribe un nombre…" autocomplete="off"><div id="estRes"></div></div>';
@@ -867,16 +867,21 @@ return s;
   }
   function estArco(r0,r1,a0,a1){function P(r,a){a=a*Math.PI/180;return(r*Math.cos(a)).toFixed(1)+' '+(r*Math.sin(a)).toFixed(1);}var g=a1-a0>180?1:0;return 'M'+P(r1,a0)+'A'+r1+' '+r1+' 0 '+g+' 1 '+P(r1,a1)+'L'+P(r0,a1)+'A'+r0+' '+r0+' 0 '+g+' 0 '+P(r0,a0)+'Z';}
   function estAbanicoVista(c,yo,a){
-    var col=estColores(a),R=[22,58,94,130,172],svg='<svg viewBox="-176 -176 352 352" class="est-fan" role="img" aria-label="Tus dieciséis apellidos">',chips='';
+    var col=estColores(a),R=[22,58,94,130,172],svg='<svg viewBox="-228 -228 456 456" class="est-fan" role="img" aria-label="Tus dieciséis apellidos y los de las madres de tus tatarabuelos">',chips='',chipsM='',nM=0;
     for(var i=2;i<32;i++){var g=Math.floor(Math.log(i)/Math.LN2),j=i-Math.pow(2,g),sp=360/Math.pow(2,g),a0=-90+j*sp+.4,a1=-90+(j+1)*sp-.4,d=i*Math.pow(2,4-g),dp=a[d>=16&&d<32?d:0]||null,sn=dp?sin(estApe(dp)):'',fill=a[i]&&sn&&col[sn]?col[sn]:'#cfc4b4',s=estArco(R[g-1],R[g],a0,a1);
       if(g<4){svg+='<path d="'+s+'" fill="'+fill+'" fill-opacity="'+(a[i]?'.55':'.35')+'" stroke="#FBF7F0" stroke-width="1.5"/>';}
       else{var ap=a[i]?estApe(a[i]):'',mid=(a0+a1)/2,fl=mid>90&&mid<270?180:0;svg+='<g class="est-g'+(ap?'':' est-vacio')+'"'+(ap?' data-s="'+esc(slug(ap))+'" tabindex="0" role="button" aria-label="'+esc(ap)+'"':'')+'><path d="'+s+'" fill="'+fill+'" stroke="#FBF7F0" stroke-width="1.5"/><text transform="rotate('+mid+') translate(151 0) rotate('+fl+')" text-anchor="middle" dominant-baseline="central">'+esc(ap?(ap.length>11?ap.slice(0,10)+'…':ap):'?')+'</text></g>';
         chips+=ap?'<button type="button" class="est-chip" data-s="'+esc(slug(ap))+'" style="--c:'+fill+'">'+esc(ap)+'</button>':'<span class="est-chip est-vacio">por descubrir</span>';}}
+    /* Anillo exterior: la madre de cada tatarabuelo (el padre lleva el mismo apellido que su hijo, por eso no se repite) */
+    for(var dm=0;dm<16;dm++){var tz=a[16+dm];if(!tz)continue;var ma=a[33+2*dm],apm=ma?estApe(ma):'',b0=-90+dm*22.5+.4,b1=-90+(dm+1)*22.5-.4,bm=(b0+b1)/2,bf=bm>90&&bm<270?180:0,sz=sin(estApe(tz)),fm=sz&&col[sz]?col[sz]:'#cfc4b4';
+      svg+='<g class="est-g est-m'+(apm?'':' est-vacio')+'"'+(apm?' data-s="'+esc(slug(apm))+'" tabindex="0" role="button" aria-label="'+esc(apm)+' (madre de '+esc(estApe(tz))+')"':'')+'><path d="'+estArco(177,222,b0,b1)+'" fill="'+fm+'" fill-opacity="'+(apm?'.22':'.1')+'" stroke="'+fm+'" stroke-width="1.2"/><text transform="rotate('+bm+') translate(199.5 0) rotate('+bf+')" text-anchor="middle" dominant-baseline="central">'+esc(apm?(apm.length>10?apm.slice(0,9)+'…':apm):'?')+'</text></g>';
+      if(apm)nM++;
+      chipsM+=apm?'<button type="button" class="est-chip" data-s="'+esc(slug(apm))+'" style="--c:'+fm+'">'+esc(apm)+'</button>':'<span class="est-chip est-vacio">por descubrir</span>';}
     svg+='<circle r="21" fill="#fff" stroke="#E8DFD4"/><text text-anchor="middle" dominant-baseline="central" font-size="11" fill="#3D2C1E" font-weight="700">Yo</text></svg>';
-    c.innerHTML='<div class="est-cab"><h2>Tu estirpe</h2><p>'+esc(nombreDe(EST_P[yo]))+' · toca un apellido</p></div>'+svg+'<div class="est-chips">'+chips+'</div><p class="est-otro"><button type="button" class="pill" id="estOtro"><i class="fa-solid fa-user-magnifying-glass" aria-hidden="true"></i> Ver la estirpe de otra persona</button></p>';
+    c.innerHTML='<div class="est-cab"><h2>Tu estirpe</h2><p>'+esc(nombreDe(EST_P[yo]))+' · toca un apellido</p></div>'+svg+'<div class="est-chips">'+chips+'</div>'+(nM?'<p class="est-sub">Apellidos de las madres de tus tatarabuelos</p><div class="est-chips">'+chipsM+'</div>':'')+'<p class="est-otro"><button type="button" class="pill" id="estOtro"><i class="fa-solid fa-user-magnifying-glass" aria-hidden="true"></i> Ver la estirpe de otra persona</button></p>';
     c.querySelectorAll('[data-s]').forEach(function(e){e.addEventListener('click',function(){irHash('estirpe/'+e.dataset.s);});e.addEventListener('keydown',function(ev){if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();irHash('estirpe/'+e.dataset.s);}});});
     $('estOtro').addEventListener('click',function(){estElegir(c);});
-    var n=0;for(var k=16;k<32;k++)if(a[k])n++;var g=$('guiaTxt');if(g){g.dataset.v='';g.textContent=n?'Aquí están tus '+n+' apellidos de hace cuatro generaciones. Toca uno y subo contigo por su estirpe.':'Aún no conozco a tus tatarabuelos en el árbol; añádelos y aquí aparecerán tus apellidos.';}
+    var n=0;for(var k=16;k<32;k++)if(a[k])n++;var g=$('guiaTxt');if(g){g.dataset.v='';g.textContent=n?'Aquí están tus '+n+' apellidos de hace cuatro generaciones'+(nM?' y, en el anillo de fuera, '+nM+' de las madres de tus tatarabuelos':'')+'. Toca uno y subo contigo por su estirpe.':'Aún no conozco a tus tatarabuelos en el árbol; añádelos y aquí aparecerán tus apellidos.';}
   }
   /* Año de nacimiento: el real; si no se conoce, el calculado de la ficha (ANOCALC) y, si tampoco, una estimación por los hijos (−30 años el padre, −26 la madre),
      por los padres (+30) o por el año de fallecimiento (−60). Devuelve {v:año, est:true si es estimado} o null. */
@@ -898,20 +903,26 @@ return s;
     return null;
   }
   function estLineaVista(c,yo,a,sl){
-    var gi=-1,i;for(i=16;i<32;i++){if(a[i]&&slug(estApe(a[i]))===sl){gi=i;break;}}
+    var gi=-1,i,starts=[];for(i=16;i<32;i++){if(a[i]&&slug(estApe(a[i]))===sl){gi=i;break;}}
+    if(gi<0){for(i=0;i<16;i++){if(a[16+i]&&a[33+2*i]&&slug(estApe(a[33+2*i]))===sl){gi=33+2*i;break;}}}
     if(gi<0){irHash('estirpe');return;}
-    var S=sin(estApe(a[gi])),nom=estApe(a[gi]),col=estColores(a)[S]||'#C4653A',vistos={},nodos=[];
-    function add(id,d,via,hijo){if(vistos[id])return;vistos[id]=1;var p=EST_P[id];var nc=entero(p.NACA);nodos.push({id:id,p:p,d:d,via:via||0,hijo:hijo||null,nac:nc,est:nc===null?(function(){var e=estAnioDe(id);return e?e.v:null;})():null,def:entero(p.DEFA)});}
+    var S=sin(estApe(a[gi])),nom=estApe(a[gi]),cols=estColores(a),col=cols[S]||'',vistos={},nodos=[];
+    for(i=16;i<32;i++)starts.push(i);
+    for(i=0;i<16;i++)if(a[16+i]&&a[33+2*i])starts.push(33+2*i);
+    /* apellido que solo viene de una madre: toma el color del tatarabuelo del que es madre */
+    if(!col){for(i=0;i<16;i++){if(a[16+i]&&a[33+2*i]&&sin(estApe(a[33+2*i]))===S){col=cols[sin(estApe(a[16+i]))]||'';break;}}}
+    col=col||'#C4653A';
+    function add(id,d,via,hijo,mad){if(vistos[id])return;vistos[id]=1;var p=EST_P[id];var nc=entero(p.NACA);nodos.push({id:id,p:p,d:d,via:via||0,hijo:hijo||null,mad:!!mad,nac:nc,est:nc===null?(function(){var e=estAnioDe(id);return e?e.v:null;})():null,def:entero(p.DEFA)});}
     add(yo,0,0);
-    for(i=16;i<32;i++){if(!a[i]||sin(estApe(a[i]))!==S)continue;var x=i,pat=false;
+    for(var si=0;si<starts.length;si++){i=starts[si];if(!a[i]||sin(estApe(a[i]))!==S)continue;var x=i,pat=false;
       /* de la bisabuela/o hacia ti: entra quien lleva el apellido (o una variante) y también quien enlaza por línea paterna, para no cortar la cadena */
-      while(x>=1){var m=-1;if(a[x])m=estLleva(a[x],S)?0:estParece(a[x],S)?1:(pat?2:-1);if(m>=0)add(a[x],Math.floor(Math.log(x)/Math.LN2),m,x>1?a[x>>1]:null);pat=(m>=0)&&(x%2===0);x>>=1;}
-      var cur=a[i],d=4,n=0;while(n++<40){var nx=estSigue(cur,S);if(!nx||vistos[nx.id])break;d++;add(nx.id,d,nx.via,cur);cur=nx.id;}}
+      while(x>=1){var m=-1;if(a[x])m=estLleva(a[x],S)?0:estParece(a[x],S)?1:(pat?2:-1);if(m>=0)add(a[x],Math.floor(Math.log(x)/Math.LN2),m,x>1?a[x>>1]:null,x===i&&i>=32);pat=(m>=0)&&(x%2===0);x>>=1;}
+      var cur=a[i],d=Math.floor(Math.log(i)/Math.LN2),n=0;while(n++<40){var nx=estSigue(cur,S);if(!nx||vistos[nx.id])break;d++;add(nx.id,d,nx.via,cur);cur=nx.id;}}
     nodos.sort(function(x,y){return x.d-y.d||(y.nac!==null?y.nac:(y.est||0))-(x.nac!==null?x.nac:(x.est||0));});
     var conAnio=nodos.filter(function(n){return n.nac!==null;}),viejo=conAnio.length?conAnio[conAnio.length-1]:null,maxd=0;nodos.forEach(function(n){if(n.d>maxd)maxd=n.d;});
     var h='<div class="est-cab"><button type="button" class="pill" id="estVolver"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Mis apellidos</button><h2 style="color:'+col+'">'+esc(nom)+'</h2><p>'+nodos.length+' personas · '+(maxd+1)+' generaciones'+(viejo?' · desde '+viejo.nac:'')+'</p></div><ol class="est-linea" style="--c:'+col+'">';
     /* solo el cónyuge que es el otro progenitor del siguiente eslabón de la cadena */
-    function cony(n){if(!n.hijo||!vistos[n.hijo])return '';var pr=estPadres(n.hijo),oid=pr[0]===n.id?pr[1]:(pr[1]===n.id?pr[0]:null),op=oid?EST_P[oid]:null;if(!op)return '';var an=aniosTxt(entero(op.NACA),entero(op.DEFA),String(op.FALLECIDO)==='0');return '<span class="est-cony" data-c="'+esc(oid)+'">⚭ '+esc(nombreDe(op))+(an?' · '+esc(an):'')+'</span>';}
+    function cony(n){if(!n.hijo||(!vistos[n.hijo]&&!n.mad))return '';var pr=estPadres(n.hijo),oid=pr[0]===n.id?pr[1]:(pr[1]===n.id?pr[0]:null),op=oid?EST_P[oid]:null;if(!op)return '';var an=aniosTxt(entero(op.NACA),entero(op.DEFA),String(op.FALLECIDO)==='0');return '<span class="est-cony" data-c="'+esc(oid)+'">⚭ '+esc(nombreDe(op))+(an?' · '+esc(an):'')+'</span>';}
     nodos.forEach(function(n){var p=n.p,v=String(p.FALLECIDO)==='0',an=aniosTxt(n.nac!==null?n.nac:n.est,n.def,v),lu=String(p.LUGARNAC||'').split(',')[0].trim();
       if(sin(lu).trim()===S)lu='';   /* en la estirpe Ulloa no se repite «Ulloa» en cada tarjeta */
       h+='<li class="est-nodo"><span class="est-anio">'+(n.nac!==null?n.nac:(n.est!==null?'<i title="Año estimado">'+n.est+'</i>':'¿?'))+'</span><span class="est-punto"></span><button type="button" class="est-card" data-id="'+esc(n.id)+'">'+(imgOk(p.FOTO)?'<span class="est-foto">'+fotoHTML(p.FOTO,nombreDe(p))+'</span>':'')+'<span class="est-tx"><b>'+esc(nombreDe(p)||('Ficha '+n.id))+'</b>'+(n.id===yo?' <em>(tú)</em>':'')+(n.via===2?' <em>(por línea paterna)</em>':'')+'<small>'+esc([an,lu].filter(Boolean).join(' · '))+'</small>'+cony(n)+'<span class="est-firma"></span></span></button></li>';});
