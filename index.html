@@ -1304,6 +1304,8 @@ body.perfil-cronista .solo-cronista,body.perfil-admin .solo-cronista{display:fle
 <div class="hero-icon-row" id="herramientasIconRow">
 <button class="hero-icon-btn" id="restaurarArbolPrincipalBtn" style="display:none" onclick="restaurarArbolOficialPrincipal()" title="Restaurar árbol oficial: carga la última copia oficial guardada en Google Drive (solo datos, sin fotos)" aria-label="Restaurar árbol oficial"><i class="fa-solid fa-tree" aria-hidden="true"></i><span class="hero-icon-cap">Restaurar</span></button>
 <button class="hero-icon-btn" id="importarFotosPrincipalBtn" style="display:none" onclick="if(importFotosEnCurso){toast('Ya hay una importación en curso',true);return;}importarFotosDesdeDrive()" title="Importar fotos: descarga desde la carpeta FOTO de Google Drive y las asigna a cada persona por ID" aria-label="Importar fotos"><i class="fa-solid fa-images" aria-hidden="true"></i><span class="hero-icon-cap">Fotos</span></button>
+<button class="hero-icon-btn" id="subirArbolPrincipalBtn" style="display:none" onclick="subirCopiaADrive('progresoAccionWrap')" title="Subir el árbol oficial a Google Drive (copia fechada, conserva las 5 últimas). Solo Archivero" aria-label="Subir árbol oficial a Drive"><i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i><span class="hero-icon-cap">Subir a Drive</span></button>
+<button class="hero-icon-btn" id="copiaLocalPrincipalBtn" style="display:none" onclick="guardarBackupArbolLocal(false)" title="Guardar la copia local de backup-arbol.json en una carpeta de este ordenador (sin pasar por Drive). Solo Archivero" aria-label="Guardar copia local del árbol"><i class="fa-solid fa-hard-drive" aria-hidden="true"></i><span class="hero-icon-cap">Copia local</span></button>
 <button class="hero-icon-btn" id="btnGaleriaIlustres" onclick="window.open('index_linajes.html','linajes')" title="Galería de Ilustres: los linajes y personajes relevantes de tu base de datos (se abre en otra pestaña)" aria-label="Galería de Ilustres"><i class="fa-solid fa-crown" aria-hidden="true"></i><span class="hero-icon-cap">Ilustres</span></button>
 <button class="hero-icon-btn" onclick="mostrarHerramientas()" title="Herramientas" aria-label="Herramientas" aria-haspopup="dialog" style="position:relative"><i class="fa-solid fa-toolbox" aria-hidden="true"></i><span class="hero-icon-cap">Herramientas</span><span id="insigniaNovedades" aria-hidden="true" style="display:none;position:absolute;top:-4px;right:-4px;width:11px;height:11px;border-radius:50%;background:var(--accent);border:2px solid var(--card)"></span></button>
 <button class="hero-icon-btn tema-btn" id="btnTema" onclick="alternarTema()" title="Cambiar los colores: clásico, muelle (azul y ámbar) o relieve (madera, cuero y bronce)" aria-label="Cambiar los colores de la aplicación" aria-pressed="false"><i class="fa-solid fa-circle-half-stroke" aria-hidden="true"></i><span class="hero-icon-cap">Color</span></button>
@@ -2171,8 +2173,12 @@ setTimeout(function(){URL.revokeObjectURL(u);},4000);
 }
 
 /* ===== VERSION Y REGISTRO DE CAMBIOS (punto 15) ===== */
-var APP_VERSION = '2026.12.07.2';
+var APP_VERSION = '2026.12.08.1';
 var APP_CHANGELOG = [
+  { version:'2026.12.08.1', fecha:'2026-12-08', cambios:[
+    'Guardar fotos mucho más rápido: guardar una ficha o su foto ya no vuelca a la memoria del navegador una copia completa del árbol con todas las fotos (era lo que tardaba tanto), y «Importar fotos desde carpeta local» guarda por bloques solo las fichas con foto nueva en lugar de reescribir todo el árbol al terminar. En «Guardar las fotos de este ordenador», el paso 2 sube 6 fotos a la vez en vez de 3.',
+    'Inicio (solo Archivero): dos botones nuevos, «Subir a Drive» (publica el árbol oficial) y «Copia local» (guarda backup-arbol.json en tu carpeta). Siguen estando también en Herramientas.'
+  ]},
   { version:'2026.12.07.2', fecha:'2026-12-07', cambios:[
     'Fotos y Drive: las fotos que se borran (de una ficha, al fusionar o eliminar duplicados, o desde «Eliminar fotos sin persona») ya no van a la papelera de Drive: el archivo original se mueve a la carpeta FOTO-BORRADAS con el nombre AAAA-MM-DD_ID.jpg. Si no se puede archivar, la foto no se borra y se avisa.',
     'Abeja guía: en Inicio la abeja «dice» la frase del día y, al tocarla, da un consejo; en la ficha aparece una línea con lo que se puede hacer (Cronología, Documentos, Familia). Es una tira dentro de la pantalla, nunca flotando; se oculta con la × o con el interruptor «Abeja guía» de Herramientas, y se aparta mientras se escribe. El Archivero y los Cronistas solo ven avisos útiles (p. ej. falta conectar Drive).',
@@ -4425,7 +4431,8 @@ var p=PI[id];
 if(p)marcarTieneFoto(p);
 if(p)s.put(p);else s.delete(id);
 });
-b.put({id:'ultima',fecha:new Date().toISOString(),personas:D});
+/* RENDIMIENTO: aquí se volcaba TODO el árbol (D, con todas las fotos en base64) a BK en cada guardado parcial.
+   BK nunca se lee (ver nota de sAll), así que ya no se escribe: guardar una ficha o una foto cuesta solo esa ficha. */
 if(db.objectStoreNames.contains(CFG)){
 var c=tx.objectStore(CFG);
 var req=c.get('anocalcEstado');
@@ -7758,13 +7765,22 @@ var g=document.getElementById('herrGestorColabGroup');
 if(!g)return;
 g.style.display=(esColaborador()&&tokenDriveValido())?'block':'none';
 }
+/* Botones del Archivero en Inicio: subir el árbol oficial a Drive y copia local (los mismos de Herramientas). */
+function actualizarBotonesArchiveroInicio(){
+var adm=false;try{adm=esAdministrador();}catch(e){}
+var bs=document.getElementById('subirArbolPrincipalBtn'),bl=document.getElementById('copiaLocalPrincipalBtn');
+if(bs)bs.style.display=(adm&&driveRootFolderId&&tokenDriveValido())?'':'none';
+if(bl)bl.style.display=adm?'':'none';
+}
 function refrescarGrupoAdminHerramientas(){
+actualizarBotonesArchiveroInicio();
 var adminGroup=document.getElementById('herrAdminGroup');
 if(!adminGroup)return;
 adminGroup.style.display=esAdministrador()?'block':'none';
 actualizarVisibilidadGestorColaborador();
 if(!googleIdentidad && tokenDriveValido()){
 obtenerIdentidadGoogle().then(function(){
+actualizarBotonesArchiveroInicio();
 var modal=document.getElementById('modalHerramientas');
 if(modal && modal.style.display!=='none'){
 var g=document.getElementById('herrAdminGroup');
@@ -11067,7 +11083,7 @@ var vB=document.getElementById('ef-foto-base-val'),baseNueva=(recon&&puedeEnlaza
 if(baseNueva&&(!PI[baseNueva]||String(baseNueva)===String(id)))baseNueva='';
 if(fotoPendiente===undefined&&recon===(p.FOTO_RECON||'')&&baseNueva===(p.FOTO_BASE||'')){editSec.foto=false;rFic(id);finOperacionFicha(btn);return;}
 var antesCambio=clonarPersona(p);
-var antesGuardadoParcial=mapaPersonas(D);
+var idsFotoGuardar=[id]; /* solo se guardan las fichas tocadas: no hace falta clonar y comparar todo el árbol */
 var antesOrigenFoto=null,origenFotoMovida=null;
 if(fotoPendiente!==undefined){
 p.FOTO=fotoPendiente;
@@ -11085,14 +11101,14 @@ antesOrigenFoto=clonarPersona(origenMover);
 origenMover.FOTO='';origenMover.TIENEFOTO='';origenMover.FOTO_FECHA=new Date().toISOString();origenMover.FOTO_RECON='';if(origenMover.FOTO_BASE)origenMover.FOTO_BASE='';
 var idOrigenDrive=origenMover.ID;
 subidaFotoP.then(function(okSub){if(okSub)eliminarFotoPersonaDeDrive(idOrigenDrive);else toast('La foto de la ficha de origen NO se ha quitado de Drive porque la nueva no se pudo subir.',true);}).catch(function(){});
-origenFotoMovida=origenMover;
+origenFotoMovida=origenMover;idsFotoGuardar.push(origenMover.ID);
 }
 }
 p.FOTO_RECON=p.FOTO?recon:'';
 var baseFinal=(p.FOTO&&recon)?baseNueva:'';
 if((p.FOTO_BASE||'')!==baseFinal)p.FOTO_BASE=baseFinal;
 bIdx(D);
-sDesdeSnapshot(antesGuardadoParcial).then(function(){
+sPersonas(idsFotoGuardar).then(function(){
 editSec.foto=false;
 FICHA_ULTIMO_GUARDADO[id]={estado:esAdministrador()?'guardado':'pendiente',ts:Date.now()};
 rStats();
@@ -12610,7 +12626,7 @@ if(!subida)fallos.push(f.id+' ('+ult+')');
 gfoEstado('Subiendo… '+(hechas+fallos.length)+' de '+faltan.length+' (subidas: '+hechas+', fallos: '+fallos.length+')');
 }
 }
-await Promise.all([trabajador(),trabajador(),trabajador()]);
+await Promise.all([trabajador(),trabajador(),trabajador(),trabajador(),trabajador(),trabajador()]);
 gfoEstado('Terminado. Ya estaban en Drive: '+yaEstan+'. Subidas ahora: '+hechas+'. Fallos: '+fallos.length+(fallos.length?'\nPrimeros fallos: '+fallos.slice(0,8).join('; ')+'\nSi dicen sesión caducada o 403, reconecta con Drive (cuenta con permiso de editor en FOTO) y repite: solo intentará las que falten.':''),fallos.length>0);
 }catch(err){
 gfoEstado('No se pudo completar: '+(err&&err.message==='sesion_caducada'?'la sesión de Google ha caducado; reconecta y repite.':(err&&err.message?err.message:err)),true);
@@ -12752,14 +12768,23 @@ importFotosEnCurso=false;fijarBotonesImportFotos(false);
 return;
 }
 var i=0;
+var sinGuardarLocal=[],colaLocal=Promise.resolve();
+function volcarBloqueLocal(forzar){
+if(!sinGuardarLocal.length||(!forzar&&sinGuardarLocal.length<50))return colaLocal;
+var idsB=sinGuardarLocal.splice(0,sinGuardarLocal.length);
+colaLocal=colaLocal.then(function(){return guardarPersonasSoloAlmacen(idsB);}).catch(function(){
+res.errores.push({nombre:'(guardado de un bloque de fotos)',motivo:impFotosCategoriaTexto('almacenamiento')});
+});
+return colaLocal;
+}
 function finalizarImportacionLocal(){
 if(!res.asociadas){
 mostrarResumenImportFotos(res);
 importFotosEnCurso=false;fijarBotonesImportFotos(false);
 return;
 }
-bIdx(D);
-sAll(D).then(function(){
+/* RENDIMIENTO: ya se ha ido guardando por bloques (solo las fichas con foto nueva); aquí solo se vuelca el último. */
+volcarBloqueLocal(true).then(function(){return colaLocal;}).then(function(){
 rStats();
 if(cid)rFic(cid);
 mostrarResumenImportFotos(res);
@@ -12793,6 +12818,7 @@ leerImagenImportadaConReintento(file,600,0.85).then(function(dataUrl){
 persona.FOTO=dataUrl; /* sustituye la foto existente si la había */
 persona.FOTO_FECHA=new Date().toISOString();
 res.asociadas++;
+sinGuardarLocal.push(base);volcarBloqueLocal(false);
 }).catch(function(err){
 var cat=esExtensionImportadaExperimental(file.name)?'formato_no_compatible':'lectura';
 res.errores.push({nombre:file.name,motivo:impFotosCategoriaTexto(cat)+(err&&err.message?' ('+err.message+')':'')});
@@ -12865,7 +12891,7 @@ catch(eBody){if(++iRed>=3)throw{red:true};await esperarMs(1000*iRed);}
 function guardarPersonasSoloAlmacen(ids){
 return new Promise(function(resolve,reject){
 var tx=db.transaction([ST],'readwrite'),st=tx.objectStore(ST);
-ids.forEach(function(id){var pe=PI[id];if(pe)st.put(pe);});
+ids.forEach(function(id){var pe=PI[id];if(pe){marcarTieneFoto(pe);st.put(pe);}});
 tx.oncomplete=function(){resolve();};
 tx.onerror=function(){reject(tx.error);};
 tx.onabort=function(){reject(tx.error);};
@@ -22253,6 +22279,7 @@ remotoFotosMod=(d.files&&d.files.length)?d.files[0].modifiedTime:null;
    Drive en buscarArchivoBackupDrive). Falla en silencio si no hay conexión:
    no debe bloquear ni ensuciar la pantalla principal por un fallo de red. */
 async function actualizarFechaArbolOficial(){
+try{actualizarBotonesArchiveroInicio();}catch(e){}
 try{frasesCargarDrive(false);}catch(e){}
 try{etqCfgCargarDrive(false);}catch(e){}
 var el=document.getElementById('arbolOficialFechaTxt');
