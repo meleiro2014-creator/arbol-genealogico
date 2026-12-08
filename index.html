@@ -24398,7 +24398,35 @@ D=nuevo;lote.elim={};lote.n=0;
 }
 bIdx(D);
 }
-function aplicarCambioALaBase(c,lote){var id=String(c.personaId),campos=c.campos||[];if(c.tipo==='eliminar'){if(!PI[id])return false;if(lote){if(lote.elim[id])return false;lote.elim[id]=1;lote.n++;return true;}D=D.filter(function(p){return String(p.ID)!==id;}).map(function(p){var copia={};Object.keys(p).forEach(function(k){copia[k]=p[k];});['PADRE','MADRE'].forEach(function(f){if(String(copia[f])===id)copia[f]='';});compactarConyuguesTras(copia,id);if(copia.AMIGOS!=null){var la=Array.isArray(copia.AMIGOS)?copia.AMIGOS.map(String):(typeof copia.AMIGOS==='string'&&copia.AMIGOS.trim()?copia.AMIGOS.split(/[,;|]/).map(function(s){return String(s).trim();}):[]);copia.AMIGOS=la.filter(function(aid){return String(aid)!==id;});}return copia;});bIdx(D);return true;}if(c.tipo==='crear'){if(lote&&lote.elim[id])loteCambiosCerrar(lote);if(PI[id]){/* el ID ya existe: solo se da por aplicado si es la misma persona (NOMBRE y APELLIDO1 coinciden); si no, queda pendiente y avisa para no perder una ficha nueva */var ex=PI[id],comp=0,igual=true;campos.forEach(function(k){if(k.campo==='NOMBRE'||k.campo==='APELLIDO1'){comp++;if(String(ex[k.campo]||'').trim().toLowerCase()!==String(k.despues||'').trim().toLowerCase())igual=false;}});return comp>0&&igual;}var nuevo={ID:id};campos.forEach(function(k){nuevo[k.campo]=k.despues;});nuevo.ID=id;D.push(nuevo);if(lote)PI[id]=nuevo;else bIdx(D);return true;}var p=PI[id];if(!p||(lote&&lote.elim[id]))return false;campos.forEach(function(k){p[k.campo]=k.despues;});if(!lote)bIdx(D);return true;}
+function aplicarCambioALaBase(c,lote){var id=String(c.personaId),campos=c.campos||[];if(c.tipo==='eliminar'){if(!PI[id])return false;if(lote){if(lote.elim[id])return false;lote.elim[id]=1;lote.n++;return true;}D=D.filter(function(p){return String(p.ID)!==id;}).map(function(p){var copia={};Object.keys(p).forEach(function(k){copia[k]=p[k];});['PADRE','MADRE'].forEach(function(f){if(String(copia[f])===id)copia[f]='';});compactarConyuguesTras(copia,id);if(copia.AMIGOS!=null){var la=Array.isArray(copia.AMIGOS)?copia.AMIGOS.map(String):(typeof copia.AMIGOS==='string'&&copia.AMIGOS.trim()?copia.AMIGOS.split(/[,;|]/).map(function(s){return String(s).trim();}):[]);copia.AMIGOS=la.filter(function(aid){return String(aid)!==id;});}return copia;});bIdx(D);return true;}if(c.tipo==='crear'){if(lote&&lote.elim[id])loteCambiosCerrar(lote);if(PI[id]){/* el ID ya existe: solo se da por aplicado si es la misma persona (NOMBRE y APELLIDO1 coinciden); si no, queda pendiente y avisa para no perder una ficha nueva */var ex=PI[id],comp=0,igual=true;campos.forEach(function(k){if(k.campo==='NOMBRE'||k.campo==='APELLIDO1'){comp++;if(String(ex[k.campo]||'').trim().toLowerCase()!==String(k.despues||'').trim().toLowerCase())igual=false;}});if(comp>0&&igual)return true;var compat=comp>0&&campos.every(function(k){if(k.campo!=='NOMBRE'&&k.campo!=='APELLIDO1')return true;var v=String(k.despues||'').trim().toLowerCase();return v===''||v===String(ex[k.campo]||'').trim().toLowerCase();});if(compat&&typeof CAMBIOS_CACHE!=='undefined'&&Array.isArray(CAMBIOS_CACHE)&&CAMBIOS_CACHE.some(function(o){return o&&o!==c&&String(o.personaId)===id&&o.usuario===c.usuario&&o.tipo!=='crear'&&o.estado!=='rechazado';}))return true;return false;}var nuevo={ID:id};campos.forEach(function(k){nuevo[k.campo]=k.despues;});nuevo.ID=id;D.push(nuevo);if(lote)PI[id]=nuevo;else bIdx(D);return true;}var p=PI[id];if(!p||(lote&&lote.elim[id]))return false;campos.forEach(function(k){p[k.campo]=k.despues;});if(!lote)bIdx(D);return true;}
+/* ===== Fichas perdidas por carrera en el registro de cambios =====
+   cambios-arbol.json se reescribe entero en cada guardado. Si dos Cronistas (o un Cronista y el Archivero) guardan casi a la
+   vez, uno puede pisar el registro «crear» del otro: las ediciones posteriores de esa ficha quedan pendientes, pero la persona
+   no existe en el árbol del Archivero y «Conforme» falla con «la persona ya no existe». Aquí se recrea la ficha en blanco
+   (solo con su ID) para que las ediciones pendientes puedan aplicarse. Solo se recrea si el ID está reservado en Drive
+   (ids-reservados.json, es decir, lo reservó un Cronista) y no hay ningún registro «eliminar» para ese ID. */
+async function reconstruirFichasPerdidas(arr,objetivo){
+var falt={};
+(objetivo||[]).forEach(function(c){
+if(!c||c.estado!=='pendiente'||c.tipo==='crear'||c.tipo==='eliminar'||c.tipo==='fusionar')return;
+var id=String(c.personaId==null?'':c.personaId);
+if(!id||PI[id])return;
+falt[id]=1;
+});
+(arr||[]).forEach(function(c){if(c&&c.tipo==='eliminar'&&c.estado!=='rechazado')delete falt[String(c.personaId)];});
+var ids=Object.keys(falt);
+if(!ids.length)return 0;
+var res=await leerIdsReservadosDrive();
+var set={};(res.reservados||[]).forEach(function(n){set[String(n)]=1;});
+var n=0;
+ids.forEach(function(id){
+if(!set[id])return;
+var nuevo={ID:id,APROX:'',MotivoAprox:'',NoVISIBLE:'',APELLIDO1:'',APELLIDO2:'',NOMBRE:'',PADRE:'',MADRE:'',LUGARNAC:'',LUGARDEF:'',OBSERVACIONES:'',SEXO:'',FechaEdicion:'',NACD:null,NACM:null,NACA:null,DEFD:null,DEFM:null,DEFA:null,M1:'',MF1:'',ML1:'',M2:'',MF2:'',ML2:'',M3:'',MF3:'',ML3:'',M4:'',MF4:'',ML4:'',M5:'',MF5:'',ML5:'',M6:'',MF6:'',ML6:'',FALLECIDO:'',FOTO:'',FOTO_FECHA:'',ANOCALC:'',ANOCALC_MOTIVO:'',ANOCALC_DISTANCIA:'',ETIQUETAS:'',LUGARCALC:'',LUGARCALC_CONFIANZA:'',LUGARCALC_MOTIVO:'',AMIGOS:[]};
+D.push(nuevo);PI[id]=nuevo;n++;
+});
+if(n)bIdx(D);
+return n;
+}
 async function aprobarCambio(id){
 if(!esAdministrador()){toast('Solo el Archivero puede dar conformidad',true);return;}
 var barra=true;
@@ -24410,6 +24438,7 @@ var c=arr.find(function(x){return x.id===id;});
 if(!c||c.estado!=='pendiente'){quitarBarra();return;}
 actualizarProgresoAccion('Aplicando el cambio al árbol...');
 await cederPantalla();
+try{await reconstruirFichasPerdidas(arr,[c]);}catch(eRec){}
 if(!aplicarCambioALaBase(c)){quitarBarra();toast('No se pudo aplicar: la persona ya no existe o el ID ya esta ocupado. Revisalo o rechazalo.',true);return;}
 c.estado='conforme';c.resueltoPor=(googleIdentidad&&(googleIdentidad.name||googleIdentidad.email))||'Archivero';c.resueltoEn=new Date().toISOString();c.actualizadoEn=c.resueltoEn;
 actualizarProgresoAccion('Guardando el registro de cambios en Drive...');
@@ -24440,6 +24469,7 @@ function quitarBarra(){if(barra){barra=false;ocultarProgresoAccion();}}
 try{
 await cederPantalla();
 var lote=loteCambiosNuevo(),tCes=performance.now();
+try{await reconstruirFichasPerdidas(arr,pend);}catch(eRec){}
 try{
 for(var i=0;i<pend.length;i++){
 var c=pend[i];
