@@ -3283,6 +3283,15 @@ if(metodo!=='GET'&&metodo!=='HEAD'&&metodo!=='OPTIONS'&&/googleapis\.com\/(uploa
 return Promise.resolve(new Response(JSON.stringify({error:{code:403,message:'Perfil de solo lectura: no se puede modificar Drive'}}),{status:403,headers:{'Content-Type':'application/json'}}));
 }
 }catch(e){}
+/* Límite de espera para Google: sin él, una petición colgada deja la app «pensando» para siempre. */
+try{
+var u=(typeof input==='string')?input:((input&&input.url)||'');
+if(/googleapis\.com\//.test(u)&&!(init&&init.signal)&&!(input&&input.signal)&&typeof AbortController!=='undefined'){
+var ctl=new AbortController(),espera=/\/upload\/|alt=media|\/export/.test(u)?300000:60000;
+setTimeout(function(){ctl.abort(new Error('Google Drive no responde. Revisa la conexión y vuelve a intentarlo'));},espera);
+return fetchOriginal.call(this,input,Object.assign({},init,{signal:ctl.signal}));
+}
+}catch(e){}
 return fetchOriginal.apply(this,arguments);
 };
 })();
