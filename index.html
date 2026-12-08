@@ -3388,12 +3388,12 @@ pintarListaUsuariosAutorizados();
    Archivero la hubiera añadido aquí. Ahora se comparte automáticamente
    con el mismo esquema de permisos que ya tienen los demás Cronistas
    en "Genealogia": lector en la carpeta raíz, y editor aparte en DATOS,
-   FOTO y DOCUMENTOS (ver compartirCarpetaRaizConEmail más abajo). */
+   FOTO, DOCUMENTOS y FIRMAS (ver compartirCarpetaRaizConEmail más abajo). */
 try{
 await compartirCarpetaRaizConEmail(email);
 toast('Añadido como Cronista: '+email+'. Se le ha dado acceso a la carpeta de Google Drive del árbol: ya puede entrar en la app con esa cuenta de Google.');
 }catch(errShare){
-toast('Se añadió a '+email+' a la lista, pero no se pudo compartir automáticamente la carpeta de Drive ('+errShare.message+'). Compártela a mano con esa cuenta desde drive.google.com (lector en GENEALOGIA, editor en DATOS/FOTO/DOCUMENTOS) o no podrá conectarse.',true);
+toast('Se añadió a '+email+' a la lista, pero no se pudo compartir automáticamente la carpeta de Drive ('+errShare.message+'). Compártela a mano con esa cuenta desde drive.google.com (lector en GENEALOGIA, editor en DATOS/FOTO/DOCUMENTOS/FIRMAS) o no podrá conectarse.',true);
 }
 }
 catch(err){toast('No se pudo guardar en Drive: '+err.message,true);}
@@ -3456,9 +3456,10 @@ await compartirPermisoDrive(driveRootFolderId,email,'reader',true); /* GENEALOGI
 var carpetaDatos=await obtenerCarpetaDatosId(true);
 var carpetaFoto=await obtenerCarpetaFotoId(true);
 var carpetaDocs=await obtenerCarpetaDocumentosId(true);
+var carpetaFirmas=await obtenerCarpetaFirmasId(true).catch(function(){return null;});
 var carpetaConex=await obtenerCarpetaConexionesId(true);
 var carpetaAport=await obtenerCarpetaAportacionesId(true);
-var subcarpetas=[{id:carpetaDatos,nombre:'DATOS'},{id:carpetaFoto,nombre:'FOTO'},{id:carpetaDocs,nombre:'DOCUMENTOS'}];
+var subcarpetas=[{id:carpetaDatos,nombre:'DATOS'},{id:carpetaFoto,nombre:'FOTO'},{id:carpetaDocs,nombre:'DOCUMENTOS'},{id:carpetaFirmas,nombre:'FIRMAS'}];
 var errores=[];
 for(var i=0;i<subcarpetas.length;i++){
 if(!subcarpetas[i].id){errores.push(subcarpetas[i].nombre+' (no encontrada)');continue;}
@@ -3502,7 +3503,8 @@ var carpetaDatos=await obtenerCarpetaDatosId(false).catch(function(){return null
 var carpetaFoto=await obtenerCarpetaFotoId(false).catch(function(){return null;});
 var carpetaDocs=await obtenerCarpetaDocumentosId(false).catch(function(){return null;});
 var carpetaConex=await obtenerCarpetaConexionesId(false).catch(function(){return null;});
-var ids=[driveRootFolderId,carpetaDatos,carpetaFoto,carpetaDocs,carpetaConex].filter(function(x){return !!x;});
+var carpetaFirmas=await obtenerCarpetaFirmasId(false).catch(function(){return null;});
+var ids=[driveRootFolderId,carpetaDatos,carpetaFoto,carpetaDocs,carpetaConex,carpetaFirmas].filter(function(x){return !!x;});
 var algunoOk=false;
 for(var i=0;i<ids.length;i++){if(await revocarPermisoDrive(ids[i],email))algunoOk=true;}
 return algunoOk;
@@ -3536,7 +3538,7 @@ if(!driveRootFolderId||!tokenDriveValido()){toast('Tipo cambiado, pero sin conex
 try{
 if(tipo==='lector'){
 var fallos=[];
-var ids=[{id:driveRootFolderId,n:'la carpeta raíz'},{id:await obtenerCarpetaDatosId(false).catch(function(){return null;}),n:'DATOS'},{id:await obtenerCarpetaFotoId(false).catch(function(){return null;}),n:'FOTO'},{id:await obtenerCarpetaDocumentosId(false).catch(function(){return null;}),n:'DOCUMENTOS'}];
+var ids=[{id:driveRootFolderId,n:'la carpeta raíz'},{id:await obtenerCarpetaDatosId(false).catch(function(){return null;}),n:'DATOS'},{id:await obtenerCarpetaFotoId(false).catch(function(){return null;}),n:'FOTO'},{id:await obtenerCarpetaDocumentosId(false).catch(function(){return null;}),n:'DOCUMENTOS'},{id:await obtenerCarpetaFirmasId(false).catch(function(){return null;}),n:'FIRMAS'}];
 for(var i=0;i<ids.length;i++){
 if(!ids[i].id)continue;
 var ok=await ajustarRolPermisoDrive(ids[i].id,email,'reader').catch(function(){return false;});
@@ -3551,7 +3553,7 @@ if(fallos.length)toast('Permisos de Drive de '+email+': no se pudo dejar bien en
 else toast(email+' ahora solo tiene permiso de lector en Drive (salvo CONEXIONES y APORTACIONES)');
 }else{
 await compartirCarpetaRaizConEmail(email,tipo);
-toast('Permisos de Drive de '+email+' restablecidos (editor en DATOS, FOTO, DOCUMENTOS, CONEXIONES y APORTACIONES)');
+toast('Permisos de Drive de '+email+' restablecidos (editor en DATOS, FOTO, DOCUMENTOS, FIRMAS, CONEXIONES y APORTACIONES)');
 }
 }catch(err){toast('No se pudieron ajustar los permisos de Drive de '+email+': '+err.message+'. Revísalos en drive.google.com.',true);}
 }
@@ -22102,7 +22104,7 @@ if(!blob)throw new Error('No se pudo preparar la imagen');
 var folderId=await obtenerCarpetaFirmasId(true),nombre=id+'.png';
 var ex=await buscarArchivoFotoDrivePorId(nombre,folderId);
 var r=await subirArchivoDriveBlob(nombre,blob,'image/png',folderId,ex?ex.id:null);
-if(!r.ok)throw new Error('Drive respondió '+r.status);
+if(!r.ok){var msgD='';try{msgD=(await r.clone().json()).error.message;}catch(eD){}throw new Error('Drive respondió '+r.status+(msgD?': '+msgD:''));}
 delete FIRMAS_ANIMADAS[id];
 await firmaCargarIndice(true);
 firmaCerrarEditor();
@@ -22110,7 +22112,8 @@ if(DOC_EXPLORER_PERSONA&&DOC_EXPLORER_PERSONA.id===id)firmaMontarPanel();
 toast('Firma guardada');
 }catch(err){
 E.guardando=false;if(btn){btn.disabled=false;btn.innerHTML='<i class="fa-solid fa-floppy-disk"></i> Guardar firma';}
-toast('No se pudo guardar la firma: '+err.message,true);
+var sinPermiso=/\b403\b/.test(String(err&&err.message));
+toast(sinPermiso?'No se pudo guardar la firma: tu cuenta no tiene permiso de edición en la carpeta FIRMAS de Drive. Pide al Archivero que pulse «Reforzar accesos de Drive de todos» (Usuarios). ('+err.message+')':'No se pudo guardar la firma: '+err.message,true);
 }
 }
 /* ===== ANÁLISIS GRAFOLÓGICO DE LA FIRMA =====
