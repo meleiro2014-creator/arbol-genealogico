@@ -2173,8 +2173,11 @@ setTimeout(function(){URL.revokeObjectURL(u);},4000);
 }
 
 /* ===== VERSION Y REGISTRO DE CAMBIOS (punto 15) ===== */
-var APP_VERSION = '2026.12.08.2';
+var APP_VERSION = '2026.12.10.1';
 var APP_CHANGELOG = [
+  { version:'2026.12.10.1', fecha:'2026-12-10', cambios:[
+    'Gestión de cambios: «Conforme» a un «crear» ya no falla con «el ID ya está ocupado» cuando la ficha ya existe porque sus ediciones se aprobaron antes y el «crear» llevaba un apellido provisional (se reconoce la cadena de ediciones). Además, al aprobar todo, los «crear» se aplican siempre antes que las ediciones, y ya no se recrea en blanco una ficha cuyo «crear» sigue pendiente.'
+  ]},
   { version:'2026.12.08.2', fecha:'2026-12-08', cambios:[
     'Gestión de cambios: «Conforme» ya no falla con «la persona ya no existe» cuando se perdió el registro «crear» de una ficha de un Cronista (se recrea la ficha en blanco y se aplican sus ediciones). Guardar el registro de cambios ahora se fusiona con lo que haya en Drive (con ETag), así que dos personas guardando a la vez ya no se pisan.'
   ]},
@@ -24438,7 +24441,14 @@ D=nuevo;lote.elim={};lote.n=0;
 }
 bIdx(D);
 }
-function aplicarCambioALaBase(c,lote){var id=String(c.personaId),campos=c.campos||[];if(c.tipo==='eliminar'){if(!PI[id])return false;if(lote){if(lote.elim[id])return false;lote.elim[id]=1;lote.n++;return true;}D=D.filter(function(p){return String(p.ID)!==id;}).map(function(p){var copia={};Object.keys(p).forEach(function(k){copia[k]=p[k];});['PADRE','MADRE'].forEach(function(f){if(String(copia[f])===id)copia[f]='';});compactarConyuguesTras(copia,id);if(copia.AMIGOS!=null){var la=Array.isArray(copia.AMIGOS)?copia.AMIGOS.map(String):(typeof copia.AMIGOS==='string'&&copia.AMIGOS.trim()?copia.AMIGOS.split(/[,;|]/).map(function(s){return String(s).trim();}):[]);copia.AMIGOS=la.filter(function(aid){return String(aid)!==id;});}return copia;});bIdx(D);return true;}if(c.tipo==='crear'){if(lote&&lote.elim[id])loteCambiosCerrar(lote);if(PI[id]){/* el ID ya existe: solo se da por aplicado si es la misma persona (NOMBRE y APELLIDO1 coinciden); si no, queda pendiente y avisa para no perder una ficha nueva */var ex=PI[id],comp=0,igual=true;campos.forEach(function(k){if(k.campo==='NOMBRE'||k.campo==='APELLIDO1'){comp++;if(String(ex[k.campo]||'').trim().toLowerCase()!==String(k.despues||'').trim().toLowerCase())igual=false;}});if(comp>0&&igual)return true;var compat=comp>0&&campos.every(function(k){if(k.campo!=='NOMBRE'&&k.campo!=='APELLIDO1')return true;var v=String(k.despues||'').trim().toLowerCase();return v===''||v===String(ex[k.campo]||'').trim().toLowerCase();});if(compat&&typeof CAMBIOS_CACHE!=='undefined'&&Array.isArray(CAMBIOS_CACHE)&&CAMBIOS_CACHE.some(function(o){return o&&o!==c&&String(o.personaId)===id&&o.usuario===c.usuario&&o.tipo!=='crear'&&o.estado!=='rechazado';}))return true;return false;}var nuevo={ID:id};campos.forEach(function(k){nuevo[k.campo]=k.despues;});nuevo.ID=id;D.push(nuevo);if(lote)PI[id]=nuevo;else bIdx(D);return true;}var p=PI[id];if(!p||(lote&&lote.elim[id]))return false;campos.forEach(function(k){p[k.campo]=k.despues;});if(!lote)bIdx(D);return true;}
+function aplicarCambioALaBase(c,lote){var id=String(c.personaId),campos=c.campos||[];if(c.tipo==='eliminar'){if(!PI[id])return false;if(lote){if(lote.elim[id])return false;lote.elim[id]=1;lote.n++;return true;}D=D.filter(function(p){return String(p.ID)!==id;}).map(function(p){var copia={};Object.keys(p).forEach(function(k){copia[k]=p[k];});['PADRE','MADRE'].forEach(function(f){if(String(copia[f])===id)copia[f]='';});compactarConyuguesTras(copia,id);if(copia.AMIGOS!=null){var la=Array.isArray(copia.AMIGOS)?copia.AMIGOS.map(String):(typeof copia.AMIGOS==='string'&&copia.AMIGOS.trim()?copia.AMIGOS.split(/[,;|]/).map(function(s){return String(s).trim();}):[]);copia.AMIGOS=la.filter(function(aid){return String(aid)!==id;});}return copia;});bIdx(D);return true;}if(c.tipo==='crear'){if(lote&&lote.elim[id])loteCambiosCerrar(lote);if(PI[id]){/* el ID ya existe: solo se da por aplicado si es la misma persona (NOMBRE y APELLIDO1 coinciden); si no, queda pendiente y avisa para no perder una ficha nueva */var ex=PI[id],comp=0,igual=true;campos.forEach(function(k){if(k.campo==='NOMBRE'||k.campo==='APELLIDO1'){comp++;if(String(ex[k.campo]||'').trim().toLowerCase()!==String(k.despues||'').trim().toLowerCase())igual=false;}});if(comp>0&&igual)return true;var compat=comp>0&&campos.every(function(k){if(k.campo!=='NOMBRE'&&k.campo!=='APELLIDO1')return true;var v=String(k.despues||'').trim().toLowerCase();return v===''||v===String(ex[k.campo]||'').trim().toLowerCase();});if(compat&&typeof CAMBIOS_CACHE!=='undefined'&&Array.isArray(CAMBIOS_CACHE)&&CAMBIOS_CACHE.some(function(o){return o&&o!==c&&String(o.personaId)===id&&o.usuario===c.usuario&&o.tipo!=='crear'&&o.estado!=='rechazado';}))return true;
+/* Cadena de ediciones: el «crear» pudo llevar un nombre o apellido provisional (p. ej. «de Noruega») que una edición posterior cambió. Si cada NOMBRE/APELLIDO1 no vacío del «crear» aparece como valor «antes» de una edición posterior de ese mismo ID, y la ficha actual lleva un valor de esa misma cadena (no el de otra persona que ocupe el ID), es la misma ficha y el «crear» se da por aplicado. */
+var nomsCrear=campos.filter(function(k){return(k.campo==='NOMBRE'||k.campo==='APELLIDO1')&&String(k.despues||'').trim()!=='';});
+if(nomsCrear.length&&typeof CAMBIOS_CACHE!=='undefined'&&Array.isArray(CAMBIOS_CACHE)){var posteriores=CAMBIOS_CACHE.filter(function(o){return o&&o!==c&&String(o.personaId)===id&&o.tipo!=='crear'&&o.tipo!=='eliminar'&&o.estado!=='rechazado'&&String(o.fecha||'')>=String(c.fecha||'');});
+var seguida=nomsCrear.every(function(k){var v=String(k.despues||'').trim().toLowerCase();return posteriores.some(function(o){return(o.campos||[]).some(function(q){return q.campo===k.campo&&String(q.antes||'').trim().toLowerCase()===v;});});});
+if(seguida){var exC=PI[id];var mismaCadena=['NOMBRE','APELLIDO1'].every(function(campo){var v=String(exC[campo]||'').trim().toLowerCase();if(v==='')return true;var vals=[];campos.forEach(function(k){if(k.campo===campo)vals.push(String(k.despues||'').trim().toLowerCase());});posteriores.forEach(function(o){(o.campos||[]).forEach(function(q){if(q.campo===campo)vals.push(String(q.despues||'').trim().toLowerCase());});});return vals.indexOf(v)>=0;});
+if(mismaCadena)return true;}}
+return false;}var nuevo={ID:id};campos.forEach(function(k){nuevo[k.campo]=k.despues;});nuevo.ID=id;D.push(nuevo);if(lote)PI[id]=nuevo;else bIdx(D);return true;}var p=PI[id];if(!p||(lote&&lote.elim[id]))return false;campos.forEach(function(k){p[k.campo]=k.despues;});if(!lote)bIdx(D);return true;}
 /* ===== Fichas perdidas por carrera en el registro de cambios =====
    cambios-arbol.json se reescribe entero en cada guardado. Si dos Cronistas (o un Cronista y el Archivero) guardan casi a la
    vez, uno puede pisar el registro «crear» del otro: las ediciones posteriores de esa ficha quedan pendientes, pero la persona
@@ -24454,6 +24464,8 @@ if(!id||PI[id])return;
 falt[id]=1;
 });
 (arr||[]).forEach(function(c){if(c&&c.tipo==='eliminar'&&c.estado!=='rechazado')delete falt[String(c.personaId)];});
+/* Si el «crear» de esa ficha sigue pendiente en el registro, NO se recrea en blanco: lo creará el propio «crear» (que debe aplicarse antes que sus ediciones). Recrearla en blanco hacía fallar después su «crear». */
+(arr||[]).forEach(function(c){if(c&&c.tipo==='crear'&&c.estado==='pendiente')delete falt[String(c.personaId)];});
 var ids=Object.keys(falt);
 if(!ids.length)return 0;
 var res=await leerIdsReservadosDrive();
@@ -24479,7 +24491,7 @@ if(!c||c.estado!=='pendiente'){quitarBarra();return;}
 actualizarProgresoAccion('Aplicando el cambio al árbol...');
 await cederPantalla();
 try{await reconstruirFichasPerdidas(arr,[c]);}catch(eRec){}
-if(!aplicarCambioALaBase(c)){quitarBarra();toast('No se pudo aplicar: la persona ya no existe o el ID ya esta ocupado. Revisalo o rechazalo.',true);return;}
+if(!aplicarCambioALaBase(c)){quitarBarra();var creacionPendiente=c.tipo!=='crear'&&arr.some(function(o){return o&&o!==c&&o.tipo==='crear'&&o.estado==='pendiente'&&String(o.personaId)===String(c.personaId);});toast(creacionPendiente?'Antes hay que dar conformidad a la creación de esta ficha (ID '+c.personaId+'): primero «crear» y después sus ediciones.':'No se pudo aplicar: la persona ya no existe o el ID ya esta ocupado. Revisalo o rechazalo.',true);return;}
 c.estado='conforme';c.resueltoPor=(googleIdentidad&&(googleIdentidad.name||googleIdentidad.email))||'Archivero';c.resueltoEn=new Date().toISOString();c.actualizadoEn=c.resueltoEn;
 actualizarProgresoAccion('Guardando el registro de cambios en Drive...');
 await guardarCambiosArbolCompleto(arr);
@@ -24498,7 +24510,7 @@ async function rechazarCambio(id){if(!esAdministrador()){toast('Solo el Archiver
 function aprobarTodosCambios(){
 if(!esAdministrador()){toast('Solo el Archivero puede dar conformidad',true);return;}
 refrescarCambiosDesdeDrive().then(async function(arr){
-var pend=arr.filter(function(c){return c.estado==='pendiente';});
+var pend=arr.filter(function(c){return c.estado==='pendiente';}).map(function(c,i){return{c:c,i:i};}).sort(function(a,b){return(a.c.tipo==='crear'?0:1)-(b.c.tipo==='crear'?0:1)||a.i-b.i;}).map(function(o){return o.c;});
 if(!pend.length)return;
 if(!(await confirmarApp('Se aplicarán al árbol y se marcarán COMO CONFORME '+pend.length+' cambio(s).')))return;
 var aplicados=0,fallidos=0;
