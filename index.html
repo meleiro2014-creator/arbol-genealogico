@@ -1307,6 +1307,7 @@ body.perfil-cronista .solo-cronista,body.perfil-admin .solo-cronista{display:fle
 <div id="pbInicioTxt" style="text-align:center;font-size:13px;color:var(--muted);margin-bottom:6px">Cargando el árbol…</div>
 <div class="stats" id="sb"></div>
 <div class="hero-icon-row" id="herramientasIconRow">
+<button class="hero-icon-btn" id="controlBtn" style="display:none;position:relative" onclick="irAControl()" title="Panel de control: informes, gestor de datos, registro de cambios y herramientas de trabajo. Solo Cronista y Archivero" aria-label="Abrir el panel de control"><i class="fa-solid fa-sliders" aria-hidden="true"></i><span class="hero-icon-cap">Control</span><span id="controlBadge" class="cambio-badge" style="display:none;position:absolute;top:2px;right:4px" aria-hidden="true">0</span></button>
 <button class="hero-icon-btn" id="restaurarArbolPrincipalBtn" style="display:none" onclick="restaurarArbolOficialPrincipal()" title="Restaurar árbol oficial: carga la última copia oficial guardada en Google Drive (solo datos, sin fotos)" aria-label="Restaurar árbol oficial"><i class="fa-solid fa-tree" aria-hidden="true"></i><span class="hero-icon-cap">Restaurar</span></button>
 <button class="hero-icon-btn" id="subirArbolPrincipalBtn" style="display:none" onclick="subirCopiaADrive('progresoAccionWrap')" title="Subir el árbol oficial a Google Drive (copia fechada, conserva las 5 últimas). Solo Archivero" aria-label="Subir árbol oficial a Drive"><i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i><span class="hero-icon-cap">Subir a Drive</span></button>
 <button class="hero-icon-btn" id="copiaLocalPrincipalBtn" style="display:none" onclick="guardarBackupArbolLocal(false)" title="Guardar la copia local de backup-arbol.json en una carpeta de este ordenador (sin pasar por Drive). Solo Archivero" aria-label="Guardar copia local del árbol"><i class="fa-solid fa-hard-drive" aria-hidden="true"></i><span class="hero-icon-cap">Copia local</span></button>
@@ -1611,7 +1612,7 @@ body.perfil-cronista .solo-cronista,body.perfil-admin .solo-cronista{display:fle
 </div>
 </main>
 <div class="print-area" id="printArea"></div>
-<script src="nucleo.js?v=2026.12.11.7" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index.html y recarga la página.')"></script>
+<script src="nucleo.js?v=2026.12.11.8" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index.html y recarga la página.')"></script>
 <script>
 var DB='Genealogia',ST='personas',BK='copias',CFG='configuracion',db=null,D=[],PI={},HD={},cid=null,editSec={},fotoPendiente=undefined,treeDepth=4,treeZoom=1,treePanX=0,treePanY=0,treeViewMode='pedigree',__treeJustDragged=false;
 /* Se pone a true en cuanto la base de datos LOCAL (IndexedDB, sin internet)
@@ -2149,7 +2150,7 @@ setTimeout(function(){URL.revokeObjectURL(u);},4000);
 }
 
 /* ===== VERSION Y REGISTRO DE CAMBIOS (punto 15) ===== */
-var APP_VERSION = '2026.12.11.7';
+var APP_VERSION = '2026.12.11.8';
 /* PASO 4: el código común está en nucleo.js (cargado justo antes de este script, con ?v= igual a APP_VERSION). */
 if(typeof NUCLEO_VERSION==='undefined'||NUCLEO_VERSION!==APP_VERSION)console.warn('nucleo.js no coincide con index.html:',typeof NUCLEO_VERSION==='undefined'?'(sin cargar)':NUCLEO_VERSION,'≠',APP_VERSION);
 var APP_CHANGELOG = null; /* PASO 3: el registro de novedades está en novedades.js (cargarNovedades()) */
@@ -2170,56 +2171,19 @@ function cargarScriptUnaVez(nombre,listo){
 function cargarGuias(){return cargarScriptUnaVez('guias.js',function(){return Array.isArray(LECTOR_CONTENIDO)&&Array.isArray(MANUAL_CONTENIDO)&&Array.isArray(GUIA_CONTENIDO)&&Array.isArray(GUIA_CRONISTA_CONTENIDO);});}
 function cargarNovedades(){return cargarScriptUnaVez('novedades.js',function(){return Array.isArray(APP_CHANGELOG);});}
 async function cargarGuiasOAvisar(){try{await cargarGuias();return true;}catch(e){console.warn(e);toast('No se pudo cargar la guía. Comprueba la conexión a internet e inténtalo de nuevo.',true);return false;}}
-/* ===== GOOGLE DRIVE (documentos) =====
-1) Crea un proyecto en Google Cloud, activa la API de Drive y crea un Client ID de OAuth (tipo "Aplicación web").
-2) Añade aquí abajo tu Client ID, sustituyendo el texto de ejemplo.
-3) Añade como "origen autorizado de JavaScript" la URL exacta desde la que abras este archivo (ej: https://tuusuario.github.io). */
-var GOOGLE_CLIENT_ID='281185555255-guasmuc8muuumetlqsbl2elma3vqpbc6.apps.googleusercontent.com';
-/* DEFAULT_DRIVE_ROOT_FOLDER_ID está en nucleo.js */
-/* Carpeta ancla común: aquí se guarda la configuración de la raíz para que todos
-   los Cronistas, desde cualquier navegador/dispositivo, utilicen la misma. */
-var DRIVE_CONFIG_ANCHOR_FOLDER_ID=DEFAULT_DRIVE_ROOT_FOLDER_ID;
-var DRIVE_ROOT_CONFIG_FILENAME='config-documentos.json';
-var DRIVE_SCOPE='https://www.googleapis.com/auth/drive email profile';
+
+
+
+
 var DRIVE_BACKUP_FILENAME='backup-arbol.json';
 var DRIVE_BACKUP_FOTOS_FILENAME='backup-fotos.json';
-/* ===== TAREA 1: COPIAS BLINDADAS EN DRIVE =====
-   Destino secundario protegido para las copias fechadas (fuera de FOTO/DOCUMENTOS).
-   El folderId queda fijado explícitamente en el código (no se busca por nombre) y su
-   protección real (que Eduardo no pueda escribir/borrar ahí) se configura en los
-   permisos de Google Drive, no en este archivo. Este destino es independiente de
-   driveRootFolderId y NUNCA se modifica automáticamente por otras funciones de la app. */
-/* ===== TAREA: DOS CARPETAS SEPARADAS EN LUGAR DE "Seguridad_json_datos" =====
-   ARBOL_OFICIAL: backup-arbol.json (alias de restauración), las copias fechadas
-   backup-arbol-AAAA-MM-DD.json, y usuarios.json.
-   Datos: anos-calculados.json, cambios-arbol.json e ids-reservados.json.
-   Igual que DOCUMENTOS/FOTO, ambas se localizan por nombre dentro de la carpeta
-   raíz configurada (driveRootFolderId) y se crean solas la primera vez que hacen
-   falta, sin necesidad de prepararlas a mano ni de fijar un ID en el código. */
-var DRIVE_ARBOL_OFICIAL_FOLDER_NOMBRE='ARBOL_OFICIAL';
+
 var DRIVE_DATOS_FOLDER_NOMBRE='Datos';
 
 
-/* Carpeta CONEXIONES: la única donde el perfil Guardián tiene permiso de editor (para anotar su propia
-   conexión). Así DATOS, FOTO y DOCUMENTOS siguen siendo de solo lectura para el Guardián. */
-var DRIVE_CONEXIONES_FOLDER_NOMBRE='CONEXIONES';
 
-async function obtenerCarpetaArbolOficialId(crear){
-if(driveArbolOficialFolderId)return driveArbolOficialFolderId;
-if(!driveRootFolderId)return null;
-var q="'"+driveRootFolderId+"' in parents and name='"+DRIVE_ARBOL_OFICIAL_FOLDER_NOMBRE+"' and mimeType='application/vnd.google-apps.folder' and trashed=false";
-var r=await fetch('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(q)+'&fields=files(id,name)&spaces=drive',{headers:{Authorization:'Bearer '+driveAccessToken}});
-if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
-var d=await r.json();
-if(d.files&&d.files.length){driveArbolOficialFolderId=d.files[0].id;return driveArbolOficialFolderId;}
-if(!crear)return null;
-var rc=await fetch('https://www.googleapis.com/drive/v3/files',{method:'POST',headers:{Authorization:'Bearer '+driveAccessToken,'Content-Type':'application/json'},body:JSON.stringify({name:DRIVE_ARBOL_OFICIAL_FOLDER_NOMBRE,parents:[driveRootFolderId],mimeType:'application/vnd.google-apps.folder'})});
-if(rc.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
-if(!rc.ok)throw new Error('Drive respondió '+rc.status+' al crear la carpeta '+DRIVE_ARBOL_OFICIAL_FOLDER_NOMBRE);
-var dc=await rc.json();
-driveArbolOficialFolderId=dc.id;
-return driveArbolOficialFolderId;
-}
+
+
 async function obtenerCarpetaDatosId(crear){
 if(driveDatosFolderId)return driveDatosFolderId;
 if(!driveRootFolderId)return null;
@@ -2236,22 +2200,7 @@ var dc=await rc.json();
 driveDatosFolderId=dc.id;
 return driveDatosFolderId;
 }
-async function obtenerCarpetaConexionesId(crear){
-if(driveConexionesFolderId)return driveConexionesFolderId;
-if(!driveRootFolderId)return null;
-var q="'"+driveRootFolderId+"' in parents and name='"+DRIVE_CONEXIONES_FOLDER_NOMBRE+"' and mimeType='application/vnd.google-apps.folder' and trashed=false";
-var r=await fetch('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(q)+'&fields=files(id,name)&spaces=drive',{headers:{Authorization:'Bearer '+driveAccessToken}});
-if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
-var d=await r.json();
-if(d.files&&d.files.length){driveConexionesFolderId=d.files[0].id;return driveConexionesFolderId;}
-if(!crear)return null;
-var rc=await fetch('https://www.googleapis.com/drive/v3/files',{method:'POST',headers:{Authorization:'Bearer '+driveAccessToken,'Content-Type':'application/json'},body:JSON.stringify({name:DRIVE_CONEXIONES_FOLDER_NOMBRE,parents:[driveRootFolderId],mimeType:'application/vnd.google-apps.folder'})});
-if(rc.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
-if(!rc.ok)throw new Error('Drive respondió '+rc.status+' al crear la carpeta '+DRIVE_CONEXIONES_FOLDER_NOMBRE);
-var dc=await rc.json();
-driveConexionesFolderId=dc.id;
-return driveConexionesFolderId;
-}
+
 
 /* ========== APORTACIONES (colaborativo con seguridad) ==========
    Cualquier perfil (también el Guardián) puede enviar fotos o documentos con un comentario. No
@@ -2521,51 +2470,17 @@ var BACKUP_HISTORICO_MAX=5;
 var BACKUP_HISTORICO_REGEX=/^backup-arbol-(\d{4})-(\d{2})-(\d{2})\.json$/;
 
 
-/* ===== IDENTIDAD DE GOOGLE PARA EL REGISTRO DE CAMBIOS (punto 17) ===== */
-var googleIdentidad=null; /* {email,name,picture} de la sesión actual, o null */
-/* ===== MEJORA: persistencia de la sesión de Drive entre recargas =====
-   Antes, driveAccessToken solo vivía en una variable de JavaScript: al recargar
-   la página, cerrar la pestaña o que el sistema descargara la app en segundo
-   plano (frecuente en móviles), la sesión desaparecía sin aviso y había que
-   volver a conectar desde cero, aunque el token de Google seguía siendo válido.
-   Ahora se guarda en localStorage (sigue caducando a los ~58 min por diseño de
-   Google; esto no cambia esa caducidad, solo evita perder una sesión todavía
-   válida por el simple hecho de recargar o reabrir la app). */
-var DRIVE_SESSION_KEY='libroAncestros_driveSession_v1';
+ 
 
 
 
 
-var huboSesionDriveActiva=false,_ultimoAvisoProactivoTs=0;
-/* ===== MEJORA: "quién soy" recordado, separado del token de acceso a Drive =====
-   El token de acceso de Google caduca a la hora (~58 min) y, al no haber
-   refresh_token en este tipo de conexión, renovarlo casi siempre exige volver
-   a pasar por la pantalla de Google. Eso NO debería impedir ver los datos que
-   ya están guardados en este dispositivo: para poder mostrarlos (o filtrarlos
-   según quién eres) solo hace falta saber "quién eres", no tener el token vivo
-   en ese instante. Por eso se guarda la identidad (email/nombre) por separado,
-   con una validez mucho más larga (30 días), y se restaura al abrir la app
-   aunque el token ya haya caducado. Reconectar con Google solo hace falta
-   para: la primera vez, pasados esos 30 días, o para leer/guardar algo nuevo
-   en Drive (subir foto, guardar ficha, etc.), que sí necesita un token válido. */
-var IDENTIDAD_RECORDADA_KEY='libroAncestros_identidadRecordada_v1';
-var IDENTIDAD_RECORDADA_DIAS=30;
-function guardarIdentidadRecordada(){
-if(!googleIdentidad||!googleIdentidad.email)return;
-try{localStorage.setItem(IDENTIDAD_RECORDADA_KEY,JSON.stringify({identidad:googleIdentidad,guardadoEn:Date.now()}));}catch(e){}
-}
-function borrarIdentidadRecordada(){try{localStorage.removeItem(IDENTIDAD_RECORDADA_KEY);}catch(e){}}
-function restaurarIdentidadRecordada(){
-try{
-var raw=localStorage.getItem(IDENTIDAD_RECORDADA_KEY);
-if(!raw)return false;
-var s=JSON.parse(raw);
-if(!s||!s.identidad||!s.identidad.email||!s.guardadoEn)return false;
-if(Date.now()-s.guardadoEn>IDENTIDAD_RECORDADA_DIAS*24*60*60*1000){localStorage.removeItem(IDENTIDAD_RECORDADA_KEY);return false;}
-if(!googleIdentidad)googleIdentidad=s.identidad; /* si ya hay una identidad fresca (token válido), esa manda */
-return true;
-}catch(e){return false;}
-}
+
+
+
+
+
+
 /* ===== Modo manual de Drive (a petición del usuario): "desconecta y no
    reconectes sola hasta que yo lo pida". Mientras esté activo, ni el intento
    silencioso al primer gesto ni el mantenimiento periódico (cada 4 min)
@@ -2577,178 +2492,25 @@ var DRIVE_MODO_MANUAL_KEY='libroAncestros_driveModoManual_v1';
 try{driveModoManual=localStorage.getItem(DRIVE_MODO_MANUAL_KEY)==='1';}catch(e){}
 
 
-var ADMIN_EMAIL='meleiro2014@gmail.com';
-/* ===== PRUEBA TEMPORAL DE DIAGNÓSTICO (quitar cuando se confirme la causa) =====
-   Con esto en true, obtenerIdentidadGoogle() YA NO expulsa ni revoca el
-   token a una cuenta de Google válida solo porque no aparezca (todavía)
-   en usuarios.json. Se deja pasar a cualquiera: se conecta a Drive, se
-   guarda la identidad y se sigue con la carga normal del árbol. Lo único
-   que decide qué ve cada uno sigue siendo tipoUsuarioActual()/
-   puedeVerPersona() más abajo, que YA trataba "sin tipo reconocido" igual
-   que "sin conexión a Google": solo personas fallecidas visibles, nada
-   editable. Así se puede comprobar con una cuenta nueva si el problema
-   real es que cargarUsuarios() no llega a leer bien usuarios.json a
-   tiempo (carpeta compartida pero lectura fallando) o si de verdad la
-   cuenta no está en la lista. Volver a false para restaurar el filtro.*/
-var MODO_PRUEBA_ACCESO=false;
-/* ===== USUARIOS (modelo unificado: email + tipo + ficha vinculada) =====
-   Un único archivo en Drive, usuarios.json, sustituye a los dos antiguos
-   ("usuarios-autorizados.json" con la lista de emails, y "vinculo-fichas.json"
-   con el email->ficha): { formato, version, fecha, usuarios:[{email,tipo,fichaId}] }
-   tipo: 'administrador' | 'colaborador' | 'amigo'.
-   IMPORTANTE (aviso honesto): esto es un filtro "blando" del lado del
-   navegador, no una barrera de seguridad real de servidor. Cualquier
-   persona con conocimientos técnicos podría saltárselo editando el
-   código en las herramientas de desarrollador de su navegador. Sirve
-   para evitar accesos accidentales o de curiosos que encuentren el
-   enlace, no para proteger datos frente a alguien decidido a acceder
-   sin permiso.
-   Roles:
-   - Archivero (ADMIN_EMAIL, siempre fijo): ve y edita todo, sin
-     restricción.
-   - Cronista: ve todo el árbol principal de la familia, más las ramas
-     de "Amigos" que él mismo haya vinculado a su propia ficha. NO ve las
-     ramas de Amigos que otros Cronistas hayan vinculado a las suyas.
-   - amigo: ve únicamente su propio árbol (la rama familiar conectada por
-     parentesco de sangre/matrimonio a su propia ficha), nada más.
-   Si "usuarios.json" todavía no existe en Drive, se migra automáticamente
-   la primera vez desde los dos archivos antiguos (que no se borran, quedan
-   como copia de la migración). */
-var USUARIOS_ARCHIVO='usuarios.json';
-var USUARIOS_AUTORIZADOS_ARCHIVO_LEGADO='usuarios-autorizados.json';
-var VINCULO_FICHAS_ARCHIVO_LEGADO='vinculo-fichas.json';
-var USUARIOS_AUTORIZADOS_DEFECTO=['meleiro2014@gmail.com','belzuneguipilar@gmail.com','jcmeleiro@gmail.com','jeduardomoreda@gmail.com'];
-var usuariosCache=null; /* array de {email,tipo,fichaId} o null si aún no se ha cargado */
-/* ===== MEJORA: perfil (tipo+fichaId) recordado en el dispositivo, para poder
-   aplicar el filtro por perfil (Archivero/Cronista/Allegado) SIN
-   conexión, igual que ya se hacía con la identidad (email). Antes,
-   usuariosCache solo vivía en memoria durante la sesión: al abrir la app de
-   nuevo (que arranca siempre desconectada) quedaba en null hasta la próxima
-   conexión, así que un Cronista o un amigo sin conexión veía lo mismo que
-   "sin conexión a Google" (solo fallecidos), aunque su identidad sí estuviera
-   recordada. Ahora se guarda también una copia de la lista de usuarios en
-   este dispositivo (misma caducidad de 30 días que la identidad), y se
-   actualiza cada vez que se lee usuarios.json de Drive con éxito (es decir,
-   cada vez que alguien se conecta desde este aparato). */
-var USUARIOS_CACHE_KEY='libroAncestros_usuariosCache_v1';
-var USUARIOS_CACHE_DIAS=30;
-function guardarUsuariosCacheLocal(){
-if(!usuariosCache)return;
-try{localStorage.setItem(USUARIOS_CACHE_KEY,JSON.stringify({usuarios:usuariosCache,guardadoEn:Date.now()}));}catch(e){}
-}
-function restaurarUsuariosCacheLocal(){
-try{
-var raw=localStorage.getItem(USUARIOS_CACHE_KEY);
-if(!raw)return false;
-var s=JSON.parse(raw);
-if(!s||!Array.isArray(s.usuarios)||!s.guardadoEn)return false;
-if(Date.now()-s.guardadoEn>USUARIOS_CACHE_DIAS*24*60*60*1000){localStorage.removeItem(USUARIOS_CACHE_KEY);return false;}
-if(!usuariosCache)usuariosCache=s.usuarios; /* si ya hay una lista fresca (recién leída de Drive), esa manda */
-return true;
-}catch(e){return false;}
-}
 
 
-function normalizarTipoUsuario(t){
-t=String(t||'').trim().toLowerCase();
-if(t==='administrador'||t==='admin')return 'administrador';
-if(t==='amigo')return 'amigo';
-if(t==='lector')return 'lector';
-return 'colaborador';
-}
-/* Migra desde los dos archivos antiguos (solo se usa si usuarios.json aún
-   no existe): cada email de usuarios-autorizados.json pasa a ser un
-   Cronista (o Archivero si es ADMIN_EMAIL), con la fichaId que
-   tuviera en vinculo-fichas.json, si tenía alguna. */
-async function migrarUsuariosDesdeFormatoAntiguo(){
-var lista=[];
-var fLegado=await obtenerArchivoEnDrivePorNombre(USUARIOS_AUTORIZADOS_ARCHIVO_LEGADO);
-var xLegado=await leerArchivoDriveJSON(fLegado);
-var emails=(xLegado&&Array.isArray(xLegado.usuarios)&&xLegado.usuarios.length)?xLegado.usuarios.map(function(e){return String(e).trim().toLowerCase();}):USUARIOS_AUTORIZADOS_DEFECTO.slice();
-var fVinc=await obtenerArchivoEnDrivePorNombre(VINCULO_FICHAS_ARCHIVO_LEGADO);
-var xVinc=await leerArchivoDriveJSON(fVinc);
-var vinculos={};
-if(xVinc&&xVinc.vinculos&&typeof xVinc.vinculos==='object'){
-Object.keys(xVinc.vinculos).forEach(function(email){
-var e=String(email).trim().toLowerCase();
-var id=xVinc.vinculos[email];
-if(e&&id!=null&&String(id).trim()!=='')vinculos[e]=String(id).trim();
-});
-}
-emails.forEach(function(email){
-if(!email)return;
-lista.push({email:email,tipo:(email===ADMIN_EMAIL.toLowerCase())?'administrador':'colaborador',fichaId:vinculos[email]||null});
-});
-if(lista.every(function(u){return u.email!==ADMIN_EMAIL.toLowerCase();})){
-lista.unshift({email:ADMIN_EMAIL.toLowerCase(),tipo:'administrador',fichaId:null});
-}
-return lista;
-}
-async function cargarUsuarios(forzar){
-if(usuariosCache&&!forzar)return usuariosCache;
-try{
-var carpetaUsuarios=await obtenerCarpetaArbolOficialId(true);
-var f=await obtenerArchivoEnDrivePorNombre(USUARIOS_ARCHIVO,carpetaUsuarios);
-if(f){
-var x=await leerArchivoDriveJSON(f);
-if(x&&Array.isArray(x.usuarios)){
-usuariosCache=x.usuarios.map(function(u){
-return {email:String(u.email||'').trim().toLowerCase(),tipo:normalizarTipoUsuario(u.tipo),fichaId:(u.fichaId!=null&&String(u.fichaId).trim()!=='')?String(u.fichaId).trim():null};
-}).filter(function(u){return !!u.email;});
-invalidarCachePersonasVisibles();
-guardarUsuariosCacheLocal(); /* leído de Drive con éxito: se actualiza la copia recordada en este aparato */
-return usuariosCache;
-}
-}
-var migrada=await migrarUsuariosDesdeFormatoAntiguo();
-usuariosCache=migrada;
-invalidarCachePersonasVisibles();
-guardarUsuariosCacheLocal();
-try{await guardarUsuarios(usuariosCache);}catch(eGuardar){/* si falla el guardado, se sigue usando en memoria y se reintenta luego */}
-return usuariosCache;
-}catch(err){
-/* No se pudo leer usuarios.json de Drive (sin conexión, sin permiso todavía,
-   etc.): antes de recurrir a la lista por defecto (que no conserva tipo ni
-   fichaId reales), se intenta primero la última copia buena que se guardó en
-   este dispositivo la última vez que sí hubo conexión. */
-if(restaurarUsuariosCacheLocal())return usuariosCache;
-usuariosCache=USUARIOS_AUTORIZADOS_DEFECTO.map(function(email){return {email:email,tipo:(email===ADMIN_EMAIL.toLowerCase())?'administrador':'colaborador',fichaId:null};});
-invalidarCachePersonasVisibles();
-return usuariosCache;
-}
-}
-async function guardarUsuarios(lista){
-var limpia=(lista||[]).map(function(u){
-return {email:String(u.email||'').trim().toLowerCase(),tipo:normalizarTipoUsuario(u.tipo),fichaId:(u.fichaId!=null&&String(u.fichaId).trim()!=='')?String(u.fichaId).trim():null};
-}).filter(function(u){return !!u.email;});
-var contenido=JSON.stringify({formato:'Libro de los Ancestros - usuarios',version:1,fecha:new Date().toISOString(),usuarios:limpia});
-var carpetaUsuarios=await obtenerCarpetaArbolOficialId(true);
-var existente=await obtenerArchivoEnDrivePorNombre(USUARIOS_ARCHIVO,carpetaUsuarios);
-var r=await subirArchivoDrive(USUARIOS_ARCHIVO,contenido,'application/json',carpetaUsuarios,existente?existente.id:null);
-if(!r.ok)throw new Error('Drive respondió '+r.status);
-usuariosCache=limpia;
-invalidarCachePersonasVisibles();
-guardarUsuariosCacheLocal();
-}
-function usuarioPorEmail(email){
-if(!email||!usuariosCache)return null;
-var e=String(email).trim().toLowerCase();
-for(var i=0;i<usuariosCache.length;i++){if(usuariosCache[i].email===e)return usuariosCache[i];}
-return null;
-}
-function esUsuarioAutorizado(email){
-if(!email)return false;
-var e=String(email).trim().toLowerCase();
-if(e===ADMIN_EMAIL.toLowerCase())return true;
-return !!usuarioPorEmail(e);
-}
-function tipoDeEmail(email){
-if(!email)return null;
-var e=String(email).trim().toLowerCase();
-if(e===ADMIN_EMAIL.toLowerCase())return 'administrador';
-var u=usuarioPorEmail(e);
-return u?u.tipo:null;
-}
+
+
+
+
+ 
+
+
+
+
+
+
+
+
+
+
+
+
 function fichaVinculadaDeEmail(email){
 if(!email)return null;
 var u=usuarioPorEmail(String(email).trim().toLowerCase());
@@ -3166,23 +2928,8 @@ if(amigosIdsDe(a).indexOf(String(idB))<0)a.AMIGOS=amigosIdsDe(a).concat([String(
 if(amigosIdsDe(b).indexOf(String(idA))<0)b.AMIGOS=amigosIdsDe(b).concat([String(idA)]);
 return true;
 }
-/* ===== VISIBILIDAD: qué personas puede ver cada usuario, según su tipo =====
-   - Archivero: ve todo, sin restricción.
-   - Cronista: ve todo el "árbol principal" (la componente conexa más
-     grande, unida por parentesco de sangre/matrimonio), más cualquier rama
-     de Amigos que él mismo haya vinculado a su propia ficha. NO ve las
-     ramas de Amigos vinculadas por OTROS Cronistas a las suyas.
-   - amigo: ve únicamente su propio árbol: la componente conexa por
-     parentesco de sangre/matrimonio que contiene su propia ficha.
-   El campo AMIGOS es el único puente entre dos componentes que, por
-   parentesco puro, estarían desconectadas; por eso basta con calcular las
-   componentes conexas usando solo vecinosParentesco (nunca AMIGOS) para
-   saber qué es "árbol principal" y qué es una rama traída por alguien.
-   Esta es la única función que debe usarse en toda la aplicación para
-   decidir si una persona puede mostrarse/buscarse/abrirse. */
-var __cacheComponentes=null; /* {clave,indice,tamanos,principal} o null */
-var __cachePersonasVisiblesAmigo=null;
-function invalidarCachePersonasVisibles(){__cacheComponentes=null;__cachePersonasVisiblesAmigo=null;}
+ 
+
 function calcularComponentesConexos(){
 var clave=(D&&D.length?D.length+'|'+D[D.length-1].ID:'0');
 if(__cacheComponentes&&__cacheComponentes.clave===clave)return __cacheComponentes;
@@ -3936,7 +3683,7 @@ CAMBIOS_CACHE=fusion;return CAMBIOS_CACHE.slice();
 throw new Error('El registro de cambios está siendo modificado por otras personas; vuelve a intentarlo en unos segundos');
 }
 async function registrarCambiosDesdeSnapshots(antes,despues,tipo){if(esAdministrador())return 0;var usuario=usuarioActualParaCambios();var esAdmin=esAdministrador();var ahora=new Date().toISOString();var ma=mapaPersonas(Array.isArray(antes)?antes:Object.keys(antes||{}).map(function(k){return antes[k];})),mb=mapaPersonas(Array.isArray(despues)?despues:Object.keys(despues||{}).map(function(k){return despues[k];}));var ids={},registros=[];Object.keys(ma).forEach(function(id){ids[id]=1;});Object.keys(mb).forEach(function(id){ids[id]=1;});Object.keys(ids).forEach(function(id){var a=ma[id],b=mb[id],campos=camposDiferentes(a,b);if(!campos.length)return;var persona=b||a;var subtipo=(!a&&b)?'crear':(!b&&a)?'eliminar':tipo;var reg={id:crypto.randomUUID?crypto.randomUUID():('c-'+Date.now()+'-'+Math.random().toString(36).slice(2)),fecha:ahora,usuario:usuario,tipo:subtipo,personaId:id,personaNombre:nombrePersonaSnapshot(persona),campos:campos,descripcion:construirDescripcion(usuario,subtipo,persona,campos),estado:esAdmin?'conforme':CAMBIOS_ESTADO,actualizadoEn:ahora};if(esAdmin){reg.resueltoPor=usuario;reg.resueltoEn=ahora;}registros.push(reg);});if(!registros.length)return 0;try{var actuales=await refrescarCambiosDesdeDrive();await guardarCambiosArbolCompleto(actuales.concat(registros));}catch(err){toast('No se pudo guardar el cambio en Drive: '+err.message,true);return 0;}actualizarContadorCambios();if(document.getElementById('vCam').classList.contains('active'))mostrarCambios('pendientes');return registros.length;}
-function actualizarContadorCambios(){listarCambios().then(function(arr){var n=arr.filter(function(c){return c.estado==='pendiente';}).length;var a=document.getElementById('cmdCambios'),b=document.getElementById('cambiosPendCount'),nb=document.getElementById('navCambiosBadge');if(a)a.textContent=n;b&& (b.textContent=n);if(nb){nb.textContent=n;nb.style.display=n?'inline-flex':'none';}}).catch(function(){});}
+function actualizarContadorCambios(){listarCambios().then(function(arr){var n=arr.filter(function(c){return c.estado==='pendiente';}).length;var a=document.getElementById('cmdCambios'),b=document.getElementById('cambiosPendCount'),nb=document.getElementById('navCambiosBadge'),cb=document.getElementById('controlBadge');if(a)a.textContent=n;b&& (b.textContent=n);if(cb){cb.textContent=n;cb.style.display=n?'inline-flex':'none';}if(nb){nb.textContent=n;nb.style.display=n?'inline-flex':'none';}}).catch(function(){});}
 function formatoFechaCambio(f){try{return new Date(f).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'short'});}catch(e){return f||'';}}
 async function eliminarRegistroCambio(id){if(!(await confirmarApp('Se eliminará este registro de cambios del archivo cambios-arbol.json de Drive.')))return;try{var arr=await refrescarCambiosDesdeDrive();var i=arr.findIndex(function(x){return x.id===id;});if(i<0)return;arr.splice(i,1);await guardarCambiosArbolCompleto(arr,[id]);actualizarContadorCambios();mostrarCambios('pendientes');toast('Registro eliminado');}catch(err){toast('No se pudo eliminar el registro: '+err.message,true);}}
 function verPersonaCambio(id){if(!PI[id]){toast('La persona ya no existe en esta base de datos',true);return;}if(!puedeVerPersona(id)){toast('No tienes acceso a esa ficha',true);return;}cid=id;editSec={};sv('fic');}
@@ -4142,7 +3889,7 @@ var r=db.transaction(CFG,'readonly').objectStore(CFG).get('driveRootFolderId');
 r.onsuccess=function(){var v=r.result&&r.result.valor;if(esAdministrador()&&v)driveRootFolderId=v;res(driveRootFolderId);};
 r.onerror=function(){res(driveRootFolderId);};
 });}
-function guardarCarpetaDocumentos(){return new Promise(function(res,rej){var tx=db.transaction(CFG,'readwrite');tx.objectStore(CFG).put({id:'driveRootFolderId',valor:driveRootFolderId});tx.oncomplete=function(){res();};tx.onerror=function(){rej(tx.error);};});}
+
 
 
 
@@ -6895,6 +6642,18 @@ var adm=false;try{adm=esAdministrador();}catch(e){}
 var bs=document.getElementById('subirArbolPrincipalBtn'),bl=document.getElementById('copiaLocalPrincipalBtn');
 if(bs)bs.style.display=(adm&&driveRootFolderId&&tokenDriveValido())?'':'none';
 if(bl)bl.style.display=adm?'':'none';
+actualizarBotonControlInicio();
+}
+/* PASO 5a: enlace al panel index_control.html (solo Cronista y Archivero; misma pestaña). */
+function actualizarBotonControlInicio(){
+var b=document.getElementById('controlBtn');if(!b)return;
+var ok=false;try{ok=esAdministrador()||esColaborador();}catch(e){}
+b.style.display=ok?'':'none';
+}
+function irAControl(){
+/* Se anota que la persona viene del Libro y estaba conectada: así la página de control intenta reconectar sola, sin ventana. */
+try{if(tokenDriveValido())sessionStorage.setItem('libro_irControl',String(Date.now()));else sessionStorage.removeItem('libro_irControl');}catch(e){}
+location.href='index_control.html';
 }
 function refrescarGrupoAdminHerramientas(){
 actualizarBotonesArchiveroInicio();
@@ -21165,48 +20924,11 @@ finally{memMigaFin();subiendoCopiaDrive=false;ocultarProgresoDrive(contenedorId)
      pestaña/navegador en la que se confirma la cuenta de Google (no cada reconexión
      silenciosa al tocar la pantalla). */
 var CONEXIONES_ARCHIVO_ANTIGUO='conexiones.json';
-var CONEXIONES_PREFIJO='conexion-';
+
 var conexionesVista={filas:[],orden:'ultima',dir:-1};
 
-function nombreArchivoConexion(email){
-return CONEXIONES_PREFIJO+String(email||'').trim().toLowerCase().replace(/[^a-z0-9@._+-]/g,'_')+'.json';
-}
-async function registrarConexion(){
-if(!googleIdentidad||!googleIdentidad.email)return;
-var email=googleIdentidad.email;
-try{
-if(sessionStorage.getItem('conexionRegistrada')===email)return;
-sessionStorage.setItem('conexionRegistrada',email);
-}catch(e){}
-if(!driveRootFolderId||!tokenDriveValido())return;
-var conExito=false;
-/* Mientras dura la anotación, el cortafuegos del Guardián deja pasar la escritura; Drive solo
-   se la permite dentro de CONEXIONES, así que no puede aprovecharlo para tocar nada más. */
-window.__conexionEscribiendo=(window.__conexionEscribiendo||0)+1;
-try{
-var folderId=await obtenerCarpetaConexionesId(esAdministrador());
-if(!folderId){console.warn('Registro de conexiones: la carpeta CONEXIONES aún no existe o no está compartida.');return;}
-var nombreArchivo=nombreArchivoConexion(email);
-var existente=await obtenerArchivoEnDrivePorNombre(nombreArchivo,folderId);
-var previo=null;
-if(existente){
-var r=await fetch('https://www.googleapis.com/drive/v3/files/'+existente.id+'?alt=media',{headers:{Authorization:'Bearer '+driveAccessToken}});
-if(r.ok){try{previo=await r.json();}catch(e2){previo=null;}}
-}
-var ahora=new Date().toISOString();
-var totalPrevio=(previo&&Number(previo.total)>0)?Number(previo.total):0;
-var registro={formato:'Libro de los Ancestros - conexion',version:2,email:email,nombre:googleIdentidad.name||(previo&&previo.nombre)||'',primera:(previo&&previo.primera)||ahora,ultima:ahora,total:totalPrevio+1};
-var resp=await subirArchivoDrive(nombreArchivo,JSON.stringify(registro),'application/json',folderId,existente?existente.id:null);
-if(resp&&resp.ok)conExito=true;
-else console.warn('No se pudo anotar el registro de conexiones (Drive respondió '+(resp&&resp.status)+')');
-}catch(err){
-console.warn('No se pudo anotar el registro de conexiones:',err&&err.message);
-}finally{
-window.__conexionEscribiendo=Math.max(0,(window.__conexionEscribiendo||0)-1);
-/* Si no se pudo anotar, se permite reintentarlo en la próxima reconexión de esta pestaña. */
-if(!conExito){try{if(sessionStorage.getItem('conexionRegistrada')===email)sessionStorage.removeItem('conexionRegistrada');}catch(e3){}}
-}
-}
+
+
 
 
 
