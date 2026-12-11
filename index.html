@@ -1612,7 +1612,7 @@ body.perfil-cronista .solo-cronista,body.perfil-admin .solo-cronista{display:fle
 </div>
 </main>
 <div class="print-area" id="printArea"></div>
-<script src="nucleo.js?v=2026.12.11.9" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index.html y recarga la página.')"></script>
+<script src="nucleo.js?v=2026.12.11.10" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index.html y recarga la página.')"></script>
 <script>
 var DB='Genealogia',ST='personas',BK='copias',CFG='configuracion',db=null,D=[],PI={},HD={},cid=null,editSec={},fotoPendiente=undefined,treeDepth=4,treeZoom=1,treePanX=0,treePanY=0,treeViewMode='pedigree',__treeJustDragged=false;
 /* Se pone a true en cuanto la base de datos LOCAL (IndexedDB, sin internet)
@@ -2150,7 +2150,7 @@ setTimeout(function(){URL.revokeObjectURL(u);},4000);
 }
 
 /* ===== VERSION Y REGISTRO DE CAMBIOS (punto 15) ===== */
-var APP_VERSION = '2026.12.11.9';
+var APP_VERSION = '2026.12.11.10';
 /* PASO 4: el código común está en nucleo.js (cargado justo antes de este script, con ?v= igual a APP_VERSION). */
 if(typeof NUCLEO_VERSION==='undefined'||NUCLEO_VERSION!==APP_VERSION)console.warn('nucleo.js no coincide con index.html:',typeof NUCLEO_VERSION==='undefined'?'(sin cargar)':NUCLEO_VERSION,'≠',APP_VERSION);
 var APP_CHANGELOG = null; /* PASO 3: el registro de novedades está en novedades.js (cargarNovedades()) */
@@ -6423,6 +6423,8 @@ b.style.display=ok?'':'none';
 function irAControl(){
 /* Se anota que la persona viene del Libro y estaba conectada: así la página de control intenta reconectar sola, sin ventana. */
 try{if(tokenDriveValido())sessionStorage.setItem('libro_irControl',String(Date.now()));else sessionStorage.removeItem('libro_irControl');}catch(e){}
+/* Paso 5b-2: la persona activa viaja a Control para que Informes la tenga ya elegida (igual que en el Libro). */
+try{if(cid&&PI[cid])sessionStorage.setItem('libro_personaActiva',String(cid));else sessionStorage.removeItem('libro_personaActiva');}catch(e){}
 location.href='index_control.html';
 }
 function refrescarGrupoAdminHerramientas(){
