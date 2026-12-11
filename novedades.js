@@ -2,6 +2,10 @@
    Se carga solo al abrirlo desde index.html (cargarNovedades()). Script clásico, no módulo.
    Publicar siempre junto con index.html. */
 var APP_CHANGELOG = [
+  { version:'2026.12.11.8', fecha:'2026-12-11', cambios:[
+    'Nuevo botón «Control» en Inicio (solo Cronista y Archivero): abre la página index_control.html, el futuro panel de trabajo. Por ahora solo comprueba tu perfil y la sesión; las herramientas irán pasando poco a poco. El botón lleva la insignia de cambios pendientes.',
+    'Reorganización interna, sin cambios visibles: el código de identidad, usuarios y conexión con Google pasa a nucleo.js para que lo compartan las dos páginas.'
+  ]},
   { version:'2026.12.11.7', fecha:'2026-12-11', cambios:[
     'Reorganización interna, sin cambios visibles: el código común (datos, conexión con Google Drive, perfiles, almacén de fotos y el constructor del prompt para reparar fotos) pasa al archivo nucleo.js, que podrá compartir la futura página de control.',
     'Sin conexión, la app encuentra mejor las copias guardadas de sus archivos auxiliares.'
