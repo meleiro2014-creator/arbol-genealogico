@@ -4,7 +4,7 @@
    Necesita cambios.js (barra de progreso, cuadro de confirmación, registro de cambios): index_control.html carga los dos.
    Lo que en el Libro abre otras pantallas (ficha, panel dividido, búsqueda, estadísticas) lo define index_control.html
    con su propia versión. Se carga solo al abrir el mosaico. Script clásico, no módulo. */
-var GESTOR_VERSION='2026.12.11.12';
+var GESTOR_VERSION='2026.12.11.13';
 /* Gestor de datos: el Archivero ve todas sus categorias; el Cronista solo las dos de
    escritura no homogenea (apellidos y lugares) y, en solo lectura, cónyuges con nombres parecidos; el amigo (o quien no haya conectado) no accede. */
 function puedeUsarGestorDatos(){return esAdministrador()||esColaborador();}
@@ -3818,7 +3818,8 @@ if(!gesFusPuede(c))return '';
 var t=c.items[0].tipo;
 var rec=(t==='dup')?'<button class="ef-btn ghost" onclick="gesFusMarcarPagina(\''+c.id+'\')" title="Marca en esta página, en los casos sin incompatibilidades, la ficha que el programa conservaría (la de más hijos y datos). Puedes cambiar cualquiera antes de aplicar."><i class="fa-solid fa-list-check"></i> Marcar esta página (ficha recomendada)</button>':'';
 return '<div class="ges-lug-barra ges-fus-barra" data-cat="'+c.id+'" id="gesFusBarra_'+c.id+'"><div class="ges-lug-cuenta"></div>'+
-'<button class="ef-btn" data-fus-aplicar disabled onclick="gesFusAplicar(\''+c.id+'\')"><i class="fa-solid fa-check-double"></i> Aplicar selección</button>'+rec+
+'<button class="ef-btn" data-fus-aplicar disabled onclick="gesFusAplicar(\''+c.id+'\')"><i class="fa-solid fa-check-double"></i> Aplicar selección</button>'+
+'<button class="ef-btn ghost" data-fus-generar disabled onclick="gesGenerarArchivoCambios(\''+c.id+'\')" title="No cambia ninguna ficha: descarga un archivo de cambios con estas fusiones para revisarlo y aplicarlo después con «Importar archivo de cambios»."><i class="fa-solid fa-file-export"></i> Generar archivo de cambios</button>'+rec+
 '<button class="ef-btn ghost" data-fus-limpiar disabled onclick="gesFusLimpiar(\''+c.id+'\')"><i class="fa-solid fa-xmark"></i> Quitar selección</button></div>';
 }
 function gesFusResumen(c){
@@ -3845,6 +3846,8 @@ var ba=b.querySelector('[data-fus-aplicar]');
 if(ba){ba.disabled=!r.total;ba.innerHTML='<i class="fa-solid fa-check-double"></i> Aplicar selección'+(r.total?' ('+r.total+')':'');}
 var bl=b.querySelector('[data-fus-limpiar]');
 if(bl)bl.disabled=!r.total;
+var bg=b.querySelector('[data-fus-generar]');
+if(bg){var ng=r.fus+r.ramas;bg.disabled=!ng;bg.innerHTML='<i class="fa-solid fa-file-export"></i> Generar archivo de cambios'+(ng?' ('+ng+')':'');}
 }
 var els=document.querySelectorAll('.ges-fus-item[data-cat="'+catId+'"]');
 for(var i=0;i<els.length;i++){
@@ -3982,6 +3985,217 @@ try{bIdx(D);rGesLigero();}catch(e2){}
 }
 finally{ocultarProgresoAccion();}
 }
+/* ===== PASO 6b · «Generar archivo de cambios» (Gestor de datos, selección múltiple de fusiones) =====
+   Hace lo mismo que «Aplicar selección» (mismas fusiones, mismas reglas de fusionarPersonas) pero SIN tocar
+   el árbol, Drive ni las fotos: simula las fusiones sobre copias de las fichas afectadas y escribe la
+   diferencia en un archivo con el formato de cambios-arbol.json (usuario «IA», estado «pendiente»;
+   primero las ediciones y después las eliminaciones). El Archivero lo revisa y lo aplica con
+   «Importar archivo de cambios». Solo hay editar y eliminar: una fusión no crea fichas, así que no
+   hace falta reservar IDs.
+   LÍMITE CONOCIDO: la foto no viaja en el archivo (FOTO/TIENEFOTO no se registran en los cambios). Si la
+   ficha que se elimina tiene foto y la conservada no, el resumen lo avisa: el archivo FOTO/ID.jpg queda
+   en Drive como «sin persona» y hay que pasarlo a mano a la ficha conservada. */
+var GES_GEN_USUARIO='IA';
+var GES_GEN_CAMPOS_RELLENAR=['APROX','MotivoAprox','ANOCALC','ANOCALC_MOTIVO','ANOCALC_DISTANCIA','APELLIDO1','APELLIDO2','NOMBRE','PADRE','MADRE','LUGARNAC','LUGARDEF','SEXO','NACD','NACM','NACA','DEFD','DEFM','DEFA','ML1','MF1','ML2','MF2','ML3','MF3','ML4','MF4','ML5','MF5','ML6','MF6','FALLECIDO','FOTO'];
+/* Lista de fusiones {keep,del,rama,pr} de la selección de una categoría: la misma que construye gesFusAplicar (sin límite de lote). */
+function gesGenPlanDeSeleccion(cat){
+var fusiones=[],distintos=0,omitidasRama=0;
+cat.items.forEach(function(it){
+if(!gesFusEsTipo(it))return;
+var op=GES_UI.fusSel[gesFusClave(cat,it)];
+if(!op)return;
+if(op==='N'){distintos++;return;}
+if(it.tipo==='rama'){
+if(it.ambigua){omitidasRama++;return;}
+var m=gesRamaKeepMapa(),sinElegir=0,sub=[];
+it.pares.forEach(function(pr){
+var a=PI[pr.aId],b=PI[pr.bId];
+if(!a||!b)return;
+if(tieneFotoP(a)&&tieneFotoP(b)&&!m[pr.aId+'|'+pr.bId]){sinElegir++;return;}
+var kv=gesRamaConservar(pr);
+sub.push({keep:kv[0].ID,del:kv[1].ID,rama:true,pr:pr});
+});
+if(sinElegir){omitidasRama++;return;}
+sub.forEach(function(f){fusiones.push(f);});
+return;
+}
+fusiones.push({keep:(op==='B'?it.bId:it.aId),del:(op==='B'?it.aId:it.bId)});
+});
+return{fusiones:fusiones,distintos:distintos,omitidasRama:omitidasRama};
+}
+/* Simulador: nada se escribe en D ni en PI. Las fichas que cambian se copian al vuelo (sim.mod). */
+function gesSimNuevo(fusiones){
+var S={},refs={};
+fusiones.forEach(function(f){S[String(f.keep)]=1;S[String(f.del)]=1;});
+function anota(id,quien){if(S[id]){(refs[id]=refs[id]||{})[quien]=1;}}
+D.forEach(function(x){
+var q=String(x.ID);
+['PADRE','MADRE'].concat(CAMPOS_CONYUGE).forEach(function(c){var v=x[c];if(typeof v==='string'&&v!=='')anota(v,q);});
+});
+return{S:S,refs:refs,mod:{},elim:{},fusionadas:[],hoy:new Date().toISOString().slice(0,10),avisoFoto:[],revisadas:0};
+}
+function gesSimAnota(sim,id,quien){if(typeof id==='string'&&sim.S[id]){(sim.refs[id]=sim.refs[id]||{})[quien]=1;}}
+function gesSimVer(sim,id){return sim.elim[id]?null:(sim.mod[id]||PI[id]||null);}
+function gesSimEditable(sim,id){
+if(sim.elim[id])return null;
+if(!sim.mod[id]){var o=PI[id];if(!o)return null;sim.mod[id]=clonarPersona(o);}
+return sim.mod[id];
+}
+/* Réplica de fusionarPersonas() solo con los datos (sin fotos ni Drive). Devuelve true si fusiona. */
+function gesSimFusionar(sim,idM,idE){
+if(idM===idE)return false;
+var pM=gesSimEditable(sim,idM),pE=gesSimVer(sim,idE);
+if(!pM||!pE)return false;
+var fotoPasa=(!tieneFotoP(pM)&&tieneFotoP(pE));
+GES_GEN_CAMPOS_RELLENAR.forEach(function(c){
+var vaM=pM[c],vaE=pE[c];
+var vacioM=(vaM===''||vaM===null||vaM===undefined);
+var vacioE=(vaE===''||vaE===null||vaE===undefined);
+if(vacioM&&!vacioE)pM[c]=vaE;
+});
+if(fotoPasa){
+pM.FOTO_FECHA=pE.FOTO_FECHA||new Date().toISOString();
+if(!pM.FOTO_RECON&&pE.FOTO_RECON)pM.FOTO_RECON=pE.FOTO_RECON;
+if(!pM.FOTO_BASE&&pE.FOTO_BASE&&String(pE.FOTO_BASE)!==String(idM))pM.FOTO_BASE=pE.FOTO_BASE;
+pM.TIENEFOTO='Sí';
+sim.avisoFoto.push({keep:idM,del:idE});
+}
+gesSimAnota(sim,pM.PADRE,idM);gesSimAnota(sim,pM.MADRE,idM);
+var etqUnion={};
+etiquetasArray(pM).forEach(function(t){etqUnion[t]=true;});
+etiquetasArray(pE).forEach(function(t){etqUnion[t]=true;});
+pM.ETIQUETAS=Object.keys(etqUnion).join('|');
+if(pE.OBSERVACIONES&&pE.OBSERVACIONES.trim()&&pE.OBSERVACIONES.trim()!==(pM.OBSERVACIONES||'').trim()){
+pM.OBSERVACIONES=(pM.OBSERVACIONES?pM.OBSERVACIONES+'\n---\n':'')+pE.OBSERVACIONES;
+}
+pM.OBSERVACIONES=(pM.OBSERVACIONES?pM.OBSERVACIONES+'\n':'')+'[Fusionado con el registro ID '+idE+' el '+sim.hoy+']';
+CAMPOS_CONYUGE.forEach(function(c){if(pM[c]===idE)pM[c]='';});
+/* Quien apuntaba a la ficha eliminada pasa a apuntar a la conservada (padre, madre y cónyuges). */
+Object.keys(sim.refs[idE]||{}).forEach(function(q){
+if(q===idE||sim.elim[q])return;
+var x=gesSimVer(sim,q);
+if(!x)return;
+var toca=(x.PADRE===idE)||(x.MADRE===idE)||CAMPOS_CONYUGE.some(function(c){return x[c]===idE;});
+if(!toca)return;
+x=gesSimEditable(sim,q);
+if(x.PADRE===idE)x.PADRE=idM;
+if(x.MADRE===idE)x.MADRE=idM;
+CAMPOS_CONYUGE.forEach(function(c){if(x[c]===idE)x[c]=idM;});
+gesSimAnota(sim,idM,q);
+});
+delete sim.mod[idE];
+sim.elim[idE]=idM;
+sim.fusionadas.push({keep:idM,del:idE});
+return true;
+}
+/* Réplica de gesLimpiarConyugesRepetidos(): quien tenía a la ficha conservada como cónyuge dos veces se queda con una. */
+function gesSimLimpiarConyuges(sim,idK){
+Object.keys(sim.refs[idK]||{}).forEach(function(q){
+if(sim.elim[q])return;
+var x=gesSimVer(sim,q);
+if(!x)return;
+var n=0;CAMPOS_CONYUGE.forEach(function(c){if(String(x[c]||'')===String(idK))n++;});
+if(n<2)return;
+x=gesSimEditable(sim,q);
+var primero=null;
+CAMPOS_CONYUGE.forEach(function(c,i){
+if(String(x[c]||'')!==String(idK))return;
+var m=i+1;
+if(primero===null){primero=m;return;}
+if(!x['MF'+primero]&&x['MF'+m])x['MF'+primero]=x['MF'+m];
+if(!x['ML'+primero]&&x['ML'+m])x['ML'+primero]=x['ML'+m];
+x[c]='';x['MF'+m]='';x['ML'+m]='';
+});
+});
+}
+/* Convierte lo simulado en registros del archivo de cambios (editar y eliminar). */
+function gesSimRegistros(sim){
+var ahora=new Date().toISOString(),usuario=GES_GEN_USUARIO;
+function destino(id){var g=0;while(sim.elim[id]&&g++<200)id=sim.elim[id];return id;}
+var absorbidas={};
+Object.keys(sim.elim).forEach(function(e){var k=destino(e);(absorbidas[k]=absorbidas[k]||[]).push(e);});
+function nom(id){var p=PI[id];return p?nombrePersonaSnapshot(p):('ID '+id);}
+function num(id){var n=parseInt(id,10);return isNaN(n)?0:n;}
+function igual(a,b){return JSON.stringify(a==null?'':a)===JSON.stringify(b==null?'':b);}
+var ediciones=[],eliminaciones=[];
+Object.keys(sim.mod).sort(function(a,b){return num(a)-num(b);}).forEach(function(id){
+if(sim.elim[id])return;
+var campos=camposDiferentes(PI[id],sim.mod[id]).filter(function(k){return !igual(k.antes,k.despues);});
+if(!campos.length)return;
+var ab=absorbidas[id]||[];
+var base=construirDescripcion(usuario,'editar',sim.mod[id],campos);
+var desc=ab.length?('Fusión de duplicados: se conserva esta ficha y absorbe '+ab.map(function(e){return nom(e)+' (ID '+e+')';}).join(', ')+'. '+base):('Fusión de duplicados: se actualizan los enlaces de esta ficha. '+base);
+ediciones.push({tipo:'editar',personaId:String(id),personaNombre:nombrePersonaSnapshot(sim.mod[id]),campos:campos,descripcion:desc});
+});
+Object.keys(sim.elim).sort(function(a,b){return num(a)-num(b);}).forEach(function(e){
+var k=destino(e);
+eliminaciones.push({tipo:'eliminar',personaId:String(e),personaNombre:nom(e),campos:[],descripcion:'Fusión de duplicados: se elimina '+nom(e)+' (ID '+e+'), ya unida a '+nom(k)+' (ID '+k+').'});
+});
+var sello=ahora.slice(0,16).replace(/[-:T]/g,'');
+var lista=ediciones.concat(eliminaciones).map(function(r,i){
+var n=String(i+1);while(n.length<4)n='0'+n;
+return{id:'ia-'+n,fecha:ahora,usuario:usuario,tipo:r.tipo,personaId:r.personaId,personaNombre:r.personaNombre,campos:r.campos,descripcion:r.descripcion,estado:'pendiente',actualizadoEn:ahora};
+});
+return{registros:lista,ediciones:ediciones.length,eliminaciones:eliminaciones.length,sello:sello};
+}
+/* Botón «Generar archivo de cambios» de la barra de selección. */
+async function gesGenerarArchivoCambios(catId){
+if(gesBloqueadoColab(catId))return;
+var cat=gesCatPorId(catId);if(!cat||!gesFusPuede(cat))return;
+var esCony=cat.items[0].tipo==='conyuges';
+var plan=gesGenPlanDeSeleccion(cat);
+if(!plan.fusiones.length){
+toast(plan.omitidasRama?'Las ramas elegidas no se pueden fusionar de golpe (fichas en más de una pareja o parejas con foto en las dos fichas sin elegir cuál se conserva)':'No hay ninguna fusión elegida: marca «Fusionar en A», «Fusionar en B» o «Fusionar la rama»',true);
+return;
+}
+mostrarProgresoAccion('Preparando el archivo de cambios (0 de '+plan.fusiones.length+')...',0);
+var res=null,omitidas=0,sim=null,cerrada=false;
+function cerrar(){if(!cerrada){cerrada=true;ocultarProgresoAccion();}}
+try{
+await cederPantalla();
+sim=gesSimNuevo(plan.fusiones);
+var keepers={};
+for(var i=0;i<plan.fusiones.length;i++){
+var f=plan.fusiones[i];
+var pk=gesSimVer(sim,f.keep),pe=gesSimVer(sim,f.del);
+if(!pk||!pe||sim.elim[f.del]||sim.elim[f.keep]){omitidas++;}
+else{
+var eraRev=pe.REVISADA==='1';
+if(gesSimFusionar(sim,f.keep,f.del)){
+keepers[f.keep]=1;
+if(eraRev)sim.revisadas++;
+if(f.rama&&eraRev){var kk=gesSimEditable(sim,f.keep);if(kk&&kk.REVISADA!=='1')kk.REVISADA='1';}
+}else omitidas++;
+}
+if((i+1)%5===0||i===plan.fusiones.length-1){actualizarProgresoAccion('Preparando el archivo de cambios ('+(i+1)+' de '+plan.fusiones.length+')...',(i+1)/plan.fusiones.length*80);await cederPantalla();}
+}
+if(esCony)Object.keys(keepers).forEach(function(id){if(!sim.elim[id])gesSimLimpiarConyuges(sim,id);});
+res=gesSimRegistros(sim);
+}catch(err){cerrar();toast('No se pudo preparar el archivo de cambios: '+err.message,true);return;}
+cerrar();
+if(!res.registros.length||!sim.fusionadas.length){toast('No ha salido ninguna fusión aplicable (las fichas ya se habían fusionado en otra pareja)',true);return;}
+var perdidas=sim.avisoFoto.filter(function(a){return !sim.elim[a.keep];});
+var msg='Se va a descargar un archivo con '+res.registros.length+' registros ('+res.ediciones+' ediciones y '+res.eliminaciones+' eliminaciones) que fusionan '+sim.fusionadas.length+' pareja(s) de fichas, en estado «pendiente». NO se ha cambiado ninguna ficha de tu árbol ni se ha escrito nada en Drive.\n\n'
++'Revísalo si quieres (es un JSON de texto) y aplícalo con Herramientas → «Importar archivo de cambios». Esa importación no se puede deshacer: haz antes una copia.';
+if(plan.distintos)msg+='\n\nLos '+plan.distintos+' caso(s) marcados como '+(esCony?'«Son personas distintas»':'«No es duplicado»')+' no entran en el archivo (solo se recuerdan en esta pantalla hasta que recargues).';
+if(omitidas)msg+='\n\n'+omitidas+' pareja(s) se omiten porque una de sus fichas ya se fusiona en otra pareja de la selección.';
+if(plan.omitidasRama)msg+='\n\n'+plan.omitidasRama+' rama(s) elegida(s) se omiten: tienen fichas en más de una pareja o parejas con foto en las dos fichas sin elegir cuál se conserva.';
+if(perdidas.length){
+msg+='\n\nFOTOS: en '+perdidas.length+' fusión(es) la ficha que se elimina tiene foto y la conservada no. La foto no viaja en el archivo: quedará en Drive como «sin persona coincidente» (IDs: '+perdidas.slice(0,8).map(function(a){return a.del;}).join(', ')+(perdidas.length>8?'…':'')+') y habrá que ponérsela a la ficha conservada a mano. Si prefieres que la foto pase sola, usa «Aplicar selección» en vez del archivo.';
+}
+if(sim.revisadas)msg+='\n\nREVISADAS: '+sim.revisadas+' ficha(s) que se eliminan estaban marcadas como revisadas'+(plan.fusiones.some(function(f){return f.rama;})?' (en las ramas, la marca pasa a la ficha conservada).':'.');
+if(!(await confirmarApp(msg,{titulo:'Generar archivo de cambios',textoAceptar:'Descargar archivo',textoCancelar:'Cancelar'})))return;
+try{
+var contenido=JSON.stringify({formato:'Libro de los Ancestros - registro de cambios',version:1,fecha:new Date().toISOString(),cambios:res.registros},null,1);
+var nombre='cambios-arbol_fusiones_'+res.sello.slice(0,8)+'-'+res.sello.slice(8)+'.json';
+var blob=new Blob([contenido],{type:'application/json'});
+var url=URL.createObjectURL(blob),a=document.createElement('a');
+a.href=url;a.download=nombre;document.body.appendChild(a);a.click();
+setTimeout(function(){try{document.body.removeChild(a);URL.revokeObjectURL(url);}catch(e){}},1500);
+toast('Archivo «'+nombre+'» descargado: '+res.registros.length+' registros');
+}catch(err){toast('No se pudo descargar el archivo: '+err.message,true);}
+}
+
 /* Años estimados desde el Gestor: reutiliza el motor por fases con barra de progreso propia */
 async function gesCalcularAnosGes(){
 if(!esAdministrador())return;
