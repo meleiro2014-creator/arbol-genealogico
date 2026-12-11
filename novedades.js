@@ -2,6 +2,10 @@
    Se carga solo al abrirlo desde index.html (cargarNovedades()). Script clásico, no módulo.
    Publicar siempre junto con index.html. */
 var APP_CHANGELOG = [
+  { version:'2026.12.11.7', fecha:'2026-12-11', cambios:[
+    'Reorganización interna, sin cambios visibles: el código común (datos, conexión con Google Drive, perfiles, almacén de fotos y el constructor del prompt para reparar fotos) pasa al archivo nucleo.js, que podrá compartir la futura página de control.',
+    'Sin conexión, la app encuentra mejor las copias guardadas de sus archivos auxiliares.'
+  ]},
   { version:'2026.12.11.6', fecha:'2026-12-11', cambios:[
     'La aplicación arranca más ligera: las guías imprimibles (unos 530 KB) y esta lista de novedades viven ahora en archivos aparte (guias.js y novedades.js) y solo se descargan al abrirlas.',
     'Guías: quitadas las últimas menciones al antiguo botón de importar fotos.'
