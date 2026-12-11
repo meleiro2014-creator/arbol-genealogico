@@ -2,6 +2,35 @@
    Se carga solo al abrirlo desde index.html (cargarNovedades()). Script clásico, no módulo.
    Publicar siempre junto con index.html. */
 var APP_CHANGELOG = [
+  { version:'2026.12.11.21', fecha:'2026-12-11', cambios:[
+    'La página de control (Archivero y Cronista) estrena el mosaico «Aportaciones»: las fotos y documentos que envían los Guardianes y los Allegados, para verlos, buscar a qué persona corresponden, pasarlos a su ficha (con el nombre y la carpeta de siempre) o descartarlos. Es la misma ventana «Aportaciones recibidas» de Herramientas en el Libro, que sigue allí.'
+  ]},
+  { version:'2026.12.11.20', fecha:'2026-12-11', cambios:[
+    'La página de control (solo Archivero) estrena los mosaicos «Frases» y «Carpeta raíz de Drive». Frases: el editor de las frases que rotan en la portada (añadir una o varias de golpe, editar, activar o desactivar, borrar y cambiar cada cuántos minutos rotan; se guardan en Datos/frases.json de Drive). Carpeta raíz: pegar el enlace o el ID de la carpeta compartida que contiene FOTO y DOCUMENTOS. Son las mismas herramientas de Herramientas en el Libro, que siguen allí.'
+  ]},
+  { version:'2026.12.11.19', fecha:'2026-12-11', cambios:[
+    'La página de control (solo Archivero) estrena el mosaico «Motores»: recalcular el año de nacimiento estimado de quien no tiene año propio (ANOCALC, con su barra de progreso y la subida del archivo de años calculados a Drive), configurar las medias de edad que usa, y recalcular el lugar de nacimiento estimado (LUGARCALC). Es lo mismo que «Estimaciones» de Herramientas en el Libro, que sigue allí. Nunca se sobrescribe un año ni un lugar real.'
+  ]},
+  { version:'2026.12.11.18', fecha:'2026-12-11', cambios:[
+    'La página de control (solo Archivero) estrena el mosaico «Usuarios y conexiones»: la lista de personas que pueden entrar (con su perfil —Archivero, Cronista, Allegado o Guardián— y su ficha vinculada), con añadir, quitar, cambiar de perfil, vincular ficha y «Reforzar accesos de Drive de todos»; y, en otra pestaña, el registro de conexiones (última conexión y número de veces de cada persona, ordenable). Es lo mismo que «Usuarios» y «Registro de conexiones» de Herramientas en el Libro, que siguen allí.',
+    'Arreglo interno en la página de control: las funciones que localizan las carpetas FOTO, DOCUMENTOS, FIRMAS y APORTACIONES de Drive solo existían en el Libro, y ahora están en el código común. Así funcionan también el registro de conexiones antiguas y las fotos que se piden desde Control.'
+  ]},
+  { version:'2026.12.11.17', fecha:'2026-12-11', cambios:[
+    'En el mosaico «Exportar» de la página de control ya se puede elegir GEDZIP con fotos (.gdz): un archivo ZIP que lleva dentro el GEDCOM 7.0 (gedcom.ged) y las fotos de las personas incluidas, cada una enlazada desde su ficha. Sirve con todos los alcances (todo el árbol, rama, antepasados, descendientes).',
+    'Las fotos se leen de este dispositivo y, si faltan, de Drive; mientras se genera se ve el avance y se puede cancelar. Al terminar dice cuántas fotos entraron y cuántas no estaban disponibles. GEDCOM 5.5.1 y 7.0 siguen igual.'
+  ]},
+  { version:'2026.12.11.16', fecha:'2026-12-11', cambios:[
+    'En el mosaico «Exportar» de la página de control ya se puede elegir GEDCOM 7.0, además del 5.5.1, con los mismos alcances (todo, rama, antepasados, descendientes). Lleva las mismas personas, familias, fechas, lugares y notas, solo en el formato de la norma nueva y sin fotos. El archivo se llama «…_GEDCOM7.ged» para no confundirlo con el 5.5.1.',
+    'Si tu programa de genealogía no lee bien el 7.0, sigue usando el 5.5.1: no ha cambiado.'
+  ]},
+  { version:'2026.12.11.15', fecha:'2026-12-11', cambios:[
+    'La página de control (solo Archivero) estrena el mosaico «Exportar»: descarga el árbol en GEDCOM 5.5.1 eligiendo qué incluir (todo el árbol, la rama de una persona con su nivel de generaciones, solo sus antepasados directos o sus descendientes con cónyuges). La persona se busca por nombre. Genera el mismo archivo que «Exportar GEDCOM» del Libro, que sigue funcionando igual.',
+    'GEDCOM 7.0 y GEDZIP con fotos aparecen en el formulario como «próximamente».'
+  ]},
+  { version:'2026.12.11.14', fecha:'2026-12-11', cambios:[
+    'La página de control (solo Archivero) estrena el mosaico «Árbol oficial»: muestra cuándo se publicó por última vez el árbol en Drive, las copias fechadas guardadas y cuándo se hizo la última copia local, con los botones «Subir a Drive», «Copia local» y «Cambiar carpeta». Hacen exactamente lo mismo que los de Inicio en el Libro, que siguen funcionando igual.',
+    'El mosaico enseña, además, hace cuántos días se publicó el árbol oficial.'
+  ]},
   { version:'2026.12.11.13', fecha:'2026-12-11', cambios:[
     'En el Gestor de datos de la página de control, las fusiones elegidas en Duplicados, Cónyuges con nombres parecidos y Ramas duplicadas se pueden descargar como «archivo de cambios» (botón «Generar archivo de cambios», junto a «Aplicar selección»). No se toca ninguna ficha: el archivo se revisa y se aplica después con «Importar archivo de cambios». La foto de la ficha eliminada no viaja en el archivo; el aviso previo lo indica.'
   ]},
