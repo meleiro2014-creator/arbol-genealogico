@@ -2,6 +2,10 @@
    Se carga solo al abrirlo desde index.html (cargarNovedades()). Script clásico, no módulo.
    Publicar siempre junto con index.html. */
 var APP_CHANGELOG = [
+  { version:'2026.12.11.9', fecha:'2026-12-11', cambios:[
+    'Reorganización interna, sin cambios visibles: el código que ordena nombres y fechas, decide qué fichas ve cada perfil y construye el índice del árbol pasa a nucleo.js. La página de control podrá cargar el árbol con las mismas reglas que el Libro.',
+    'En la página de control, el panel «Estado de la sesión» tiene un botón de prueba para cargar el árbol y medir tiempo y memoria.'
+  ]},
   { version:'2026.12.11.8', fecha:'2026-12-11', cambios:[
     'Nuevo botón «Control» en Inicio (solo Cronista y Archivero): abre la página index_control.html, el futuro panel de trabajo. Por ahora solo comprueba tu perfil y la sesión; las herramientas irán pasando poco a poco. El botón lleva la insignia de cambios pendientes.',
     'Reorganización interna, sin cambios visibles: el código de identidad, usuarios y conexión con Google pasa a nucleo.js para que lo compartan las dos páginas.'
