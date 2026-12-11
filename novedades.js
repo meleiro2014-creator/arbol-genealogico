@@ -2,6 +2,11 @@
    Se carga solo al abrirlo desde index.html (cargarNovedades()). Script clásico, no módulo.
    Publicar siempre junto con index.html. */
 var APP_CHANGELOG = [
+  { version:'2026.12.11.10', fecha:'2026-12-11', cambios:[
+    'Informes y pósters ya funcionan también en la página de control (mosaico «Informes y pósters»): los mismos informes en PDF o para imprimir, y los pósters mejorado, vertical, con olivo y cuadro de familia. Al abrirlo se carga el árbol una sola vez.',
+    'Al pulsar «Control» en Inicio, la persona que tenías activa llega ya elegida a Informes.',
+    'En el Libro, Informes sigue disponible igual que antes mientras se comprueba que todo funciona en el panel de control.'
+  ]},
   { version:'2026.12.11.9', fecha:'2026-12-11', cambios:[
     'Reorganización interna, sin cambios visibles: el código que ordena nombres y fechas, decide qué fichas ve cada perfil y construye el índice del árbol pasa a nucleo.js. La página de control podrá cargar el árbol con las mismas reglas que el Libro.',
     'En la página de control, el panel «Estado de la sesión» tiene un botón de prueba para cargar el árbol y medir tiempo y memoria.'
