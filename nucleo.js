@@ -3,7 +3,7 @@
    almacén de fotos bajo demanda y constructor del prompt de Gemini (GEM_*).
    Script CLÁSICO (no módulo): todo queda en el ámbito global, igual que cuando estaba en index.html.
    Se carga antes del script principal de index.html. Publicar siempre junto con index.html. */
-var NUCLEO_VERSION='2026.12.11.11';
+var NUCLEO_VERSION='2026.12.11.12';
 var DEFAULT_DRIVE_ROOT_FOLDER_ID='1PHLIt4B755m-r0XzEyAC-EU8h4bjSs_6';
 async function frasesCargarDrive(forzar){
 if(FRASES.cargando)return;
@@ -334,7 +334,7 @@ c.put(e);
 });
 });
 }
-return p.then(function(){return d.length;});
+return p.then(function(){datosAvisarOtrasPaginas(null,true);return d.length;});
 }
 async function refrescarCambiosDesdeDrive(){if(!driveRootFolderId||!tokenDriveValido())throw new Error('Sin conexión con Google Drive');var remoto=await descargarCambiosDrive();CAMBIOS_CACHE=(remoto&&Array.isArray(remoto.cambios))?remoto.cambios:[];return CAMBIOS_CACHE.slice();}
 async function obtenerArchivoCambiosDrive(){var folderId=await obtenerCarpetaDatosId(true)||driveRootFolderId;var q="'"+folderId+"' in parents and name='"+CAMBIOS_SYNC_FILENAME+"' and trashed=false";var r=await fetch('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(q)+'&orderBy='+encodeURIComponent('modifiedTime desc')+'&fields=files(id,name,modifiedTime)&spaces=drive',{headers:{Authorization:'Bearer '+driveAccessToken}});if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}if(r.status===404)return null;if(!r.ok)throw new Error('Drive respondió '+r.status);var d=await r.json();return d.files&&d.files.length?d.files[0]:null;}
@@ -2493,4 +2493,123 @@ while(n--){u8[n]=bstr.charCodeAt(n);}
    (p. ej. «data:,» en móviles con poca memoria), se avisa en vez de subir un archivo vacío. */
 if(u8.length<100)throw new Error('La foto está vacía o no se pudo preparar');
 return new Blob([u8],{type:mime});
+}
+
+/* ===== PASO 6a (v2026.12.11.12): guardado parcial y aviso entre páginas abiertas a la vez =====
+   sPersonas() viene tal cual de index.html (la usan el Libro y el Gestor de datos de index_control.html); la única
+   novedad es que, al terminar de guardar, avisa a las demás páginas abiertas (igual que sAll(), que avisa «todo»).
+   Por qué: el Gestor de datos de la página de control abre las fichas en otra ventana del Libro (index.html?ficha=ID).
+   Cada ventana tiene su propia copia del árbol en memoria; sin este aviso, lo que se guarda en una no se vería en la
+   otra y un guardado completo (sAll) desde la copia antigua podría pisar lo guardado en la otra.
+   Canal BroadcastChannel 'ancestros-datos' (solo entre pestañas del mismo sitio). Solo escuchan las páginas que lo piden
+   con datosEscucharOtrasPaginas(fn): la página de control (con el Gestor abierto) y la ventana de ficha del Libro.
+   Al recibir: se releen de la base local las fichas indicadas (o todo, si es «todo» o más de 500), se rehacen los
+   índices (bIdx) y se llama a fn para repintar. Si la página aún no ha cargado el árbol, no hace nada (lo leerá entero). */
+var DATOS_CANAL=null,DATOS_PEND={ids:{},todo:false},DATOS_APLICANDO=false,DATOS_ESCUCHA=null;
+function datosCanalAbrir(){
+if(DATOS_CANAL!==null)return DATOS_CANAL;
+try{DATOS_CANAL=(typeof BroadcastChannel!=='undefined')?new BroadcastChannel('ancestros-datos'):false;}catch(e){DATOS_CANAL=false;}
+if(DATOS_CANAL)DATOS_CANAL.onmessage=function(ev){
+var m=ev.data||{};
+if(m.t!=='datos'||!DATOS_ESCUCHA)return;
+if(m.todo)DATOS_PEND.todo=true;
+(m.ids||[]).forEach(function(id){DATOS_PEND.ids[String(id)]=1;});
+datosAplicarDeOtraPagina();
+};
+return DATOS_CANAL;
+}
+function datosAvisarOtrasPaginas(ids,todo){
+var c=datosCanalAbrir();if(!c)return;
+try{c.postMessage({t:'datos',todo:!!todo,ids:todo?[]:(ids||[]).map(String)});}catch(e){}
+}
+function datosEscucharOtrasPaginas(fn){DATOS_ESCUCHA=fn;datosCanalAbrir();}
+/* Mismos campos y misma limpieza que lAll(). */
+function datosNormalizarPersona(p){
+['ID','APROX','MotivoAprox','NoVISIBLE','APELLIDO1','APELLIDO2','NOMBRE','PADRE','MADRE','LUGARNAC','LUGARDEF','OBSERVACIONES','SEXO','FechaEdicion','M1','MF1','ML1','M2','MF2','ML2','M3','MF3','ML3','M4','MF4','ML4','M5','MF5','ML5','M6','MF6','ML6','FALLECIDO','FOTO','TIENEFOTO','FOTO_FECHA','FOTO_RECON','FOTO_BASE','ANOCALC','ANOCALC_MOTIVO','ANOCALC_DISTANCIA','ETIQUETAS','LUGARCALC','LUGARCALC_CONFIANZA','LUGARCALC_MOTIVO','BORRAR','REVISADA'].forEach(function(k){if(p[k]===null||p[k]===undefined)p[k]='';if(typeof p[k]!=='string')p[k]=String(p[k]);});
+return p;
+}
+function datosLeerPersonas(ids){
+return new Promise(function(res,rej){
+var tx=db.transaction(ST,'readonly'),s=tx.objectStore(ST),out={};
+ids.forEach(function(id){
+/* Las claves pueden estar guardadas como texto o como número: se prueba la que corresponda. */
+var r=s.get(id);r.onsuccess=function(){
+if(r.result){out[id]=r.result;return;}
+var n=Number(id);if(String(n)!==id)return;
+var r2=s.get(n);r2.onsuccess=function(){if(r2.result)out[id]=r2.result;};
+};
+});
+tx.oncomplete=function(){res(out);};tx.onerror=function(){rej(tx.error);};
+});
+}
+async function datosAplicarDeOtraPagina(){
+if(DATOS_APLICANDO||!db||!DATOS_ESCUCHA)return;
+var todo=DATOS_PEND.todo,ids=Object.keys(DATOS_PEND.ids);
+DATOS_PEND={ids:{},todo:false};
+if(!todo&&!ids.length)return;
+if(!D||!D.length)return;
+DATOS_APLICANDO=true;
+try{
+if(todo||ids.length>500){
+var nuevos=await lAll();D=nuevos;bIdx(D);
+}else{
+var leidos=await datosLeerPersonas(ids);
+ids.forEach(function(id){
+var viejo=PI[id],nuevo=leidos[id]?datosNormalizarPersona(leidos[id]):null;
+var k=viejo?D.indexOf(viejo):-1;
+if(nuevo){if(k>=0)D[k]=nuevo;else D.push(nuevo);}
+else if(k>=0)D.splice(k,1);
+});
+bIdx(D);
+}
+try{DATOS_ESCUCHA({todo:todo||ids.length>500,ids:ids});}catch(e){console.warn('Aviso de datos de otra página:',e);}
+}catch(e){console.warn('No se pudieron releer los datos guardados en otra página:',e);}
+finally{
+DATOS_APLICANDO=false;
+if(DATOS_PEND.todo||Object.keys(DATOS_PEND.ids).length)setTimeout(datosAplicarDeOtraPagina,0);
+}
+}
+/* ===== MEJORA DE RENDIMIENTO: guardado parcial =====
+   sAll(D) reescribe TODO el almacén local (borra y vuelve a insertar cada
+   una de las decenas de miles de fichas) cada vez que se guarda un solo
+   cambio, lo cual se nota especialmente al crear/vincular familiares en un
+   árbol grande. sPersonas() hace lo mismo que sAll (incluida la copia de
+   seguridad completa en IndexedDB y el marcado de ANOCALC pendiente) pero
+   solo escribe en el almacén principal los registros indicados, en vez de
+   reescribir los decenas de miles restantes que no han cambiado. Se usa en
+   las operaciones habituales de edición de una ficha (guardar, vincular,
+   crear cónyuge/descendiente, quitar vínculo), que solo tocan una o pocas
+   personas; las operaciones masivas (importación, fusión, restauración,
+   aplicar cambios pendientes) siguen usando sAll(D) tal cual, porque ahí sí
+   cambia una parte grande del árbol. */
+function sPersonas(ids,opciones){
+opciones=opciones||{};
+var marcarSucio=opciones.marcarANOCALCSucio!==false;
+var idsUnicos=[];
+(ids||[]).forEach(function(id){if(id!=null&&idsUnicos.indexOf(id)<0)idsUnicos.push(id);});
+if(!idsUnicos.length)return Promise.resolve(0);
+return new Promise(function(res,rej){
+var stores=[ST,BK];
+if(db.objectStoreNames.contains(CFG))stores.push(CFG);
+var tx=db.transaction(stores,'readwrite'),s=tx.objectStore(ST),b=tx.objectStore(BK);
+idsUnicos.forEach(function(id){
+var p=PI[id];
+if(p)marcarTieneFoto(p);
+if(p)s.put(p);else s.delete(id);
+});
+/* RENDIMIENTO: aquí se volcaba TODO el árbol (D, con todas las fotos en base64) a BK en cada guardado parcial.
+   BK nunca se lee (ver nota de sAll), así que ya no se escribe: guardar una ficha o una foto cuesta solo esa ficha. */
+if(db.objectStoreNames.contains(CFG)){
+var c=tx.objectStore(CFG);
+var req=c.get('anocalcEstado');
+req.onsuccess=function(){
+var e=req.result||{id:'anocalcEstado',datosVersion:0,calculoVersion:0};
+e.datosVersion=(Number(e.datosVersion)||0)+(marcarSucio?1:0);
+if(!marcarSucio)e.calculoVersion=e.datosVersion;
+e.id='anocalcEstado';
+c.put(e);
+};
+}
+tx.oncomplete=function(){datosAvisarOtrasPaginas(idsUnicos,false);res(idsUnicos.length);};tx.onerror=function(){rej(tx.error);};
+});
 }
