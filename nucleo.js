@@ -3,7 +3,7 @@
    almacén de fotos bajo demanda y constructor del prompt de Gemini (GEM_*).
    Script CLÁSICO (no módulo): todo queda en el ámbito global, igual que cuando estaba en index.html.
    Se carga antes del script principal de index.html. Publicar siempre junto con index.html. */
-var NUCLEO_VERSION='2026.12.11.10';
+var NUCLEO_VERSION='2026.12.11.11';
 var DEFAULT_DRIVE_ROOT_FOLDER_ID='1PHLIt4B755m-r0XzEyAC-EU8h4bjSs_6';
 async function frasesCargarDrive(forzar){
 if(FRASES.cargando)return;
@@ -2452,3 +2452,45 @@ CAMPOS_CONYUGE.forEach(function(c){if(p[c]&&PI[p[c]])vec.push({id:p[c],tipo:'con
 return vec;
 }
 function pdAnioTexto(p){var yr=getYearReal(p);if(yr!==null)return String(yr);if(p.ANOCALC)return'\u2248'+p.ANOCALC;return'';}
+/* ===== PASO 5c (v2026.12.11.11): lectura del registro de cambios =====
+   Movido tal cual desde index.html para que las dos páginas puedan leer cambios-arbol.json y pintar la cifra de pendientes
+   (insignia de «Control» en el Libro y mosaico «Registro de cambios» en Control) sin cargar la pantalla de cambios entera.
+   marcarTieneFoto la usa sAll(); IDS_RESERVADOS_ARCHIVO, leerIdsReservadosDrive() (dar conformidad); esperarMs y dataURLABlob,
+   el almacén de fotos (fotoDe, descargarFotoDriveRobusta…), que en Control fallaba sin ellas al reintentar una descarga. */
+var DRIVE_DATOS_FOLDER_NOMBRE='Datos';
+async function obtenerCarpetaDatosId(crear){
+if(driveDatosFolderId)return driveDatosFolderId;
+if(!driveRootFolderId)return null;
+var q="'"+driveRootFolderId+"' in parents and name='"+DRIVE_DATOS_FOLDER_NOMBRE+"' and mimeType='application/vnd.google-apps.folder' and trashed=false";
+var r=await fetch('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(q)+'&fields=files(id,name)&spaces=drive',{headers:{Authorization:'Bearer '+driveAccessToken}});
+if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+var d=await r.json();
+if(d.files&&d.files.length){driveDatosFolderId=d.files[0].id;return driveDatosFolderId;}
+if(!crear)return null;
+var rc=await fetch('https://www.googleapis.com/drive/v3/files',{method:'POST',headers:{Authorization:'Bearer '+driveAccessToken,'Content-Type':'application/json'},body:JSON.stringify({name:DRIVE_DATOS_FOLDER_NOMBRE,parents:[driveRootFolderId],mimeType:'application/vnd.google-apps.folder'})});
+if(rc.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+if(!rc.ok)throw new Error('Drive respondió '+rc.status+' al crear la carpeta '+DRIVE_DATOS_FOLDER_NOMBRE);
+var dc=await rc.json();
+driveDatosFolderId=dc.id;
+return driveDatosFolderId;
+}
+var CAMBIOS_SYNC_FILENAME='cambios-arbol.json';
+var CAMBIOS_CACHE=[];
+function listarCambios(){return Promise.resolve(CAMBIOS_CACHE.slice());}
+function actualizarContadorCambios(){listarCambios().then(function(arr){var n=arr.filter(function(c){return c.estado==='pendiente';}).length;var a=document.getElementById('cmdCambios'),b=document.getElementById('cambiosPendCount'),nb=document.getElementById('navCambiosBadge'),cb=document.getElementById('controlBadge');if(a)a.textContent=n;b&& (b.textContent=n);if(cb){cb.textContent=n;cb.style.display=n?'inline-flex':'none';}if(nb){nb.textContent=n;nb.style.display=n?'inline-flex':'none';}}).catch(function(){});}
+function normalizarArchivoCambios(x){var arr=Array.isArray(x)?x:(x&&Array.isArray(x.cambios)?x.cambios:[]);var usados={};var lista=arr.filter(function(c){return c&&typeof c==='object';}).map(function(c,i){var r={};Object.keys(c).forEach(function(k){r[k]=c[k];});var pid=(r.personaId!==undefined&&r.personaId!==null&&r.personaId!=='')?r.personaId:r.id;r.personaId=(pid===undefined||pid===null)?'':String(pid);if(r.campos&&!Array.isArray(r.campos)&&typeof r.campos==='object'){r.campos=Object.keys(r.campos).map(function(k){var v=r.campos[k];if(v&&typeof v==='object'&&!Array.isArray(v))return{campo:k,antes:v.antes===undefined?'':v.antes,despues:v.despues===undefined?'':v.despues};return{campo:k,antes:'',despues:v===undefined?'':v};});}else if(!Array.isArray(r.campos))r.campos=[];if(!r.estado)r.estado='pendiente';if(r.id===undefined||r.id===null||r.id===''||r.id===r.personaId||usados[String(r.id)]){var base='imp-'+r.personaId+'-'+(i+1);r.id=base;}r.id=String(r.id);usados[r.id]=1;return r;});var out=(x&&!Array.isArray(x)&&typeof x==='object')?x:{};out.cambios=lista;return out;}
+function marcarTieneFoto(p){if(p&&p.FOTO&&p.TIENEFOTO!=='Sí'){p.TIENEFOTO='Sí';return true;}return false;}
+var IDS_RESERVADOS_ARCHIVO='ids-reservados.json';
+function esperarMs(ms){return new Promise(function(res){setTimeout(res,ms);});}
+function dataURLABlob(dataUrl){
+var partes=String(dataUrl||'').split(',');
+var mimeMatch=partes[0].match(/:(.*?);/);
+var mime=mimeMatch?mimeMatch[1]:'image/jpeg';
+var bstr=atob(partes[1]||'');
+var n=bstr.length,u8=new Uint8Array(n);
+while(n--){u8[n]=bstr.charCodeAt(n);}
+/* Una imagen real nunca pesa menos de unos cientos de bytes. Si el navegador no pudo codificarla
+   (p. ej. «data:,» en móviles con poca memoria), se avisa en vez de subir un archivo vacío. */
+if(u8.length<100)throw new Error('La foto está vacía o no se pudo preparar');
+return new Blob([u8],{type:mime});
+}
