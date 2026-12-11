@@ -519,7 +519,23 @@ button,.pill,.retrato,.cel,.dia{touch-action:manipulation;-webkit-tap-highlight-
 
   /* ===== Utilidades ===== */
   function esc(t){return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
-  function imgOk(u){return typeof u==='string'&&/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+\/=]+$/.test(u);}
+  function imgOk(u){return typeof u==='string'&&(/^id:./.test(u)||/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+\/=]+$/.test(u));}
+/* ===== Fotos bajo demanda (paso 1e del plan): las fichas ya no llevan la foto dentro. Una referencia de foto
+   es la dataURL antigua (si aún existe) o «id:ID» cuando la ficha tiene foto (TIENEFOTO). Las «id:» se pintan
+   con un píxel y se rellenan al aparecer, leyendo el almacén GenealogiaFotos del navegador o, si la app está
+   abierta, pidiéndosela a ella (que la baja de Drive si hace falta). */
+function fotoRef(p){if(!p)return '';if(typeof p.FOTO==='string'&&p.FOTO.indexOf('data:image')===0)return p.FOTO;return String(p.TIENEFOTO)==='Sí'&&p.ID!=null?'id:'+p.ID:'';}
+var LF_PIXEL='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',LF_URL={},LF_DB=null,LF_COLA=[],LF_ACTIVAS=0;
+function lfDb(){if(LF_DB)return LF_DB;LF_DB=new Promise(function(res){var r;try{r=indexedDB.open('GenealogiaFotos');}catch(e){res(null);return;}r.onupgradeneeded=function(e){try{e.target.transaction.abort();}catch(x){}};r.onerror=r.onblocked=function(){res(null);};r.onsuccess=function(){var db=r.result;if(!db.objectStoreNames.contains('blobs')){db.close();res(null);return;}res(db);};});return LF_DB;}
+function lfBlobDb(id){return lfDb().then(function(db){if(!db)return null;return new Promise(function(res){try{var q=db.transaction('blobs','readonly').objectStore('blobs').get(String(id));q.onsuccess=function(){res(q.result&&q.result.blob||null);};q.onerror=function(){res(null);};}catch(e){res(null);}});});}
+function lfUrl(id){id=String(id);if(LF_URL[id])return Promise.resolve(LF_URL[id]);
+var o=opener_();
+var p=(o&&typeof o.fotoDe==='function')?Promise.resolve().then(function(){return o.fotoDe(id);}).catch(function(){return null;}):Promise.resolve(null);
+return p.then(function(b){return b||lfBlobDb(id);}).then(function(b){if(!b||!b.size)return null;try{var u=URL.createObjectURL(b.slice(0,b.size,b.type||'image/jpeg'));LF_URL[id]=u;return u;}catch(e){return null;}});}
+function lfSiguiente(){while(LF_ACTIVAS<4&&LF_COLA.length){var im=LF_COLA.pop();if(!im.isConnected)continue;LF_ACTIVAS++;(function(im){lfUrl(im.getAttribute('data-lfoto')).then(function(u){if(u)im.src=u;else if(im.parentNode){var t=document.createElement('span');t.innerHTML=SILUETA;im.parentNode.replaceChild(t.firstChild,im);}}).catch(function(){}).then(function(){LF_ACTIVAS--;lfSiguiente();});})(im);}}
+var LF_IO=('IntersectionObserver' in window)?new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){LF_IO.unobserve(e.target);LF_COLA.push(e.target);}});lfSiguiente();},{rootMargin:'300px'}):null;
+function lfRellenar(raiz){var l=(raiz||document).querySelectorAll?(raiz||document).querySelectorAll('img[data-lfoto]:not([data-lf])'):[];for(var i=0;i<l.length;i++){var im=l[i];im.setAttribute('data-lf','1');var u=LF_URL[im.getAttribute('data-lfoto')];if(u){im.src=u;continue;}if(LF_IO)LF_IO.observe(im);else LF_COLA.push(im);}lfSiguiente();}
+if(window.MutationObserver){new MutationObserver(function(ms){for(var i=0;i<ms.length;i++){if(ms[i].addedNodes&&ms[i].addedNodes.length){lfRellenar(document);return;}}}).observe(document.documentElement,{childList:true,subtree:true});}
   function sin(t){return String(t==null?'':t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();}
   function slug(t){return sin(t).replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');}
   function cap(n){return n.charAt(0).toUpperCase()+n.slice(1);}
@@ -588,7 +604,7 @@ return s;
         try{c=db.transaction('personas','readonly').objectStore('personas').openCursor();}catch(e){db.close();res([]);return;}
         c.onsuccess=function(ev){
           var cur=ev.target.result;
-          if(cur){var v=cur.value;if(v&&v.ETIQUETAS&&/(Dirigente|Rey|Reina) de |Personaje relevante/.test(v.ETIQUETAS))out.push({ID:v.ID,NOMBRE:v.NOMBRE,APELLIDO1:v.APELLIDO1,APELLIDO2:v.APELLIDO2,ETIQUETAS:v.ETIQUETAS,FALLECIDO:v.FALLECIDO,NACA:v.NACA,DEFA:v.DEFA,FOTO:v.FOTO});cur.continue();}
+          if(cur){var v=cur.value;if(v&&v.ETIQUETAS&&/(Dirigente|Rey|Reina) de |Personaje relevante/.test(v.ETIQUETAS))out.push({ID:v.ID,NOMBRE:v.NOMBRE,APELLIDO1:v.APELLIDO1,APELLIDO2:v.APELLIDO2,ETIQUETAS:v.ETIQUETAS,FALLECIDO:v.FALLECIDO,NACA:v.NACA,DEFA:v.DEFA,FOTO:v.FOTO,TIENEFOTO:v.TIENEFOTO});cur.continue();}
           else{db.close();res(out);}
         };
         c.onerror=function(){db.close();res(out);};
@@ -656,7 +672,7 @@ return s;
       if(!p||!p.ETIQUETAS||!/(Dirigente|Rey|Reina) de /.test(p.ETIQUETAS))return;
       etqs(p).forEach(function(t){
         var r=parseReinado(t);if(!r)return;
-        (m[r.reino]=m[r.reino]||[]).push({id:String(p.ID),nombre:nombreDe(p),titulo:r.titulo,reino:r.reino,desde:r.desde,hasta:r.hasta,nac:entero(p.NACA),def:entero(p.DEFA),vivo:String(p.FALLECIDO)==='0',foto:p.FOTO});
+        (m[r.reino]=m[r.reino]||[]).push({id:String(p.ID),nombre:nombreDe(p),titulo:r.titulo,reino:r.reino,desde:r.desde,hasta:r.hasta,nac:entero(p.NACA),def:entero(p.DEFA),vivo:String(p.FALLECIDO)==='0',foto:fotoRef(p)});
       });
     });
     Object.keys(m).forEach(function(k){m[k].sort(function(a,b){return a.desde-b.desde||a.hasta-b.hasta;});});
@@ -676,7 +692,7 @@ return s;
       });
       if(!marcado)return;
       if(!cats.length&&sinCat)cats.push(OTROS);
-      var rec={id:String(p.ID),nombre:nombreDe(p),nac:entero(p.NACA),def:entero(p.DEFA),foto:p.FOTO,vivo:vivo,cats:cats.map(function(c){return c.clave;})};
+      var rec={id:String(p.ID),nombre:nombreDe(p),nac:entero(p.NACA),def:entero(p.DEFA),foto:fotoRef(p),vivo:vivo,cats:cats.map(function(c){return c.clave;})};
       lista.push(rec);
       cats.forEach(function(c){(mapa[c.clave]=mapa[c.clave]||{cat:c,personas:[]}).personas.push(rec);});
     });
@@ -720,7 +736,7 @@ return s;
     '<rect x="6" y="8.9" width="3" height="8.2" fill="#20140c"/><rect x="12.5" y="7.2" width="3" height="11.6" fill="#20140c"/><rect x="19" y="8.9" width="3" height="8.2" fill="#20140c"/>'+
     '<ellipse cx="14" cy="13" rx="9" ry="6" fill="none" stroke="#20140c" stroke-width=".7"/><circle cx="24.5" cy="11.5" r="3.4" fill="#20140c"/>'+
     '<line x1="25.5" y1="8.7" x2="28" y2="5.5" stroke="#20140c" stroke-width="1" stroke-linecap="round"/><line x1="26.5" y1="9.3" x2="30" y2="8" stroke="#20140c" stroke-width="1" stroke-linecap="round"/><circle cx="25.6" cy="11.5" r=".9" fill="#fff"/></g></g></svg>';
-  function fotoHTML(f,n){return imgOk(f)?'<img src="'+f+'" alt="'+esc(n)+'" loading="lazy">':SILUETA;}
+  function fotoHTML(f,n){if(typeof f==='string'&&f.indexOf('id:')===0)return '<img src="'+LF_PIXEL+'" data-lfoto="'+esc(f.slice(3))+'" alt="'+esc(n)+'">';return imgOk(f)?'<img src="'+f+'" alt="'+esc(n)+'" loading="lazy">':SILUETA;}
   /* Aviso en rojo «Sin biografía»: solo en personajes relevantes (no reyes) y solo para quien puede escribirla (cronista/archivero) */
   /* Una biografía se guarda con el nombre de su persona. Si el ID pasa a ser de otra persona (al borrar una ficha su número queda libre y otra
      ficha puede heredarlo), el nombre guardado ya no coincide con el de la ficha y la biografía NO se muestra: mejor «sin biografía» que el texto de otro. */
@@ -925,11 +941,11 @@ return s;
     function cony(n){if(!n.hijo||(!vistos[n.hijo]&&!n.mad))return '';var pr=estPadres(n.hijo),oid=pr[0]===n.id?pr[1]:(pr[1]===n.id?pr[0]:null),op=oid?EST_P[oid]:null;if(!op)return '';var an=aniosTxt(entero(op.NACA),entero(op.DEFA),String(op.FALLECIDO)==='0');return '<span class="est-cony" data-c="'+esc(oid)+'">⚭ '+esc(nombreDe(op))+(an?' · '+esc(an):'')+'</span>';}
     nodos.forEach(function(n){var p=n.p,v=String(p.FALLECIDO)==='0',an=aniosTxt(n.nac!==null?n.nac:n.est,n.def,v),lu=String(p.LUGARNAC||'').split(',')[0].trim();
       if(sin(lu).trim()===S)lu='';   /* en la estirpe Ulloa no se repite «Ulloa» en cada tarjeta */
-      h+='<li class="est-nodo"><span class="est-anio">'+(n.nac!==null?n.nac:(n.est!==null?'<i title="Año estimado">'+n.est+'</i>':'¿?'))+'</span><span class="est-punto"></span><button type="button" class="est-card" data-id="'+esc(n.id)+'">'+(imgOk(p.FOTO)?'<span class="est-foto">'+fotoHTML(p.FOTO,nombreDe(p))+'</span>':'')+'<span class="est-tx"><b>'+esc(nombreDe(p)||('Ficha '+n.id))+'</b>'+(n.id===yo?' <em>(tú)</em>':'')+(n.via===2?' <em>(por línea paterna)</em>':'')+'<small>'+esc([an,lu].filter(Boolean).join(' · '))+'</small>'+cony(n)+'<span class="est-firma"></span></span></button></li>';});
+      h+='<li class="est-nodo"><span class="est-anio">'+(n.nac!==null?n.nac:(n.est!==null?'<i title="Año estimado">'+n.est+'</i>':'¿?'))+'</span><span class="est-punto"></span><button type="button" class="est-card" data-id="'+esc(n.id)+'">'+(imgOk(fotoRef(p))?'<span class="est-foto">'+fotoHTML(fotoRef(p),nombreDe(p))+'</span>':'')+'<span class="est-tx"><b>'+esc(nombreDe(p)||('Ficha '+n.id))+'</b>'+(n.id===yo?' <em>(tú)</em>':'')+(n.via===2?' <em>(por línea paterna)</em>':'')+'<small>'+esc([an,lu].filter(Boolean).join(' · '))+'</small>'+cony(n)+'<span class="est-firma"></span></span></button></li>';});
     c.innerHTML=h+'</ol>';estFirmas(c);
-    c.querySelectorAll('.est-cony').forEach(function(sp){sp.addEventListener('click',function(e){e.stopPropagation();var q=EST_P[sp.dataset.c];if(!q)return;abrirFicha({id:sp.dataset.c,nombre:nombreDe(q),foto:q.FOTO,nac:entero(q.NACA),def:entero(q.DEFA),vivo:String(q.FALLECIDO)==='0'});});});
+    c.querySelectorAll('.est-cony').forEach(function(sp){sp.addEventListener('click',function(e){e.stopPropagation();var q=EST_P[sp.dataset.c];if(!q)return;abrirFicha({id:sp.dataset.c,nombre:nombreDe(q),foto:fotoRef(q),nac:entero(q.NACA),def:entero(q.DEFA),vivo:String(q.FALLECIDO)==='0'});});});
     $('estVolver').addEventListener('click',function(){irHash('estirpe');});
-    c.querySelectorAll('.est-card').forEach(function(b){b.addEventListener('click',function(){var n=nodos.filter(function(x){return x.id===b.dataset.id;})[0],p=n.p;abrirFicha({id:n.id,nombre:nombreDe(p),foto:p.FOTO,nac:n.nac,def:n.def,vivo:String(p.FALLECIDO)==='0'});});});
+    c.querySelectorAll('.est-card').forEach(function(b){b.addEventListener('click',function(){var n=nodos.filter(function(x){return x.id===b.dataset.id;})[0],p=n.p;abrirFicha({id:n.id,nombre:nombreDe(p),foto:fotoRef(p),nac:n.nac,def:n.def,vivo:String(p.FALLECIDO)==='0'});});});
     var g=$('guiaTxt');if(g){g.dataset.v='';g.textContent=viejo?'El más antiguo que conozco con '+nom+' es '+nombreDe(viejo.p)+', de '+viejo.nac+'. Toca a quien quieras y abro su ficha.':'Esta estirpe aún no tiene años conocidos; toca a cualquiera y abro su ficha.';}
   }
   /* Firmas de la carpeta FIRMAS de Drive, vía la app (solo con la app abierta y Drive conectado) */
