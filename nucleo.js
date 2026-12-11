@@ -3,7 +3,7 @@
    almacén de fotos bajo demanda y constructor del prompt de Gemini (GEM_*).
    Script CLÁSICO (no módulo): todo queda en el ámbito global, igual que cuando estaba en index.html.
    Se carga antes del script principal de index.html. Publicar siempre junto con index.html. */
-var NUCLEO_VERSION='2026.12.11.8';
+var NUCLEO_VERSION='2026.12.11.9';
 var DEFAULT_DRIVE_ROOT_FOLDER_ID='1PHLIt4B755m-r0XzEyAC-EU8h4bjSs_6';
 async function frasesCargarDrive(forzar){
 if(FRASES.cargando)return;
@@ -2080,3 +2080,375 @@ window.__conexionEscribiendo=Math.max(0,(window.__conexionEscribiendo||0)-1);
 if(!conExito){try{if(sessionStorage.getItem('conexionRegistrada')===email)sessionStorage.removeItem('conexionRegistrada');}catch(e3){}}
 }
 }
+
+
+/* ===== PASO 5b-1: capa del árbol (nombres, fechas, alcance por perfil, índice bIdx, avatares), movida tal cual desde index.html =====
+   Permite que index_control.html cargue el árbol local y aplique el mismo alcance por perfil que el Libro. */
+function fichaVinculadaDeEmail(email){
+if(!email)return null;
+var u=usuarioPorEmail(String(email).trim().toLowerCase());
+return u?(u.fichaId||null):null;
+}
+function miFichaId(){
+if(!googleIdentidad||!googleIdentidad.email)return null;
+return fichaVinculadaDeEmail(googleIdentidad.email);
+}
+/* ===== AMIGOS: campo propio (no parentesco), simétrico, visible solo dueño/admin ===== */
+function amigosIdsDe(p){
+if(!p)return [];
+var a=p.AMIGOS;
+if(Array.isArray(a))return a.map(function(x){return String(x);}).filter(function(id,i,arr){return id&&arr.indexOf(id)===i;});
+if(typeof a==='string'&&a.trim())return a.split(/[,;|]/).map(function(s){return String(s).trim();}).filter(function(id,i,arr){return id&&arr.indexOf(id)===i;});
+return [];
+}
+function calcularComponentesConexos(){
+var clave=(D&&D.length?D.length+'|'+D[D.length-1].ID:'0');
+if(__cacheComponentes&&__cacheComponentes.clave===clave)return __cacheComponentes;
+var indice={},tamanos=[],visitadoGlobal={};
+Object.keys(PI).forEach(function(id0){
+if(visitadoGlobal[id0])return;
+var num=tamanos.length,cola=[id0],tam=0,colaI=0;
+visitadoGlobal[id0]=true;
+while(colaI<cola.length){
+var actual=cola[colaI++];
+indice[actual]=num;tam++;
+var vecinos=vecinosParentesco(actual);
+for(var i=0;i<vecinos.length;i++){
+var v=vecinos[i];
+if(visitadoGlobal[v.id])continue;
+visitadoGlobal[v.id]=true;
+cola.push(v.id);
+}
+}
+tamanos.push(tam);
+});
+var principal=0;
+for(var i=1;i<tamanos.length;i++){if(tamanos[i]>tamanos[principal])principal=i;}
+__cacheComponentes={clave:clave,indice:indice,tamanos:tamanos,principal:tamanos.length?principal:-1};
+return __cacheComponentes;
+}
+function parientesDeAmigo(idAmigo){
+/* ===== CORREGIDO: la rama de un "amigo" ya no atraviesa el cónyuge =====
+   La versión anterior hacía un recorrido en anchura sin límite por
+   vecinosParentesco (padre, madre, hijos, hermanos Y cónyuges). En un
+   árbol con muchas generaciones de matrimonios entre familias distintas,
+   esa cadena de "cónyuge del cónyuge del cónyuge..." acababa fusionando
+   prácticamente todo el árbol en una sola pieza, así que un amigo veía
+   personas vivas de ramas sin ninguna relación real con él.
+   Ahora se calcula en dos pasos que nunca se mezclan:
+   1) SUBIR: desde idAmigo, solo por PADRE/MADRE (sin límite de
+      generaciones) -> todos sus ascendientes de sangre.
+   2) BAJAR: desde idAmigo y cada uno de esos ascendientes, solo por
+      hijos (HD), sin volver a subir por PADRE/MADRE ni pasar nunca por
+      cónyuge -> aparecen hermanos, tíos, primos, sobrinos... (la sangre
+      real de la rama).
+   Al final se añaden los cónyuges (CAMPOS_CONYUGE) de cada persona de
+   esa sangre, pero como hoja: se ven ellos, pero no se expande su
+   propia familia de origen (ni se sube ni se baja desde un cónyuge). */
+if(!PI[idAmigo])return [];
+var sangre={};sangre[idAmigo]=true;
+var visitas=0;
+/* 1) Subir por PADRE/MADRE */
+var colaAsc=[idAmigo],colaAscI=0;
+while(colaAscI<colaAsc.length){
+visitas++;
+if(visitas>50000)break;
+var actual=PI[colaAsc[colaAscI++]];
+if(!actual)continue;
+[actual.PADRE,actual.MADRE].forEach(function(pid){
+if(pid&&PI[pid]&&!sangre[pid]){sangre[pid]=true;colaAsc.push(pid);}
+});
+}
+/* 2) Bajar solo por hijos, desde idAmigo y cada ascendiente hallado */
+var raicesDescenso=Object.keys(sangre);
+var colaDesc=raicesDescenso.slice(),colaDescI=0;
+while(colaDescI<colaDesc.length){
+visitas++;
+if(visitas>50000)break;
+var actualId=colaDesc[colaDescI++];
+(HD[actualId]||[]).forEach(function(hid){
+if(!sangre[hid]){sangre[hid]=true;colaDesc.push(hid);}
+});
+}
+/* 3) Añadir cónyuges de toda la sangre, como hoja (sin expandir) */
+var resultado=Object.keys(sangre);
+resultado.slice().forEach(function(pid){
+var p=PI[pid];
+if(!p)return;
+CAMPOS_CONYUGE.forEach(function(c){
+var cid2=p[c];
+if(cid2&&PI[cid2]&&!sangre[cid2]){sangre[cid2]=true;resultado.push(cid2);}
+});
+});
+return resultado;
+}
+function personasVisiblesAmigo(fichaId){
+/* ===== CORREGIDO: bloqueo de búsqueda para usuarios tipo "amigo" =====
+   puedeVerPersona() llama a esta función una vez por cada persona del
+   árbol en cada búsqueda (doSrch recorre TODO D y comprueba
+   puedeVerPersona(p.ID) persona a persona). Antes, cada una de esas
+   llamadas repetía desde cero el recorrido en anchura de
+   parientesDeAmigo(fichaId) sobre todo el árbol de parentesco: con un
+   árbol de decenas de miles de personas, eso significa rehacer ese
+   recorrido decenas de miles de veces por cada letra escrita en el
+   buscador, lo que bloquea el navegador (parece que la app se ha
+   quedado colgada). Se aplica ahora el mismo tipo de caché que ya usa
+   calcularComponentesConexos(): el recorrido solo se hace una vez por
+   ficha y se reutiliza mientras no cambien los datos cargados (D) ni la
+   ficha consultada; invalidarCachePersonasVisibles() ya se llama en los
+   mismos sitios que invalidaban la caché de componentes conexos. */
+var set={};
+if(!fichaId||!PI[fichaId])return set;
+var clave=(D&&D.length?D.length+'|'+D[D.length-1].ID:'0')+'|'+fichaId;
+if(__cachePersonasVisiblesAmigo&&__cachePersonasVisiblesAmigo.clave===clave)return __cachePersonasVisiblesAmigo.set;
+parientesDeAmigo(fichaId).forEach(function(pid){set[String(pid)]=true;});
+__cachePersonasVisiblesAmigo={clave:clave,set:set};
+return set;
+}
+/* Componentes que un Cronista "trae" a la familia a través de su propio
+   campo AMIGOS (la componente completa de cada amigo vinculado). */
+function componentesPropiosDeColaborador(fichaId){
+var set={};
+if(!fichaId||!PI[fichaId])return set;
+var amigos=amigosIdsDe(PI[fichaId]);
+var c=calcularComponentesConexos();
+amigos.forEach(function(aid){
+if(!PI[aid])return;
+var n=c.indice[String(aid)];
+if(n!=null)set[n]=true;
+});
+return set;
+}
+/* true si la persona consta como fallecida en su ficha (isAl() = "está viva"). */
+function personaEsFallecida(id){
+var p=PI[id];
+return !!p&&!isAl(p);
+}
+function puedeVerPersona(id){
+if(id==null||id==='')return false;
+/* ===== DECISIÓN DEL ARCHIVERO (revisada): la vista vuelve a estar
+   restringida por perfil, para proteger los datos de las personas vivas.
+   Las personas fallecidas siguen siendo visibles para cualquiera, con o sin
+   conexión a Google, porque es el contenido genealógico/histórico del árbol
+   y no plantea el mismo riesgo de privacidad. Las personas vivas solo son
+   visibles para quien tenga alcance sobre ellas según su perfil (ver más
+   abajo); fuera de ese alcance, una persona viva queda oculta salvo que
+   quien mira esté conectado con una cuenta que sí tenga alcance sobre ella.
+   Esto no toca la protección de EDITAR (eso lo sigue exigiendo
+   exigirIdentidadGoogle en cada acción de guardar/subir/gestionar) ni el
+   panel de administración (esAdministrador() sigue exigiendo identidad real
+   ahí). Para volver a la vista totalmente abierta (todo visible sin login),
+   basta con que esta función devuelva siempre true. */
+if(esAdministrador())return true;
+if(esLector())return true; /* el Guardián ve a todas las personas, vivas y fallecidas */
+var tipo=tipoUsuarioActual();
+var mid=tipo?miFichaId():null;
+if(tipo==='amigo'){
+if(mid){
+var setPropio=personasVisiblesAmigo(mid);
+if(setPropio[String(id)])return true; // su rama completa: viva y fallecida
+}
+return personaEsFallecida(id);
+}
+if(tipo==='colaborador'){
+/* ===== CORREGIDO (de nuevo): un Cronista SÍ ve todo el árbol principal =====
+   Una corrección anterior (ver historial) sustituyó por error la
+   comprobación de "árbol principal" (comp===c.principal, la gran
+   componente conexa por sangre Y matrimonio) por el mismo cálculo
+   restringido que usa un "amigo" (personasVisiblesAmigo: solo sangre,
+   cónyuges como hoja, sin atravesar nunca un cónyuge). Eso dejaba fuera
+   a los parientes políticos -p.ej. la suegra de un Cronista, a la que
+   solo se llega atravesando a su cónyuge- pese a que el comentario de
+   diseño de arriba seguía diciendo lo contrario. Se restablece la regla
+   documentada: un Cronista ve cualquier persona de la componente
+   conexa principal (más la rama completa de cada "amigo" que él mismo
+   haya vinculado); solo queda fuera de su alcance quien esté en una
+   componente distinta (p.ej. la rama de "amigo" traída por OTRO
+   Cronista), y ahí solo se ve si ya falleció. */
+var c=calcularComponentesConexos();
+var comp=c.indice[String(id)];
+if(comp!=null&&comp===c.principal)return true; // árbol principal: sangre y afines por matrimonio
+if(mid&&comp!=null){
+var propios=componentesPropiosDeColaborador(mid);
+if(propios[comp])return true; // rama completa de un amigo que él mismo vinculó
+}
+return personaEsFallecida(id); // fuera de su alcance: solo si ya falleció
+}
+return personaEsFallecida(id); // sin conexión a Google: solo personas fallecidas
+}
+/* ===== REGISTRO DE CAMBIOS MULTIUSUARIO ===== */
+var CAMPOS_CONYUGE=['M1','M2','M3','M4','M5','M6'];
+/* HERM_PM: índice de hermanos, agrupando a todas las personas por la clave literal
+"PADRE|MADRE" (con '' para el progenitor que falte). */
+var HERM_PM={};
+var __firmaEstructuralBIdx=null;
+function bIdx(d){
+PI={};HD={};HERM_PM={};
+d.forEach(function(p){PI[p.ID]=p;});
+var __h=0;
+d.forEach(function(p){
+var k1=p.PADRE, k2=p.MADRE;
+if(k1 && PI[k1]){ if(!HD[k1]) HD[k1]=[]; HD[k1].push(p.ID); }
+if(k2 && PI[k2]){ if(!HD[k2]) HD[k2]=[]; HD[k2].push(p.ID); }
+var key=(p.PADRE||'')+'|'+(p.MADRE||'');
+if(!HERM_PM[key])HERM_PM[key]=[];
+HERM_PM[key].push(p.ID);
+/* ===== OPTIMIZACIÓN (texto de búsqueda): se pre-calcula aquí, ya
+   normalizado (sin tildes, minúsculas, vía normTxt), el texto por el que
+   se busca a esta persona en doSrch/doSrchRapida. Antes se reconstruía
+   ese texto desde cero -- y se le aplicaba normalize('NFD') -- por cada
+   persona en CADA tecla pulsada en cualquier buscador; ahora ese trabajo
+   se hace una sola vez por persona, aquí, que ya se ejecuta en cada
+   guardado. */
+/* Texto de busqueda de la persona: SOLO nombre y apellidos (con espacios), ya normalizado.
+   ID, lugares, anos, observaciones y etiquetas se buscan desde el panel de Filtros. */
+p._nombreBusq=normTxt(String(p.NOMBRE||'')+' '+String(p.APELLIDO1||'')+' '+String(p.APELLIDO2||''));
+p._nombreTokens=p._nombreBusq?p._nombreBusq.split(' '):[];
+/* ===== OPTIMIZACIÓN (caché de componentes conexos / rama de amigo):
+   calcularComponentesConexos() y personasVisiblesAmigo() ya tenían su
+   propia caché, pero invalidarCachePersonasVisibles() se llamaba sin
+   condición en cada bIdx() -- es decir, en cada guardado, aunque solo se
+   hubiera tocado un campo de texto suelto -- así que la caché nunca
+   llegaba a aprovecharse entre una búsqueda y la siguiente tras editar
+   una ficha. Solo PADRE/MADRE/M1..M6 pueden cambiar esas dos cosas (ver
+   vecinosParentesco), así que aquí se lleva una firma barata (hash) de
+   esos campos para toda la lista y solo se invalida la caché cuando esa
+   firma cambia de verdad respecto al bIdx() anterior. */
+var estr=(p.PADRE||'')+'|'+(p.MADRE||'')+'|'+(p.M1||'')+'|'+(p.M2||'')+'|'+(p.M3||'')+'|'+(p.M4||'')+'|'+(p.M5||'')+'|'+(p.M6||'')+';';
+for(var i=0;i<estr.length;i++){__h=(__h*31+estr.charCodeAt(i))|0;}
+});
+__h=(__h*31+d.length)|0;
+if(typeof invalidarCachePersonasVisibles==='function'&&__h!==__firmaEstructuralBIdx)invalidarCachePersonasVisibles();
+__firmaEstructuralBIdx=__h;
+}
+function gHerm(id){var p=PI[id]; if(!p) return [];var pa=p.PADRE, ma=p.MADRE;if(!pa&&!ma)return[];var ids=HERM_PM[(pa||'')+'|'+(ma||'')]||[];var r=[];for(var i=0;i<ids.length;i++){if(ids[i]!==id&&PI[ids[i]])r.push(PI[ids[i]]);}return r;}
+function fn(p){return String(p.NOMBRE||'')+' '+String(p.APELLIDO1||'')+' '+String(p.APELLIDO2||'');}
+function sn(p){return (String(p.APELLIDO1||'')+' '+String(p.APELLIDO2||'')).trim()+', '+String(p.NOMBRE||'');}
+function isAl(p){return!(p.FALLECIDO==='-1'||p.FALLECIDO===true||p.FALLECIDO==='VERDADERO'||p.FALLECIDO===1||p.FALLECIDO==='1');}
+function ini(p){return(p.NOMBRE||'?').charAt(0).toUpperCase();}
+function avatarHTML(p,mini,dibujo){
+var al=isAl(p);
+var cls='ra'+(mini?' mini':'')+' ';
+if(tieneFotoP(p))return '<div class="'+cls+'foto '+(al?'al':'de')+'"><img'+fotoImgAttrs(p.ID)+' alt="" loading="lazy">'+(p.FOTO_RECON?'<span class="foto-recon" title="Imagen reconstruida: no es una fotografía real"><i class="fa-solid fa-wand-magic-sparkles"></i></span>':'')+'</div>';
+if(dibujo)return '<div class="'+cls+'dib '+(al?'al':'de')+'">'+avatarDibujoSVG(p)+'</div>';
+return '<div class="'+cls+(al?'al':'de')+'">'+ini(p)+'</div>';
+}
+function getYear(p){if(!p)return null;if(p.NACA!==undefined&&p.NACA!==null&&p.NACA!==''){var n=parseInt(p.NACA,10);if(!isNaN(n))return n;}if(p.ANOCALC!==undefined&&p.ANOCALC!==null&&p.ANOCALC!==''){var n3=parseInt(p.ANOCALC,10);if(!isNaN(n3))return n3;}return null;}
+/* ===== MOTOR DE AÑOS ESTIMADOS (ANOCALC) — v2 =====
+   Revisión completa del motor con tres objetivos, en este orden de prioridad:
+   1) Que ninguna estimación fabricada por la app pueda producir, por sí sola, una
+      situación biográficamente imposible o extraordinaria (hijo tras la defunción
+      de un progenitor, matrimonio con una diferencia de edad extrema, etc.).
+   2) Que cada estimación aproveche TODA la información familiar disponible (no solo
+      el pariente más "barato"), sin dejar de ser explicable paso a paso.
+   3) Que un único dato mal tecleado en el árbol no pueda contaminar el cálculo de
+      todas las demás personas.
+   El diseño completo, con las fórmulas y la justificación de cada número, está en
+   el documento ANOCALC_v2_documentacion.md que acompaña a esta app. Resumen rápido
+   de la arquitectura (3 fases, todas dentro de calcularAnosEstimados):
+     Fase A — calcularEstadisticasArbol(): estadística ROBUSTA (mediana + MAD, no
+       media/desviación clásicas) de las diferencias de edad reales del árbol, con
+       una "envolvente de sensatez" que descarta valores disparatados antes de que
+       entren en el cálculo, y una contracción bayesiana hacia el valor por defecto
+       cuando hay pocos casos reales.
+     Fase B — propagación (Dijkstra sobre coste=fiabilidad, como ya existía) más
+       proyección a límites biográficos verosímiles propios del motor (más
+       estrictos que los del Comprobador de consistencia, con asimetría
+       padre/madre para nacimientos póstumos).
+     Fase C — NUEVA: relajación global. Una vez que todas las personas alcanzables
+       tienen un primer valor (fase B), se refina cada persona ESTIMADA usando el
+       promedio de TODOS sus parientes con año conocido/estimado (padres, hijos,
+       cónyuges, hermanos), ponderado por la fiabilidad de cada tipo de relación
+       (peso = 1/varianza, igual que al combinar medidas independientes de una
+       misma magnitud en topografía o en un filtro de Kalman), re-proyectando a
+       los límites verosímiles tras cada ronda hasta que el resultado se estabiliza.
+   ===== */
+function getYearReal(p){
+if(!p)return null;
+if(p.NACA!==undefined&&p.NACA!==null&&p.NACA!==''){var n=parseInt(p.NACA,10);if(!isNaN(n))return n;}
+return null;
+}
+/* ===== DIBUJITOS DE PERSONA SIN FOTO =====
+   Cuando una persona no tiene foto se muestra un dibujo de línea (cara de hombre o de mujer) sobre el
+   fondo crema del programa, en vez de la inicial. La etapa (niño, joven, adulto, mayor) sale de la edad
+   (nacimiento real o estimado y, si es fallecido, su año de defunción); si no se puede calcular, se usa
+   el papel que tiene en el árbol (abuelos = mayor, padres = adulto). Sexo vacío = dibujo neutro. */
+function etapaAvatarDibujo(per,rol){
+var nac=null,fin=null,e;
+try{nac=getYearReal(per);}catch(err){}
+if(nac===null&&per&&per.ANOCALC!==undefined&&per.ANOCALC!==null&&per.ANOCALC!==''){var a=parseInt(per.ANOCALC,10);if(!isNaN(a))nac=a;}
+if(per&&!isAl(per)){var d=parseInt(per.DEFA,10);if(!isNaN(d))fin=d;}else fin=(new Date()).getFullYear();
+if(nac!==null&&fin!==null){e=fin-nac;if(e>=0&&e<=120)return e<15?'nino':(e<36?'joven':(e<62?'adulto':'mayor'));}
+if(rol==='nino'||rol==='joven'||rol==='adulto'||rol==='mayor')return rol;
+return 'adulto';
+}
+function avatarDibujoSVG(per,rol){
+var sexo=per&&per.SEXO==='Mujer'?'m':(per&&per.SEXO==='Hombre'?'h':'n');
+var et=etapaAvatarDibujo(per,rol);
+var L='#5f5a54',PIEL='#FFFEFB';
+var H=et==='mayor'?'#a29d96':(et==='adulto'?'#5f5a54':'#47423d');
+var st='stroke="'+L+'" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"';
+var back='',front='',extra='';
+if(sexo==='m'){
+if(et==='mayor'){
+back='<circle cx="35" cy="40" r="8" fill="'+H+'" '+st+'/><circle cx="65" cy="40" r="8" fill="'+H+'" '+st+'/><circle cx="40" cy="28" r="8" fill="'+H+'" '+st+'/><circle cx="60" cy="28" r="8" fill="'+H+'" '+st+'/><circle cx="50" cy="24" r="8" fill="'+H+'" '+st+'/>';
+front='<circle cx="42" cy="31" r="5.5" fill="'+H+'" '+st+'/><circle cx="50" cy="29" r="5.5" fill="'+H+'" '+st+'/><circle cx="58" cy="31" r="5.5" fill="'+H+'" '+st+'/>';
+extra='<circle cx="33.5" cy="55" r="1.8" fill="'+L+'"/><circle cx="66.5" cy="55" r="1.8" fill="'+L+'"/>';
+}else if(et==='adulto'){
+back='<path d="M30 48 C25 22 38 15 50 15 C62 15 75 22 70 48 C71 60 69 70 66 75 L34 75 C31 70 29 60 30 48 Z" fill="'+H+'" '+st+'/>';
+front='<path d="M34 37 C34 26 42 21 50 21 C59 21 66 26 66 37 C62 32 56 30 50 29 C43 30 38 33 34 37 Z" fill="'+H+'" '+st+'/>';
+}else{
+back='<path d="M31 46 C27 23 39 17 50 17 C61 17 73 23 69 46 C70 54 69 58 67 61 L33 61 C31 58 30 54 31 46 Z" fill="'+H+'" '+st+'/>';
+front='<path d="M33 42 C32 27 42 21 50 21 C60 21 68 27 67 42 C63 33 58 30 52 29 C46 33 38 33 33 42 Z" fill="'+H+'" '+st+'/>';
+}
+}else if(et==='mayor'){
+front='<path d="M33 45 C31 37 33 31 38 28 C36 34 36 40 36 47 Z" fill="'+H+'" '+st+'/><path d="M67 45 C69 37 67 31 62 28 C64 34 64 40 64 47 Z" fill="'+H+'" '+st+'/><path d="M38 28 C44 22 56 22 62 28" fill="none" '+st+'/>';
+}else if(et==='nino'||et==='joven'){
+front='<path d="M34 39 C31 24 42 18 50 18 C59 18 69 24 66 39 C65 35 61 31 56 30 C52 33 44 33 39 31 C36 33 35 36 34 39 Z" fill="'+H+'" '+st+'/>';
+}else{
+front='<path d="M34 37 C32 25 41 20 50 20 C59 20 68 25 66 37 C63 32 58 29 50 29 C42 29 37 32 34 37 Z" fill="'+H+'" '+st+'/>';
+}
+var rostro='<path d="M42 60 L42 78 Q50 84 58 78 L58 60" fill="'+PIEL+'" '+st+'/>'+
+'<ellipse cx="33" cy="47" rx="3" ry="5" fill="'+PIEL+'" '+st+'/><ellipse cx="67" cy="47" rx="3" ry="5" fill="'+PIEL+'" '+st+'/>'+
+'<ellipse cx="50" cy="44" rx="17" ry="21" fill="'+PIEL+'" '+st+'/>';
+var ojos=(et==='nino'?'<circle cx="43" cy="47" r="2.4" fill="'+L+'"/><circle cx="57" cy="47" r="2.4" fill="'+L+'"/>':'<circle cx="43" cy="45" r="1.9" fill="'+L+'"/><circle cx="57" cy="45" r="1.9" fill="'+L+'"/>')+
+'<path d="M38.5 40 Q43 37.5 47.5 40 M52.5 40 Q57 37.5 61.5 40" fill="none" '+st.replace('stroke-width="2"','stroke-width="1.6"')+'/>'+
+'<path d="M50 47 L49 54 Q50.5 56 53 55" fill="none" '+st.replace('stroke-width="2"','stroke-width="1.6"')+'/>'+
+'<path d="M45 60.5 Q50 63 55 60.5" fill="none" '+st+'/>';
+var arrugas=et==='mayor'?'<path d="M39 52 Q38 56 40 59 M61 52 Q62 56 60 59 M39 34.5 Q50 32 61 34.5" fill="none" '+st.replace('stroke-width="2"','stroke-width="1.2"')+' opacity=".7"/>':'';
+var hombros='<path d="M12 101 C14 84 28 78 42 75 Q50 82 58 75 C72 78 86 84 88 101 Z" fill="'+PIEL+'" '+st+'/>';
+var cuerpo=back+hombros+rostro+extra+ojos+arrugas+front;
+if(et==='nino')cuerpo='<g transform="translate(50 101) scale(.84) translate(-50 -101)">'+cuerpo+'</g>';
+var desc=(sexo==='m'?'Mujer':(sexo==='h'?'Hombre':'Persona'))+' sin foto';
+return '<svg class="av-dib" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="'+desc+'"><rect width="100" height="100" fill="#FBF7F0"/>'+cuerpo+'</svg>';
+}
+function tieneFotoP(p){return !!(p&&(p.FOTO||p.TIENEFOTO==='Sí'));}
+/* ===== POSIBLES DUPLICADOS ===== */
+function normTxt(s){return String(s||'').toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replace(/[\u00aa\u00ba]/g,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim();}
+/* ===== MEJORA: búsqueda de personas más flexible en todos los buscadores de
+   la app. Antes se exigía que lo escrito apareciera tal cual, letra por
+   letra y en ese mismo orden, dentro del texto de la persona (nombre,
+   apellidos, lugar...); por eso "Ana Meleiro" no encontraba a "Ana Rosa
+   Meleiro Sánchez" (el orden de las palabras no coincidía). Ahora basta con
+   que cada palabra escrita aparezca en algún sitio del texto, en cualquier
+   orden, e ignorando tildes/mayúsculas: "Ana Meleiro", "Meleiro Ana" o
+   "meleiro sanchez" encuentran igualmente a esa persona. */
+function coincideBusqueda(texto,q){
+q=normTxt(q);
+if(!q)return true;
+texto=normTxt(texto);
+var palabras=q.split(' ').filter(Boolean);
+return palabras.every(function(palabra){return texto.indexOf(palabra)>=0;});
+}
+function vecinosParentesco(id){
+var p=PI[id];
+if(!p)return[];
+var vec=[];
+if(p.PADRE&&PI[p.PADRE])vec.push({id:p.PADRE,tipo:'padre'});
+if(p.MADRE&&PI[p.MADRE])vec.push({id:p.MADRE,tipo:'madre'});
+(HD[id]||[]).forEach(function(hid){vec.push({id:hid,tipo:'hijo'});});
+gHerm(id).forEach(function(h){vec.push({id:h.ID,tipo:'hermano'});});
+CAMPOS_CONYUGE.forEach(function(c){if(p[c]&&PI[p[c]])vec.push({id:p[c],tipo:'conyuge'});});
+return vec;
+}
+function pdAnioTexto(p){var yr=getYearReal(p);if(yr!==null)return String(yr);if(p.ANOCALC)return'\u2248'+p.ANOCALC;return'';}
