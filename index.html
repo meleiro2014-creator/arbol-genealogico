@@ -1612,7 +1612,7 @@ body.perfil-cronista .solo-cronista,body.perfil-admin .solo-cronista{display:fle
 </div>
 </main>
 <div class="print-area" id="printArea"></div>
-<script src="nucleo.js?v=2026.12.11.11" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index.html y recarga la página.')"></script>
+<script src="nucleo.js?v=2026.12.11.12" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index.html y recarga la página.')"></script>
 <script>
 var DB='Genealogia',ST='personas',BK='copias',CFG='configuracion',db=null,D=[],PI={},HD={},cid=null,editSec={},fotoPendiente=undefined,treeDepth=4,treeZoom=1,treePanX=0,treePanY=0,treeViewMode='pedigree',__treeJustDragged=false;
 /* Se pone a true en cuanto la base de datos LOCAL (IndexedDB, sin internet)
@@ -2150,7 +2150,7 @@ setTimeout(function(){URL.revokeObjectURL(u);},4000);
 }
 
 /* ===== VERSION Y REGISTRO DE CAMBIOS (punto 15) ===== */
-var APP_VERSION = '2026.12.11.11';
+var APP_VERSION = '2026.12.11.12';
 /* PASO 4: el código común está en nucleo.js (cargado justo antes de este script, con ?v= igual a APP_VERSION). */
 if(typeof NUCLEO_VERSION==='undefined'||NUCLEO_VERSION!==APP_VERSION)console.warn('nucleo.js no coincide con index.html:',typeof NUCLEO_VERSION==='undefined'?'(sin cargar)':NUCLEO_VERSION,'≠',APP_VERSION);
 var APP_CHANGELOG = null; /* PASO 3: el registro de novedades está en novedades.js (cargarNovedades()) */
@@ -3334,37 +3334,7 @@ if(btn){btn.disabled=false;btn.innerHTML=textoOriginalBtn;}
    personas; las operaciones masivas (importación, fusión, restauración,
    aplicar cambios pendientes) siguen usando sAll(D) tal cual, porque ahí sí
    cambia una parte grande del árbol. */
-function sPersonas(ids,opciones){
-opciones=opciones||{};
-var marcarSucio=opciones.marcarANOCALCSucio!==false;
-var idsUnicos=[];
-(ids||[]).forEach(function(id){if(id!=null&&idsUnicos.indexOf(id)<0)idsUnicos.push(id);});
-if(!idsUnicos.length)return Promise.resolve(0);
-return new Promise(function(res,rej){
-var stores=[ST,BK];
-if(db.objectStoreNames.contains(CFG))stores.push(CFG);
-var tx=db.transaction(stores,'readwrite'),s=tx.objectStore(ST),b=tx.objectStore(BK);
-idsUnicos.forEach(function(id){
-var p=PI[id];
-if(p)marcarTieneFoto(p);
-if(p)s.put(p);else s.delete(id);
-});
-/* RENDIMIENTO: aquí se volcaba TODO el árbol (D, con todas las fotos en base64) a BK en cada guardado parcial.
-   BK nunca se lee (ver nota de sAll), así que ya no se escribe: guardar una ficha o una foto cuesta solo esa ficha. */
-if(db.objectStoreNames.contains(CFG)){
-var c=tx.objectStore(CFG);
-var req=c.get('anocalcEstado');
-req.onsuccess=function(){
-var e=req.result||{id:'anocalcEstado',datosVersion:0,calculoVersion:0};
-e.datosVersion=(Number(e.datosVersion)||0)+(marcarSucio?1:0);
-if(!marcarSucio)e.calculoVersion=e.datosVersion;
-e.id='anocalcEstado';
-c.put(e);
-};
-}
-tx.oncomplete=function(){res(idsUnicos.length);};tx.onerror=function(){rej(tx.error);};
-});
-}
+/* Paso 6a: sPersonas() se ha movido a nucleo.js (la usan el Libro y el Gestor de datos de la página de control; ahora avisa además a las otras páginas abiertas). */
 /* Variante cómoda: a partir de un snapshot "antes" (mapaPersonas(D), que ya se
    calcula en casi todos estos sitios para el registro de cambios) calcula
    exactamente qué personas han cambiado (o se han creado) y guarda solo esas,
@@ -9044,12 +9014,23 @@ abrirVentana();/* la ventana_1 ya no respondía: se abre de nuevo */
 /* Al arrancar con ?ficha=ID (ventana abierta desde el Gestor): abre esa ficha y limpia el parámetro. */
 /* Paso 5c: la página de control devuelve al Libro con ?persona=ID (abre esa ficha) o ?dualA=ID&dualB=ID (fichas A | B),
    desde los botones «Ver persona» y «Fichas A | B» de su Registro de cambios. Se limpia la dirección después. */
+/* Paso 6a: la ventana de ficha («fichaAncestros») la puede haber abierto el Gestor de datos de la página de control.
+   Lo que se guarde allí (o aquí) llega por el aviso entre páginas de nucleo.js: se releen esas fichas y se vuelve a pintar
+   la ficha (o las fichas A | B) que no tenga nada en edición. */
+function escucharComoVentanaFicha(){
+datosEscucharOtrasPaginas(function(){
+try{
+if(__dualAb){['A','B'].forEach(function(k){var P=__dual.p[k];if(P&&P.id&&PI[P.id]&&!dualEditando(k))dualPintar(k);});return;}
+if(__vistaActual==='fic'&&cid&&PI[cid]&&!haySeccionEditando())rFic(cid);
+}catch(e){console.warn('No se pudo repintar tras el aviso de otra página:',e);}
+});
+}
 function abrirPersonaDesdeControl(){
 var q=null;try{q=new URLSearchParams(location.search);}catch(e){return false;}
 var id=q.get('persona'),a=q.get('dualA'),b=q.get('dualB');
 if(!id&&!(a&&b))return false;
 try{history.replaceState(history.state,'',location.pathname);}catch(e){}
-if(a&&b){abrirDual(a,b);return true;}
+if(a&&b){if(window.name==='fichaAncestros'){__esVentanaFicha=true;escucharComoVentanaFicha();}abrirDual(a,b);return true;}
 if(!PI[id]){toast('La persona '+id+' no existe en esta base de datos',true);return true;}
 if(!puedeVerPersona(id)){toast('No tienes acceso a esa ficha',true);return true;}
 cid=id;editSec={};sv('fic');return true;
@@ -9060,6 +9041,7 @@ var id=null;
 try{id=new URLSearchParams(location.search).get('ficha');}catch(e){}
 if(!id)return;
 __esVentanaFicha=true;
+escucharComoVentanaFicha();
 try{history.replaceState(history.state,'',location.pathname+'#fic');}catch(e){}
 if(!PI[id]){toast('La persona '+id+' no existe en esta base de datos',true);return;}
 if(!puedeVerPersona(id)){toast('No tienes acceso a esa ficha',true);return;}
