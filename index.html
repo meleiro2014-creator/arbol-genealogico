@@ -1612,7 +1612,7 @@ body.perfil-cronista .solo-cronista,body.perfil-admin .solo-cronista{display:fle
 </div>
 </main>
 <div class="print-area" id="printArea"></div>
-<script src="nucleo.js?v=2026.12.11.10" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index.html y recarga la página.')"></script>
+<script src="nucleo.js?v=2026.12.11.11" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index.html y recarga la página.')"></script>
 <script>
 var DB='Genealogia',ST='personas',BK='copias',CFG='configuracion',db=null,D=[],PI={},HD={},cid=null,editSec={},fotoPendiente=undefined,treeDepth=4,treeZoom=1,treePanX=0,treePanY=0,treeViewMode='pedigree',__treeJustDragged=false;
 /* Se pone a true en cuanto la base de datos LOCAL (IndexedDB, sin internet)
@@ -2150,7 +2150,7 @@ setTimeout(function(){URL.revokeObjectURL(u);},4000);
 }
 
 /* ===== VERSION Y REGISTRO DE CAMBIOS (punto 15) ===== */
-var APP_VERSION = '2026.12.11.10';
+var APP_VERSION = '2026.12.11.11';
 /* PASO 4: el código común está en nucleo.js (cargado justo antes de este script, con ?v= igual a APP_VERSION). */
 if(typeof NUCLEO_VERSION==='undefined'||NUCLEO_VERSION!==APP_VERSION)console.warn('nucleo.js no coincide con index.html:',typeof NUCLEO_VERSION==='undefined'?'(sin cargar)':NUCLEO_VERSION,'≠',APP_VERSION);
 var APP_CHANGELOG = null; /* PASO 3: el registro de novedades está en novedades.js (cargarNovedades()) */
@@ -2178,28 +2178,13 @@ async function cargarGuiasOAvisar(){try{await cargarGuias();return true;}catch(e
 var DRIVE_BACKUP_FILENAME='backup-arbol.json';
 var DRIVE_BACKUP_FOTOS_FILENAME='backup-fotos.json';
 
-var DRIVE_DATOS_FOLDER_NOMBRE='Datos';
+/* DRIVE_DATOS_FOLDER_NOMBRE: pasa a nucleo.js (paso 5c) */
 
 
 
 
 
-async function obtenerCarpetaDatosId(crear){
-if(driveDatosFolderId)return driveDatosFolderId;
-if(!driveRootFolderId)return null;
-var q="'"+driveRootFolderId+"' in parents and name='"+DRIVE_DATOS_FOLDER_NOMBRE+"' and mimeType='application/vnd.google-apps.folder' and trashed=false";
-var r=await fetch('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(q)+'&fields=files(id,name)&spaces=drive',{headers:{Authorization:'Bearer '+driveAccessToken}});
-if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
-var d=await r.json();
-if(d.files&&d.files.length){driveDatosFolderId=d.files[0].id;return driveDatosFolderId;}
-if(!crear)return null;
-var rc=await fetch('https://www.googleapis.com/drive/v3/files',{method:'POST',headers:{Authorization:'Bearer '+driveAccessToken,'Content-Type':'application/json'},body:JSON.stringify({name:DRIVE_DATOS_FOLDER_NOMBRE,parents:[driveRootFolderId],mimeType:'application/vnd.google-apps.folder'})});
-if(rc.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
-if(!rc.ok)throw new Error('Drive respondió '+rc.status+' al crear la carpeta '+DRIVE_DATOS_FOLDER_NOMBRE);
-var dc=await rc.json();
-driveDatosFolderId=dc.id;
-return driveDatosFolderId;
-}
+/* obtenerCarpetaDatosId: pasa a nucleo.js (paso 5c) */
 
 
 /* ========== APORTACIONES (colaborativo con seguridad) ==========
@@ -3334,7 +3319,7 @@ if(btn){btn.disabled=false;btn.innerHTML=textoOriginalBtn;}
    TIENEFOTO ('Sí' o '') sí viaja siempre. Se pone a 'Sí' automáticamente al guardar cualquier
    ficha con FOTO; solo se vacía cuando se quita la foto a propósito (Editar foto → Quitar).
    Si FOTO está vacía pero TIENEFOTO='Sí' se conserva (la foto puede no estar cargada aún). */
-function marcarTieneFoto(p){if(p&&p.FOTO&&p.TIENEFOTO!=='Sí'){p.TIENEFOTO='Sí';return true;}return false;}
+/* marcarTieneFoto: pasa a nucleo.js (paso 5c) */
 
 /* ===== MEJORA DE RENDIMIENTO: guardado parcial =====
    sAll(D) reescribe TODO el almacén local (borra y vuelve a insertar cada
@@ -3435,7 +3420,7 @@ function anocalcPendiente(){return leerEstadoANOCALC().then(function(e){return e
 var CAMBIOS_STORE='cambios';
 var CAMBIOS_ESTADO='pendiente';
 var CAMBIOS_HISTORIAL='historial';
-var CAMBIOS_SYNC_FILENAME='cambios-arbol.json';
+/* CAMBIOS_SYNC_FILENAME: pasa a nucleo.js (paso 5c) */
 var CAMBIOS_IGNORAR=['FOTO','FOTO_FECHA','FOTO_RECON','FOTO_BASE','TIENEFOTO','ANOCALC','ANOCALC_MOTIVO','ANOCALC_DISTANCIA','FechaEdicion','LUGARCALC','LUGARCALC_CONFIANZA','LUGARCALC_MOTIVO'];
 var CAMBIOS_LABELS={
 FOTO_BASE:'Foto basada en (ID)',FOTO_RECON:'Imagen reconstruida',ID:'ID',NOMBRE:'Nombre',APELLIDO1:'Primer apellido',APELLIDO2:'Segundo apellido',SEXO:'Sexo',NACD:'Día de nacimiento',NACM:'Mes de nacimiento',NACA:'Año de nacimiento',
@@ -3454,11 +3439,11 @@ function construirDescripcion(usuario,tipo,p,campos){var nombre=nombrePersonaSna
    de ese archivo durante esta sesión: no se persiste en el ordenador, no sobrevive a
    recargar la página y nunca se fusiona con nada "antiguo". Si el archivo de Drive no
    tiene cambios pendientes, aquí no hay nada que mostrar. */
-var CAMBIOS_CACHE=[];
+/* CAMBIOS_CACHE: pasa a nucleo.js (paso 5c) */
 /* true mientras se hace la primera lectura de cambios-arbol.json al abrir la pantalla Cambios:
    evita mostrar el falso "No hay cambios pendientes" antes de que Drive haya contestado. */
 var CAMBIOS_CARGANDO=false;
-function listarCambios(){return Promise.resolve(CAMBIOS_CACHE.slice());}
+/* listarCambios: pasa a nucleo.js (paso 5c) */
 
 /* ===== Guardado del registro de cambios SIN pisar a otros =====
    Antes se reescribía el archivo entero con la lista que cada cual había leído: si dos personas guardaban casi a la vez,
@@ -3499,7 +3484,7 @@ CAMBIOS_CACHE=fusion;return CAMBIOS_CACHE.slice();
 throw new Error('El registro de cambios está siendo modificado por otras personas; vuelve a intentarlo en unos segundos');
 }
 async function registrarCambiosDesdeSnapshots(antes,despues,tipo){if(esAdministrador())return 0;var usuario=usuarioActualParaCambios();var esAdmin=esAdministrador();var ahora=new Date().toISOString();var ma=mapaPersonas(Array.isArray(antes)?antes:Object.keys(antes||{}).map(function(k){return antes[k];})),mb=mapaPersonas(Array.isArray(despues)?despues:Object.keys(despues||{}).map(function(k){return despues[k];}));var ids={},registros=[];Object.keys(ma).forEach(function(id){ids[id]=1;});Object.keys(mb).forEach(function(id){ids[id]=1;});Object.keys(ids).forEach(function(id){var a=ma[id],b=mb[id],campos=camposDiferentes(a,b);if(!campos.length)return;var persona=b||a;var subtipo=(!a&&b)?'crear':(!b&&a)?'eliminar':tipo;var reg={id:crypto.randomUUID?crypto.randomUUID():('c-'+Date.now()+'-'+Math.random().toString(36).slice(2)),fecha:ahora,usuario:usuario,tipo:subtipo,personaId:id,personaNombre:nombrePersonaSnapshot(persona),campos:campos,descripcion:construirDescripcion(usuario,subtipo,persona,campos),estado:esAdmin?'conforme':CAMBIOS_ESTADO,actualizadoEn:ahora};if(esAdmin){reg.resueltoPor=usuario;reg.resueltoEn=ahora;}registros.push(reg);});if(!registros.length)return 0;try{var actuales=await refrescarCambiosDesdeDrive();await guardarCambiosArbolCompleto(actuales.concat(registros));}catch(err){toast('No se pudo guardar el cambio en Drive: '+err.message,true);return 0;}actualizarContadorCambios();if(document.getElementById('vCam').classList.contains('active'))mostrarCambios('pendientes');return registros.length;}
-function actualizarContadorCambios(){listarCambios().then(function(arr){var n=arr.filter(function(c){return c.estado==='pendiente';}).length;var a=document.getElementById('cmdCambios'),b=document.getElementById('cambiosPendCount'),nb=document.getElementById('navCambiosBadge'),cb=document.getElementById('controlBadge');if(a)a.textContent=n;b&& (b.textContent=n);if(cb){cb.textContent=n;cb.style.display=n?'inline-flex':'none';}if(nb){nb.textContent=n;nb.style.display=n?'inline-flex':'none';}}).catch(function(){});}
+/* actualizarContadorCambios: pasa a nucleo.js (paso 5c) */
 function formatoFechaCambio(f){try{return new Date(f).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'short'});}catch(e){return f||'';}}
 async function eliminarRegistroCambio(id){if(!(await confirmarApp('Se eliminará este registro de cambios del archivo cambios-arbol.json de Drive.')))return;try{var arr=await refrescarCambiosDesdeDrive();var i=arr.findIndex(function(x){return x.id===id;});if(i<0)return;arr.splice(i,1);await guardarCambiosArbolCompleto(arr,[id]);actualizarContadorCambios();mostrarCambios('pendientes');toast('Registro eliminado');}catch(err){toast('No se pudo eliminar el registro: '+err.message,true);}}
 function verPersonaCambio(id){if(!PI[id]){toast('La persona ya no existe en esta base de datos',true);return;}if(!puedeVerPersona(id)){toast('No tienes acceso a esa ficha',true);return;}cid=id;editSec={};sv('fic');}
@@ -3687,7 +3672,7 @@ async function abrirDual(idA,idB){
 /* Acepta el formato real {cambios:[...]} y también una lista suelta [...]; cada registro se normaliza:
    personaId como texto (si falta, se toma id), campos de objeto {CAMPO:{antes,despues}} -> lista [{campo,antes,despues}],
    estado por defecto 'pendiente' e id único estable. */
-function normalizarArchivoCambios(x){var arr=Array.isArray(x)?x:(x&&Array.isArray(x.cambios)?x.cambios:[]);var usados={};var lista=arr.filter(function(c){return c&&typeof c==='object';}).map(function(c,i){var r={};Object.keys(c).forEach(function(k){r[k]=c[k];});var pid=(r.personaId!==undefined&&r.personaId!==null&&r.personaId!=='')?r.personaId:r.id;r.personaId=(pid===undefined||pid===null)?'':String(pid);if(r.campos&&!Array.isArray(r.campos)&&typeof r.campos==='object'){r.campos=Object.keys(r.campos).map(function(k){var v=r.campos[k];if(v&&typeof v==='object'&&!Array.isArray(v))return{campo:k,antes:v.antes===undefined?'':v.antes,despues:v.despues===undefined?'':v.despues};return{campo:k,antes:'',despues:v===undefined?'':v};});}else if(!Array.isArray(r.campos))r.campos=[];if(!r.estado)r.estado='pendiente';if(r.id===undefined||r.id===null||r.id===''||r.id===r.personaId||usados[String(r.id)]){var base='imp-'+r.personaId+'-'+(i+1);r.id=base;}r.id=String(r.id);usados[r.id]=1;return r;});var out=(x&&!Array.isArray(x)&&typeof x==='object')?x:{};out.cambios=lista;return out;}
+/* normalizarArchivoCambios: pasa a nucleo.js (paso 5c) */
 
 
 
@@ -8712,7 +8697,7 @@ var _resolverElegirIdNueva=null;
    la carpeta Datos de Drive, para que dos
    Cronistas nunca puedan quedarse con el mismo ID aunque creen una
    persona nueva en el mismo momento. */
-var IDS_RESERVADOS_ARCHIVO='ids-reservados.json';
+/* IDS_RESERVADOS_ARCHIVO: pasa a nucleo.js (paso 5c) */
 var IDS_RESERVADOS_MAX_REINTENTOS=8;
 
 
@@ -9057,7 +9042,20 @@ abrirVentana();/* la ventana_1 ya no respondía: se abre de nuevo */
 },700);
 }
 /* Al arrancar con ?ficha=ID (ventana abierta desde el Gestor): abre esa ficha y limpia el parámetro. */
+/* Paso 5c: la página de control devuelve al Libro con ?persona=ID (abre esa ficha) o ?dualA=ID&dualB=ID (fichas A | B),
+   desde los botones «Ver persona» y «Fichas A | B» de su Registro de cambios. Se limpia la dirección después. */
+function abrirPersonaDesdeControl(){
+var q=null;try{q=new URLSearchParams(location.search);}catch(e){return false;}
+var id=q.get('persona'),a=q.get('dualA'),b=q.get('dualB');
+if(!id&&!(a&&b))return false;
+try{history.replaceState(history.state,'',location.pathname);}catch(e){}
+if(a&&b){abrirDual(a,b);return true;}
+if(!PI[id]){toast('La persona '+id+' no existe en esta base de datos',true);return true;}
+if(!puedeVerPersona(id)){toast('No tienes acceso a esa ficha',true);return true;}
+cid=id;editSec={};sv('fic');return true;
+}
 function abrirFichaDesdeUrlInicial(){
+if(abrirPersonaDesdeControl())return;
 var id=null;
 try{id=new URLSearchParams(location.search).get('ficha');}catch(e){}
 if(!id)return;
@@ -10309,7 +10307,7 @@ reader.readAsDataURL(file);
    incompleto la primera vez, aunque el archivo en sí sea un JPEG perfectamente válido.
    Por eso, antes de dar una foto por ilegible en la importación masiva, se espera un
    momento y se reintenta una vez más. */
-function esperarMs(ms){return new Promise(function(res){setTimeout(res,ms);});}
+/* esperarMs: pasa a nucleo.js (paso 5c) */
 async function leerImagenImportadaConReintento(fuente,maxDim,quality){
 try{
 return await resizeImageToDataURL(fuente,maxDim,quality);
@@ -10661,18 +10659,7 @@ if(btn)btn.remove();
    IndexedDB como hasta ahora. Es un "mejor esfuerzo" en segundo plano: si Drive no
    esta configurado o la sesión ha caducado, no bloquea ni interrumpe el guardado
    local, igual que el resto de sincronizaciones en segundo plano de la aplicación. */
-function dataURLABlob(dataUrl){
-var partes=String(dataUrl||'').split(',');
-var mimeMatch=partes[0].match(/:(.*?);/);
-var mime=mimeMatch?mimeMatch[1]:'image/jpeg';
-var bstr=atob(partes[1]||'');
-var n=bstr.length,u8=new Uint8Array(n);
-while(n--){u8[n]=bstr.charCodeAt(n);}
-/* Una imagen real nunca pesa menos de unos cientos de bytes. Si el navegador no pudo codificarla
-   (p. ej. «data:,» en móviles con poca memoria), se avisa en vez de subir un archivo vacío. */
-if(u8.length<100)throw new Error('La foto está vacía o no se pudo preparar');
-return new Blob([u8],{type:mime});
-}
+/* dataURLABlob: pasa a nucleo.js (paso 5c) */
 async function obtenerCarpetaFotoId(crearSiNoExiste){
 if(driveFotoFolderId)return driveFotoFolderId;
 var q="'"+driveRootFolderId+"' in parents and name='FOTO' and mimeType='application/vnd.google-apps.folder' and trashed=false";
