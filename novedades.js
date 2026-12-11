@@ -2,6 +2,12 @@
    Se carga solo al abrirlo desde index.html (cargarNovedades()). Script clásico, no módulo.
    Publicar siempre junto con index.html. */
 var APP_CHANGELOG = [
+  { version:'2026.12.11.12', fecha:'2026-12-11', cambios:[
+    'El Gestor de datos ya funciona también en la página de control (mosaico «Gestor de datos»): las mismas categorías, visados de los Cronistas, correcciones, fusiones, lugares, apellidos y años estimados. Al abrirlo se carga el árbol una sola vez por visita.',
+    'Desde el Gestor de la página de control, «Ver ficha» abre la ficha en otra ventana del Libro (si ya está abierta, solo cambia de persona). Lo que guardes en esa ventana vuelve solo al Gestor, que se recalcula sin recargar; y lo que corrija el Gestor se ve en la ventana de ficha.',
+    'Si el navegador bloquea la ventana nueva, se ofrece abrir la ficha en la misma pestaña.',
+    'En el Libro, el Gestor de datos sigue disponible igual que antes mientras se comprueba que todo funciona en el panel de control.'
+  ]},
   { version:'2026.12.11.11', fecha:'2026-12-11', cambios:[
     'El Registro de cambios ya funciona también en la página de control (mosaico «Registro de cambios»): las mismas listas de pendientes e historial, dar conformidad (uno a uno o todos), rechazar, eliminar registros y sincronizar con Drive. Al dar conformidad se ofrece, como en el Libro, publicar el árbol oficial.',
     'El mosaico muestra la cifra de cambios pendientes en cuanto la página de control conecta con Google.',
