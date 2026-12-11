@@ -63,13 +63,38 @@ main{max-width:1100px;margin:0 auto;padding:0 16px 40px}
 .btn.sec{background:transparent;color:var(--text);border:1px solid var(--border)}
 #vista .btn.sec{margin-left:6px}
 </style>
+<style id="estilosCambios">
+/* Paso 5c: reglas de index.html que usa el Registro de cambios y que no estaban ya aquí */
+html[data-tema="muelle"] .ef-btn.save{color:#06231C}
+html[data-tema="relieve"] .ef-btn:not(.ghost):not(.save){background:linear-gradient(180deg,#E2BA6E,#C4964A);border-color:#C4964A}
+html[data-tema="relieve"] .ef-btn.save{color:#1E2410}
+.ef-btn.save{background:var(--green);border-color:var(--green)}
+.pb{width:100%;height:6px;background:var(--border);border-radius:99px;overflow:hidden;margin:8px 0}
+.pf{height:100%;background:var(--accent);border-radius:99px;transition:width .3s;width:0%}
+.pf.indet{width:40%!important;transition:none;animation:pfIndet 1.1s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.pf.indet{animation:none;width:100%!important;margin-left:0!important;opacity:.5}}
+.cambios-toolbar{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:0 auto 14px;max-width:900px}
+.cambios-tabs{display:flex;gap:6px;flex-wrap:wrap}
+.cambios-tabs .ef-btn.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+.cambio-card{max-width:900px;margin:0 auto 10px;background:var(--card,#fff);border:1px solid var(--line,#ddd);border-radius:12px;padding:14px 16px;box-shadow:0 2px 8px rgba(0,0,0,.04)}
+.cambio-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.cambio-user{font-weight:700;color:var(--accent)}
+.cambio-date{font-size:11px;color:var(--muted)}
+.cambio-desc{margin:8px 0 10px;line-height:1.5}
+.cambio-actions{display:flex;gap:7px;flex-wrap:wrap}
+.cambio-empty{text-align:center;padding:35px 15px;color:var(--muted)}
+.cambio-badge{display:inline-flex;min-width:20px;height:20px;padding:0 6px;border-radius:10px;align-items:center;justify-content:center;background:#C4653A;color:#fff;font-size:11px;font-weight:700;margin-left:4px}
+.cambio-sync{font-size:11px;color:var(--muted)}
+@keyframes pfIndet{0%{margin-left:-40%}50%{margin-left:60%}100%{margin-left:-40%}}
+#vistaCam .migas{margin-bottom:0}
+</style>
 <style id="estilosInformes">
 /* ===== Paso 5b-2: estilos de Informes y pósters, copiados de index.html (solo las reglas que usan sus clases) ===== */
 :root{--dead:#3D2C1E;--alive:#2C5F8A}
 html[data-tema="muelle"]{--dead:#6F95A6;--alive:#86CBE3}
 html[data-tema="relieve"]{--dead:#9C8C7C;--alive:#A4B3BB}
 /* index.html pone margin:0 y padding:0 a todo; aquí solo dentro de Informes, sin especificidad (:where) para no pisar ninguna clase. */
-:where(#vistaInf,#printArea,#pdfArea,.modal-inf) *{margin:0;padding:0}
+:where(#vistaInf,#printArea,#pdfArea,.modal-inf,#vistaCam,#progresoAccionWrap,#modalConfirmApp) *{margin:0;padding:0}
 :where(#vistaInf) h1,:where(#vistaInf) h2,:where(#vistaInf) h3,:where(.modal-inf) h2{font-family:'Cinzel',serif}
 #vistaInf{max-width:1100px;margin:0 auto;padding:16px}
 #vistaInf .migas{margin-bottom:0}
@@ -232,7 +257,7 @@ html[data-tema="relieve"] .ef-btn.ghost:hover{color:var(--accent)}
 
   <h2 class="area">Revisar</h2>
   <div class="rejilla">
-    <button class="mos" style="--c:var(--accent)" data-k="registro cambios conformidad pendientes" data-fase="5c"><span class="ico">📜</span><b>Registro de cambios</b><small>Dar conformidad a lo propuesto</small></button>
+    <button class="mos" style="--c:var(--accent)" data-k="registro cambios conformidad pendientes" data-abre="cambios"><span class="ico">📜</span><b>Registro de cambios</b><small>Dar conformidad a lo propuesto</small><span class="cifra" id="cmdCambios" title="Cambios pendientes de conformidad (se leen de Drive al conectar)">—</span></button>
     <button class="mos" style="--c:var(--blue)" data-k="aportaciones guardian nuevas" data-fase="más adelante"><span class="ico">✉️</span><b>Aportaciones</b><small>Enviadas por los Guardianes</small></button>
   </div>
 
@@ -271,6 +296,7 @@ html[data-tema="relieve"] .ef-btn.ghost:hover{color:var(--accent)}
       <dt>Visibles con tu perfil</dt><dd id="dVisibles">—</dd>
       <dt>Memoria de la pestaña</dt><dd id="dMem">—</dd>
       <dt>Informes</dt><dd id="dInf">no cargados (se cargan al abrir su mosaico)</dd>
+      <dt>Registro de cambios</dt><dd id="dCam">—</dd>
       <dt>Versiones</dt><dd id="dVer">—</dd>
     </dl>
     <div class="acc"><button class="btn sec" type="button" id="btnArbol" onclick="cargarArbolControl(true)">Probar: cargar el árbol</button><button class="btn sec" type="button" onclick="copiarInforme()">Copiar este informe</button></div>
@@ -280,6 +306,36 @@ html[data-tema="relieve"] .ef-btn.ghost:hover{color:var(--accent)}
 <section id="vista" hidden aria-live="polite">
   <nav class="migas"><a href="#" onclick="cerrar();return false">Control</a> › <span id="miga"></span></nav>
   <div class="hueco"><div class="ico" id="vIco"></div><h2 id="vTit"></h2><p id="vTxt"></p><button class="btn" type="button" onclick="cerrar()">← Volver al panel</button><button class="btn sec" type="button" onclick="volverAlLibro()">Ir al Libro</button></div>
+</section>
+
+<section id="vistaCam" hidden>
+  <nav class="migas"><a href="#" onclick="cerrar();return false">Control</a> › <span>Registro de cambios</span></nav>
+  <div class="inf-estado" id="camEstado" role="status" aria-live="polite" hidden></div>
+<!-- ===== Copiado tal cual de index.html (vista vCam), paso 5c ===== -->
+<div class="view" id="vCam">
+<div class="hero">
+<h1>Registro de cambios</h1>
+<p>Revisa las modificaciones realizadas por cada usuario en el árbol.</p>
+</div>
+<div class="cambios-toolbar">
+<div class="cambios-tabs">
+<button class="ef-btn active" id="btnCambiosPend" onclick="mostrarCambios('pendientes')">Pendientes <span id="cambiosPendCount" class="cambio-badge">0</span></button>
+<button class="ef-btn ghost" id="btnCambiosHist" onclick="mostrarCambios('historial')">Historial</button>
+</div>
+<div style="display:flex;gap:7px;flex-wrap:wrap">
+<button class="ef-btn ghost" id="btnMiIdentidad" onclick="mostrarMiIdentidad()"><i class="fa-solid fa-user-check"></i> <span id="usuarioCamTxt">Mi identidad</span></button>
+<button class="ef-btn ghost" id="btnSincronizarCambios" onclick="sincronizarCambiosDrive(true)" title="Sube tus cambios pendientes a Drive y trae los de los demás"><i class="fa-brands fa-google-drive"></i> Sincronizar con Drive</button>
+</div>
+</div>
+<p id="cambiosAyuda" style="max-width:900px;margin:0 auto 6px;font-size:11px;color:var(--muted)">Esta pantalla comprueba Drive en cuanto la abres, así que la lista ya está al día. <strong>Sincronizar con Drive</strong> vuelve a comprobarlo al momento, por si acaba de llegar algo nuevo mientras la tenías abierta.</p>
+<div id="camSyncProgresoWrap" role="status" aria-live="polite" style="display:none;max-width:900px;margin:24px auto 10px">
+<div class="pb" style="margin:0;display:block"><div class="pf"></div></div>
+<div class="progreso-drive-texto" style="font-size:11px;color:var(--muted);margin-top:4px">Sincronizando...</div>
+</div>
+<div id="cambiosEstadoSync" class="cambio-sync" style="max-width:900px;margin:0 auto 10px"></div>
+<div id="listaCambios"></div>
+</div>
+<p style="text-align:center;margin:10px 0 30px"><button class="btn sec" type="button" onclick="cerrar()">← Volver al panel</button></p>
 </section>
 
 <section id="vistaInf" hidden>
@@ -424,14 +480,30 @@ html[data-tema="relieve"] .ef-btn.ghost:hover{color:var(--accent)}
 <!-- Área de impresión: debe ser hija directa de <body> (las reglas @media print ocultan todo lo demás). -->
 <div class="print-area" id="printArea"></div>
 
+<!-- ===== Copiados tal cual de index.html (paso 5c): barra de progreso de acciones largas y cuadro de confirmación ===== -->
+<div id="progresoAccionWrap" role="status" aria-live="polite" style="display:none;position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:10000;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:10px 16px;box-shadow:0 6px 24px rgba(0,0,0,.25);min-width:240px;max-width:90vw;box-sizing:border-box">
+<div class="pb" style="margin:0 0 6px;display:block"><div class="pf indet"></div></div>
+<div class="progreso-drive-texto" style="font-size:11px;color:var(--muted);text-align:center">Trabajando...</div>
+</div>
+<div id="modalConfirmApp" role="alertdialog" aria-modal="true" aria-labelledby="modalConfirmAppTitulo" aria-describedby="modalConfirmAppTexto" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:280;align-items:center;justify-content:center;padding:20px;">
+<div style="background:var(--card);border:2px solid var(--border);border-radius:18px;padding:22px;max-width:420px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,0.25);">
+<h2 id="modalConfirmAppTitulo" style="font-family:'Cinzel',serif;font-size:17px;margin:0 0 10px">¿Continuar?</h2>
+<p id="modalConfirmAppTexto" style="font-size:13px;color:var(--text);line-height:1.5;margin:0 0 18px;white-space:pre-line"></p>
+<div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap">
+<button type="button" class="btn" id="modalConfirmAppCancelar" style="background:var(--bg);color:var(--text);border:2px solid var(--border);font-family:'Lato',sans-serif;font-size:12px;padding:8px 16px;border-radius:10px;cursor:pointer;">Cancelar</button>
+<button type="button" class="btn" id="modalConfirmAppAceptar" style="background:var(--accent);color:#fff;border:none;font-family:'Lato',sans-serif;font-size:12px;padding:8px 16px;border-radius:10px;cursor:pointer;">Continuar</button>
+</div>
+</div>
+</div>
+
 <div class="toast-c" id="toastC" role="status" aria-live="polite" aria-atomic="false"></div>
 
-<script src="nucleo.js?v=2026.12.11.10" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index_control.html y recarga la página.')"></script>
+<script src="nucleo.js?v=2026.12.11.11" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index_control.html y recarga la página.')"></script>
 <script>
-/* ===== index_control.html — paso 5b-2 (v2026.12.11.10) =====
+/* ===== index_control.html — paso 5c (v2026.12.11.11) =====
    Panel de control para Cronista y Archivero. Comparte nucleo.js con index.html.
-   El árbol solo se carga cuando una herramienta lo necesita (cargarArbolControl). Informes y pósters: informes.js, al abrir su mosaico. */
-var APP_VERSION='2026.12.11.10';
+   El árbol solo se carga cuando una herramienta lo necesita (cargarArbolControl). Informes y pósters: informes.js, al abrir su mosaico. Registro de cambios: cambios.js, al abrir el suyo. */
+var APP_VERSION='2026.12.11.11';
 if(typeof NUCLEO_VERSION==='undefined'||NUCLEO_VERSION!==APP_VERSION)console.warn('nucleo.js no coincide con index_control.html:',typeof NUCLEO_VERSION==='undefined'?'(sin cargar)':NUCLEO_VERSION,'≠',APP_VERSION);
 
 /* Variables de datos que nucleo.js espera (en index.html están en la línea grande «var DB,ST,BK,CFG,…»). */
@@ -459,7 +531,7 @@ function perfilActual(){var t=null;try{t=tipoUsuarioActual();}catch(e){}return t
 function evaluarPerfil(){
   var t=perfilActual(),panel=$('#panel'),blq=$('#bloqueo'),chip=$('#perfilChip');
   if(t==='administrador'||t==='colaborador'){
-    blq.hidden=true;panel.hidden=!($('#vista').hidden&&$('#vistaInf').hidden);
+    blq.hidden=true;panel.hidden=!($('#vista').hidden&&$('#vistaInf').hidden&&$('#vistaCam').hidden);
     chip.hidden=false;chip.textContent='Perfil: '+NOMBRES_PERFIL[t];
     var adm=t==='administrador';
     document.querySelectorAll('.solo-admin').forEach(function(e){e.hidden=!adm;});
@@ -467,7 +539,7 @@ function evaluarPerfil(){
     /* Este panel es solo de trabajo: el resto vuelve al Libro. */
     location.replace('index.html');return;
   }else{
-    panel.hidden=true;$('#vistaInf').hidden=true;blq.hidden=false;chip.hidden=true;
+    panel.hidden=true;$('#vistaInf').hidden=true;$('#vistaCam').hidden=true;$('#vCam').classList.remove('active');blq.hidden=false;chip.hidden=true;
     var conectado=tokenDriveValido();
     $('#bloqueoTit').textContent=conectado?'Comprobando tu perfil…':'Falta saber quién eres';
     $('#bloqueoTxt').textContent=conectado?'Un momento, se está confirmando tu cuenta de Google.':'Este panel es para Cronistas y Archiveros. Conecta con Google para comprobar tu perfil.';
@@ -494,13 +566,14 @@ function pintarDiagnostico(){
   $('#dRecon').textContent=reconEstado+(reconMs!=null?' ('+reconMs+' ms)':'');
   $('#dMem').textContent=arbolInfo?memoriaTexto():memoriaTexto();
   $('#dInf').textContent=typeof INFORMES_VERSION!=='undefined'?('informes.js '+INFORMES_VERSION+' · '+(window.jspdf&&window.html2canvas?'PDF disponible':'PDF no disponible (queda «Imprimir»)')):(informesCargando?'cargando…':'no cargados (se cargan al abrir su mosaico)');
+  $('#dCam').textContent=(typeof CAMBIOS_VERSION!=='undefined'?'cambios.js '+CAMBIOS_VERSION:(camCargando?'cargando…':'pantalla no cargada'))+' · '+(cifraCambiosLeida?CAMBIOS_CACHE.filter(function(c){return c.estado==='pendiente';}).length+' pendientes en Drive':cifraCambiosEstado);
   $('#dVer').textContent='control '+APP_VERSION+' · núcleo '+(typeof NUCLEO_VERSION!=='undefined'?NUCLEO_VERSION:'sin cargar');
 }
 function copiarInforme(){
   pintarDiagnostico();
   var txt='Informe de sesión (index_control '+APP_VERSION+')\n'+
     'Perfil: '+$('#dPerfil').textContent+'\nCuenta: '+$('#dCuenta').textContent+'\nSesión de Google: '+$('#dSesion').textContent+
-    '\nReconexión al llegar: '+$('#dRecon').textContent+'\nBase local: '+$('#dBase').textContent+'\nÁrbol en memoria: '+$('#dArbol').textContent+'\nVisibles con tu perfil: '+$('#dVisibles').textContent+'\nInformes: '+$('#dInf').textContent+'\nMemoria de la pestaña: '+$('#dMem').textContent+'\nNavegador: '+navigator.userAgent;
+    '\nReconexión al llegar: '+$('#dRecon').textContent+'\nBase local: '+$('#dBase').textContent+'\nÁrbol en memoria: '+$('#dArbol').textContent+'\nVisibles con tu perfil: '+$('#dVisibles').textContent+'\nInformes: '+$('#dInf').textContent+'\nRegistro de cambios: '+$('#dCam').textContent+'\nMemoria de la pestaña: '+$('#dMem').textContent+'\nNavegador: '+navigator.userAgent;
   if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(txt).then(function(){toast('Informe copiado');},function(){toast('No se pudo copiar',true);});
   else toast('Tu navegador no permite copiar desde aquí',true);
 }
@@ -510,7 +583,7 @@ function conectarManual(){
   if(tokenDriveValido())return;
   try{desactivarModoManualDrive();}catch(e){}
   $('#driveTxt').textContent='Conectando…';
-  conectarGoogleDrive().then(function(){actualizarDriveStatusPill();}).catch(function(err){
+  conectarGoogleDrive().then(function(){actualizarDriveStatusPill();leerCifraCambios();}).catch(function(err){
     toast('No se pudo conectar: '+(err&&err.message?err.message:err),true);actualizarDriveStatusPill();});
 }
 
@@ -521,7 +594,7 @@ function reconexionSilenciosa(){
     if(window.google&&google.accounts&&google.accounts.oauth2){
       clearInterval(espera);
       conectarGoogleDrive(true).then(function(){
-        reconMs=Date.now()-t1;reconEstado='✅ conseguida sin ventana';actualizarDriveStatusPill();
+        reconMs=Date.now()-t1;reconEstado='✅ conseguida sin ventana';actualizarDriveStatusPill();leerCifraCambios();
       }).catch(function(err){
         reconMs=Date.now()-t1;reconEstado='❌ no se pudo: '+(err&&err.message?err.message:err)+'. Usa «Conectar con Google».';actualizarDriveStatusPill();
       });
@@ -581,7 +654,7 @@ function cargarScriptControl(src){
   return CARGAS_CONTROL[src];
 }
 function abrirInformes(){
-  $('#panel').hidden=true;$('#vista').hidden=true;$('#vistaInf').hidden=false;scrollTo(0,0);
+  $('#panel').hidden=true;$('#vista').hidden=true;$('#vistaCam').hidden=true;$('#vCam').classList.remove('active');$('#vistaInf').hidden=false;scrollTo(0,0);
   var est=$('#infEstado');
   if(informesListo){est.hidden=true;$('#vInf').hidden=false;initInformes();return;}
   if(informesCargando)return;
@@ -612,17 +685,68 @@ function abrirInformes(){
   });
 }
 
+/* ===== Registro de cambios (paso 5c) =====
+   La cifra de pendientes del mosaico se lee de cambios-arbol.json al conectar (leerCifraCambios, con lo que ya hay en nucleo.js).
+   La pantalla entera (cambios.js, copia de la del Libro) y el árbol se cargan una sola vez por visita al abrir el mosaico.
+   Lo que en el Libro abre otras pantallas aquí devuelve al Libro: «Ver persona» → index.html?persona=ID y
+   «Fichas A | B» → index.html?dualA=ID&dualB=ID (el Libro las abre al arrancar). Tras dar conformidad no hay más pantallas
+   que repintar: el Libro lee el árbol de la base local cuando se vuelve a él. */
+var camListo=false,camCargando=false,cifraCambiosLeida=false,cifraCambiosEstado='sin leer (se lee al conectar con Google)';
+function verPersonaCambio(id){if(!PI[id]){toast('La persona ya no existe en esta base de datos',true);return;}if(!puedeVerPersona(id)){toast('No tienes acceso a esa ficha',true);return;}location.href='index.html?persona='+encodeURIComponent(id);}
+function abrirDual(idA,idB){idA=String(idA);idB=String(idB);if(!PI[idA]||!PI[idB]){toast('No se encuentra alguna de las dos fichas',true);return;}if(!puedeVerPersona(idA)||!puedeVerPersona(idB)){toast('No tienes acceso a alguna de esas fichas',true);return;}location.href='index.html?dualA='+encodeURIComponent(idA)+'&dualB='+encodeURIComponent(idB);}
+function refrescarVistaTrasCambios(){}
+function rStats(){}
+function leerCifraCambios(){
+  if(!tokenDriveValido())return;
+  cifraCambiosEstado='leyendo…';pintarDiagnostico();
+  /* Primero la carpeta común de la familia (la misma que fija el Libro al conectar), luego el archivo. */
+  cargarConfigRaizDrive().catch(function(){}).then(function(){return refrescarCambiosDesdeDrive();}).then(function(){
+    cifraCambiosLeida=true;actualizarContadorCambios();pintarDiagnostico();
+  }).catch(function(e){
+    cifraCambiosEstado='no se pudo leer: '+(e&&e.message?e.message:e);$('#cmdCambios').textContent='?';pintarDiagnostico();
+  });
+}
+function abrirCambios(){
+  $('#panel').hidden=true;$('#vista').hidden=true;$('#vistaInf').hidden=true;$('#vistaCam').hidden=false;scrollTo(0,0);
+  var est=$('#camEstado'),v=$('#vCam');
+  if(camListo){est.hidden=true;v.classList.add('active');initCambios();return;}
+  if(camCargando)return;
+  camCargando=true;v.classList.remove('active');est.hidden=false;
+  est.textContent='Preparando el Registro de cambios: cargando el árbol y la pantalla…';
+  pintarDiagnostico();
+  Promise.all([cargarScriptControl('cambios.js?v='+APP_VERSION),cargarArbolControl()]).then(function(){
+    camCargando=false;
+    if(typeof CAMBIOS_VERSION==='undefined'||CAMBIOS_VERSION!==APP_VERSION)console.warn('cambios.js no coincide con index_control.html:',typeof CAMBIOS_VERSION==='undefined'?'(sin versión)':CAMBIOS_VERSION,'≠',APP_VERSION);
+    if(!camListo){
+      camListo=true;
+      /* Botones del cuadro de confirmación (en el Libro se enganchan en DOMContentLoaded, que aquí ya pasó). */
+      $('#modalConfirmAppAceptar').onclick=function(){resolverConfirmarApp(true);};
+      $('#modalConfirmAppCancelar').onclick=function(){resolverConfirmarApp(false);};
+      $('#modalConfirmApp').addEventListener('keydown',function(e){if(e.key==='Escape')resolverConfirmarApp(false);});
+    }
+    pintarDiagnostico();
+    if($('#vistaCam').hidden)return;/* se volvió al panel mientras cargaba */
+    est.hidden=true;v.classList.add('active');initCambios();
+  }).catch(function(e){
+    camCargando=false;pintarDiagnostico();
+    est.textContent='No se ha podido preparar el Registro de cambios: '+(e&&e.message?e.message:e)+'. Comprueba la conexión (y que cambios.js está publicado junto a index_control.html).';
+    var b=document.createElement('button');b.type='button';b.className='btn';b.textContent='Reintentar';b.onclick=abrirCambios;
+    est.appendChild(document.createElement('br'));est.appendChild(b);
+  });
+}
+
 /* Mosaicos: de momento muestran una pantalla de aviso con migas; cada herramienta llegará en su fase. */
 var mos=[].slice.call(document.querySelectorAll('.mos'));
 mos.forEach(function(m){m.onclick=function(){
   if(m.getAttribute('data-abre')==='informes'){abrirInformes();return;}
+  if(m.getAttribute('data-abre')==='cambios'){abrirCambios();return;}
   var t=m.querySelector('b').textContent;
   $('#panel').hidden=true;$('#vista').hidden=false;
   $('#miga').textContent=t;$('#vTit').textContent=t;$('#vIco').textContent=m.querySelector('.ico').textContent;
   var f=m.getAttribute('data-fase');
   $('#vTxt').textContent='Esta herramienta aún se abre desde el Libro (Herramientas). Pasará a este panel en '+(/^\d/.test(f)?'el paso '+f:'una fase posterior')+' del plan.';
   scrollTo(0,0);};});
-function cerrar(){$('#vista').hidden=true;$('#vistaInf').hidden=true;evaluarPerfil();scrollTo(0,0);}
+function cerrar(){$('#vista').hidden=true;$('#vistaInf').hidden=true;$('#vistaCam').hidden=true;$('#vCam').classList.remove('active');evaluarPerfil();scrollTo(0,0);}
 $('#q').oninput=function(){var q=this.value.toLowerCase().trim();mos.forEach(function(m){m.classList.toggle('oculto',!!q&&(m.getAttribute('data-k')+' '+m.textContent).toLowerCase().indexOf(q)<0);});};
 $('#tema').value=(document.documentElement.getAttribute('data-tema')||'clasico');
 $('#tema').onchange=function(){var n=this.value;if(n==='clasico')document.documentElement.removeAttribute('data-tema');else document.documentElement.setAttribute('data-tema',n);try{localStorage.setItem('lb_tema',n);}catch(e){}};
