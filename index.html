@@ -2178,8 +2178,14 @@ setTimeout(function(){URL.revokeObjectURL(u);},4000);
 }
 
 /* ===== VERSION Y REGISTRO DE CAMBIOS (punto 15) ===== */
-var APP_VERSION = '2026.12.10.3';
+var APP_VERSION = '2026.12.11.1';
 var APP_CHANGELOG = [
+  { version:'2026.12.11.1', fecha:'2026-12-11', cambios:[
+    'Fotos bajo demanda, primer paso (no cambia nada de lo que se ve): las fotos se empiezan a guardar también como archivos en un almacén propio de este dispositivo, aparte de las fichas, y la app lee la lista de la carpeta FOTO de Drive. Es la base para que, en los próximos pasos, cada foto se cargue solo cuando se va a ver y la app ocupe mucha menos memoria.',
+    'Fotos pendientes de subir: si al poner una foto en una ficha no hay conexión con Google Drive o la subida falla, la foto queda guardada como «pendiente de subir» y se sube sola al conectar, al volver a la app o cada pocos minutos. Ya no hace falta usar «Guardar las fotos de este ordenador» para eso.',
+    'Diagnóstico de memoria: nuevo apartado «Almacén de fotos» con cuántas fotos hay en el dispositivo, cuántas faltan por subir, la lista de Drive, el espacio usado y un botón para probar la foto de la persona activa.',
+    'Limpiar caché borra también el almacén de fotos y avisa antes si quedan fotos sin subir a Drive.'
+  ]},
   { version:'2026.12.10.3', fecha:'2026-12-10', cambios:[
     'Gestor de datos, selección múltiple de fusiones: en «Duplicados» (seguros, muy probables, posibles y de baja confianza), «Cónyuges con nombres parecidos» y «Ramas enteras duplicadas», cada caso lleva ahora opciones para marcar («Fusionar en A», «Fusionar en B», «No es duplicado» / «Son personas distintas», o «Fusionar la rama») y una barra fija con «Aplicar selección (N)». Se aplican todos los marcados de una vez, con una sola confirmación, un solo guardado y una sola recarga, en lotes de 150 casos. En duplicados hay además «Marcar esta página (ficha recomendada)», que marca la ficha que el programa conservaría en los casos sin incompatibilidades. Si dos casos marcados comparten una ficha, el segundo se omite y sigue en la lista. Los botones por caso de siempre se mantienen.'
   ]},
@@ -4976,6 +4982,7 @@ if(resp&&resp.access_token){
 driveAccessToken=resp.access_token;driveTokenExpira=Date.now()+((resp.expires_in?parseInt(resp.expires_in,10):3500)*1000);
 guardarSesionDriveLocal();huboSesionDriveActiva=true;
 setTimeout(function(){try{procesarFotosPendientesBorrar();}catch(e){}},4000);
+setTimeout(function(){try{fotosAlConectar();}catch(e){}},9000);
 /* Antes se esperaba aquí, con await, a la identidad de Google y a la
    configuración común de Drive antes de dar la conexión por buena: esa
    cadena de llamadas de red adicionales es lo que hacía que "Conectando..."
@@ -7394,9 +7401,10 @@ var campos=Object.keys(pc).map(function(k){return{k:k,t:pc[k].t,m:pc[k].m};}).so
 var h='<div style="max-width:900px;margin:0 auto"><div style="display:flex;justify-content:space-between;align-items:center"><h1 style="margin:0;font-size:22px">Diagnóstico de memoria</h1><button class="ef-btn ghost" onclick="document.getElementById(\'memOv\').remove()">Cerrar</button></div>';
 h+='<p style="font-size:14px"><b>Pestaña:</b> '+(pm?MB(pm.usedJSHeapSize)+' usados de '+MB(pm.jsHeapSizeLimit)+' ('+Math.round(pm.usedJSHeapSize*100/pm.jsHeapSizeLimit)+'%)':'este navegador no informa del uso (usa Chrome o Edge)')+'<br><b>Fichas:</b> '+n+' · <b>con foto:</b> '+cf+' · <b>fotos en memoria:</b> '+MB(tf)+(cf?' (media '+Math.round(tf/cf/1024)+' KB)':'')+' · <b>fotos &gt; 250 KB:</b> '+gr+'</p>';
 if(gr)h+='<div style="margin-bottom:10px">'+btnMemoria('Reducir las '+gr+' fotos grandes a 600 px','memReducirFotos()')+'</div>';
+h+='<div id="memFotosAlmacen"><p style="font-size:13px;color:var(--muted)">Almacén de fotos: leyendo…</p></div>';
 h+=memProbeHtml()+'<b>Campos que más ocupan</b><table style="width:100%;font-size:13px;border-collapse:collapse;margin:6px 0 14px">'+campos.map(function(c){return '<tr style="border-top:1px solid var(--border)"><td style="padding:5px">'+esc(c.k)+'</td><td style="text-align:right">'+MB(c.t)+'</td><td style="text-align:right;color:var(--muted)">máx. '+Math.round(c.m/1024)+' KB</td></tr>';}).join('')+'</table>';
 h+='<b>Valores más grandes (&gt; 100 KB)</b>'+(top.length?'<table style="width:100%;font-size:13px;border-collapse:collapse;margin-top:6px">'+top.map(function(t){var p=PI[t.id];return '<tr style="border-top:1px solid var(--border)"><td style="padding:5px;white-space:nowrap">'+esc(t.id)+'</td><td><a style="cursor:pointer;color:var(--accent)" onclick="document.getElementById(\'memOv\').remove();cid=\''+safeId(t.id)+'\';sv(\'fic\')">'+esc(p?fn(p).trim():'')+'</a></td><td>'+esc(t.k)+'</td><td style="text-align:right">'+Math.round(t.L/1024)+' KB</td></tr>';}).join('')+'</table>':'<p style="color:var(--muted);font-size:13px">Ninguno.</p>')+'</div>';
-o=document.createElement('div');o.id='memOv';o.style.cssText='position:fixed;inset:0;z-index:9000;background:var(--bg);overflow:auto;padding:16px;padding-top:calc(16px + env(safe-area-inset-top,0px))';o.innerHTML=h;document.body.appendChild(o);}
+o=document.createElement('div');o.id='memOv';o.style.cssText='position:fixed;inset:0;z-index:9000;background:var(--bg);overflow:auto;padding:16px;padding-top:calc(16px + env(safe-area-inset-top,0px))';o.innerHTML=h;document.body.appendChild(o);try{fotosPintarDiagnostico();}catch(eFPD){}}
 async function memReducirFotos(){var l=D.filter(function(p){return p&&p.FOTO&&p.FOTO.length>250000;});if(!l.length)return;
 if(!(await confirmarApp('Se van a reducir '+l.length+' fotos grandes a 600 px (y se vuelven a subir a Drive si hay sesión). ¿Continuar?')))return;
 mostrarProgresoAccion('Reduciendo fotos…');var ok=0,ids=[];
@@ -12525,10 +12533,25 @@ return d;
 }
 /* Devuelve true SOLO si la foto quedó verificada en Drive; false en cualquier otro caso (y avisa siempre).
    Quien la llama NO debe borrar de Drive ninguna otra foto hasta que esto devuelva true. */
+/* Fotos bajo demanda (paso 1a): antes de intentar subirla, la foto se guarda en el almacén de este
+   dispositivo marcada «pendiente de subir». Si la subida falla o no hay sesión, la bandeja de salida
+   la reintenta sola (fotosTic). Devuelve lo mismo que antes: true SOLO si quedó verificada en Drive. */
+var fotosUltimaEnAlmacen=false;
 async function subirFotoPersonaADrive(id,dataUrl){
+id=String(id);fotosUltimaEnAlmacen=false;
+try{await fotosGuardarLocal(id,dataURLABlob(dataUrl),{origen:'nueva',pendiente:true,noSustituir:false,huerfana:false,lenDU:String(dataUrl||'').length,fotoFecha:new Date().toISOString()});fotosUltimaEnAlmacen=true;}catch(eAlm){console.warn('Almacén de fotos: no se pudo guardar la foto '+id,eAlm);}
+fotosSubiendo[id]=true;
+var ok=false;
+try{ok=await subirFotoPersonaADriveBase(id,dataUrl);}
+finally{delete fotosSubiendo[id];}
+if(ok&&fotosUltimaEnAlmacen){try{var mS=FOTOS_META&&FOTOS_META[id];if(mS){var mN=Object.assign({},mS,{pendiente:false,driveMod:'',fotoFecha:new Date().toISOString(),obsoleta:false,error:'',fecha:Date.now()});await fotosGuardarMeta([mN]);FOTOS_META[id]=mN;}}catch(eM){}}
+return ok;
+}
+function fotosTextoSeConserva(){return fotosUltimaEnAlmacen?'Queda guardada en este dispositivo como «pendiente de subir» y se subirá sola cuando haya conexión con Google Drive.':'Se conserva en este dispositivo: conecta con Drive y usa Herramientas → «Guardar las fotos de este ordenador».';}
+async function subirFotoPersonaADriveBase(id,dataUrl){
 try{await quitarFotoPendBorrar(id);}catch(eQ){}
 if(!driveRootFolderId||!tokenDriveValido()){
-toast('La foto de la ficha '+id+' NO se ha subido a Drive porque no hay sesión de Google. Se conserva en este dispositivo: conecta con Drive y usa Herramientas → «Guardar las fotos de este ordenador».',true);
+toast('La foto de la ficha '+id+' NO se ha subido a Drive porque no hay sesión de Google. '+fotosTextoSeConserva(),true);
 return false;
 }
 try{
@@ -12550,7 +12573,7 @@ await esperarMs(900*(intento+1));
 throw ultimo||new Error('No se pudo subir');
 }catch(err){
 console.warn('No se pudo sincronizar la foto de la persona '+id+' con Drive (se conserva localmente):',err.message);
-toast('La foto de la ficha '+id+' no se subió a Drive ('+(err.message==='sesion_caducada'?'la sesión de Google ha caducado':err.message)+'). Se conserva en este dispositivo: usa Herramientas → «Guardar las fotos de este ordenador».',true);
+toast('La foto de la ficha '+id+' no se subió a Drive ('+(err.message==='sesion_caducada'?'la sesión de Google ha caducado':err.message)+'). '+fotosTextoSeConserva(),true);
 return false;
 }
 }
@@ -12753,6 +12776,7 @@ if(!d.parents||d.parents.indexOf(destino)<0)throw new Error('la foto no aparece 
 return d.id;
 }
 async function eliminarFotoPersonaDeDrive(id){
+try{await fotosBorrarLocal(id);}catch(eFL){} /* fotos bajo demanda: fuera también del almacén de este dispositivo */
 try{await anotarFotoPendBorrar(id);}catch(eAn){}
 if(!driveRootFolderId||!tokenDriveValido())return;
 try{
@@ -12769,6 +12793,327 @@ console.warn('No se pudo archivar la foto de la persona '+id+' en FOTO-BORRADAS 
 if(err&&err.message!=='sesion_caducada')toast('La foto de la ficha '+id+' NO se ha borrado de Drive porque no se pudo archivar en '+FOTO_BORRADAS_NOMBRE+' ('+err.message+'). Se conserva en FOTO y se reintentará al conectar.',true);
 }
 }
+/* ===== FOTOS BAJO DEMANDA · PASO 1a: almacén propio de fotos (sin cambios visibles) =====
+   Base de la fase 1 del plan «aligerar index.html». Las fotos dejan de depender de p.FOTO (texto
+   base64 dentro de cada ficha, siempre en memoria) y pasan a guardarse como archivos (blob) en una
+   base de datos APARTE del navegador, «GenealogiaFotos», que se lee foto a foto cuando hace falta.
+   Es una base aparte a propósito: no se toca la versión de la base «Genealogia» (las fichas), así
+   que no hay riesgo para los datos ni conflicto con index_linajes.html u otra pestaña abierta.
+   En este paso las pantallas SIGUEN usando p.FOTO (que no se vacía: queda de respaldo). Lo nuevo:
+   - copia automática de cada p.FOTO al almacén (por lotes, solo lo que ha cambiado);
+   - lista ligera de la carpeta FOTO de Drive (ID, fecha, tamaño), guardada y refrescada cada 30 min;
+   - fotoDe(id) / urlFoto(id): dan la foto de una persona (almacén → Drive → p.FOTO de respaldo);
+   - bandeja de salida: toda foto que se pone en una ficha queda «pendiente de subir» hasta que
+     Drive la confirma, y se reintenta sola (al conectar, al volver a la app, al recuperar la red
+     y cada 5 minutos). La cola de borrados de siempre (fotosPendBorrar) no cambia.
+   Seguridad: las fotos copiadas de p.FOTO que NO están en Drive no se suben solas (podrían ser
+   fotos que otra persona quitó a propósito): solo se cuentan en el Diagnóstico de memoria, con un
+   botón para subirlas a mano sin sustituir ninguna que ya exista en Drive. */
+var FOTOS_DB_NOMBRE='GenealogiaFotos',FOTOS_ST_BLOB='blobs',FOTOS_ST_META='meta',FOTOS_ST_LISTA='lista';
+var fotosDb=null,fotosDbAbriendo=null,FOTOS_META=null,FOTOS_LISTA=null;
+var fotosUrlCache=new Map(),FOTOS_URL_MAX=300,fotosSubiendo={},fotosTicEnCurso=false,fotosTicTimer=null;
+var FOTOS_LISTA_VIGENCIA_MS=30*60*1000;
+function fotosAbrirDb(){
+if(fotosDb)return Promise.resolve(fotosDb);
+if(fotosDbAbriendo)return fotosDbAbriendo;
+fotosDbAbriendo=new Promise(function(res,rej){
+var r;try{r=indexedDB.open(FOTOS_DB_NOMBRE,1);}catch(e){rej(e);return;}
+r.onupgradeneeded=function(e){var d=e.target.result;
+if(!d.objectStoreNames.contains(FOTOS_ST_BLOB))d.createObjectStore(FOTOS_ST_BLOB,{keyPath:'id'});
+if(!d.objectStoreNames.contains(FOTOS_ST_META))d.createObjectStore(FOTOS_ST_META,{keyPath:'id'});
+if(!d.objectStoreNames.contains(FOTOS_ST_LISTA))d.createObjectStore(FOTOS_ST_LISTA,{keyPath:'id'});};
+r.onsuccess=function(){fotosDb=r.result;fotosDb.onversionchange=function(){try{fotosDb.close();}catch(e){}fotosDb=null;FOTOS_META=null;};res(fotosDb);};
+r.onerror=function(){rej(r.error);};
+r.onblocked=function(){rej(new Error('almacén de fotos bloqueado por otra pestaña'));};
+}).then(function(d){fotosDbAbriendo=null;return d;},function(e){fotosDbAbriendo=null;throw e;});
+return fotosDbAbriendo;
+}
+function fotosTx(stores,modo,fn){
+return fotosAbrirDb().then(function(d){return new Promise(function(res,rej){
+var tx=d.transaction(stores,modo),out={};
+try{fn(tx,out);}catch(e){try{tx.abort();}catch(x){}rej(e);return;}
+tx.oncomplete=function(){res(out.v);};tx.onerror=function(){rej(tx.error);};tx.onabort=function(){rej(tx.error||new Error('transacción anulada'));};
+});});
+}
+/* Índice ligero (sin las imágenes) de lo que hay en el almacén: {id:{id,tam,lenDU,fotoFecha,driveMod,driveId,origen,pendiente,noSustituir,obsoleta,fecha}} */
+async function fotosCargarMeta(){
+if(FOTOS_META)return FOTOS_META;
+var lista=await fotosTx([FOTOS_ST_META],'readonly',function(tx,out){var r=tx.objectStore(FOTOS_ST_META).getAll();r.onsuccess=function(){out.v=r.result||[];};});
+var m={};(lista||[]).forEach(function(x){if(x&&x.id!=null)m[String(x.id)]=x;});
+FOTOS_META=m;return m;
+}
+function fotosGuardarMeta(metas){
+return fotosTx([FOTOS_ST_META],'readwrite',function(tx){var st=tx.objectStore(FOTOS_ST_META);metas.forEach(function(x){st.put(x);});});
+}
+function fotosInvalidarUrl(id){id=String(id);var u=fotosUrlCache.get(id);if(u){try{URL.revokeObjectURL(u);}catch(e){}fotosUrlCache.delete(id);}}
+/* Guarda (o sustituye) la foto de una persona en el almacén. extra: campos del índice (origen, pendiente…). */
+async function fotosGuardarLocal(id,blob,extra){
+id=String(id);if(!blob||!blob.size)throw new Error('foto vacía');
+await fotosCargarMeta();
+var meta=Object.assign({id:id,tam:blob.size,lenDU:0,fotoFecha:'',driveMod:'',driveId:'',origen:'local',pendiente:false,noSustituir:false,obsoleta:false},extra||{},{id:id,tam:blob.size,fecha:Date.now()});
+await fotosTx([FOTOS_ST_BLOB,FOTOS_ST_META],'readwrite',function(tx){tx.objectStore(FOTOS_ST_BLOB).put({id:id,blob:blob});tx.objectStore(FOTOS_ST_META).put(meta);});
+FOTOS_META[id]=meta;fotosInvalidarUrl(id);
+return meta;
+}
+async function fotosBorrarLocal(id){
+id=String(id);
+try{await fotosCargarMeta();
+await fotosTx([FOTOS_ST_BLOB,FOTOS_ST_META],'readwrite',function(tx){tx.objectStore(FOTOS_ST_BLOB).delete(id);tx.objectStore(FOTOS_ST_META).delete(id);});
+delete FOTOS_META[id];}catch(e){console.warn('Almacén de fotos: no se pudo quitar '+id,e);}
+fotosInvalidarUrl(id);
+}
+function fotosLeerBlob(id){
+return fotosTx([FOTOS_ST_BLOB],'readonly',function(tx,out){var r=tx.objectStore(FOTOS_ST_BLOB).get(String(id));r.onsuccess=function(){out.v=r.result?r.result.blob:null;};});
+}
+function fotosLenDataUrl(s){return (typeof s==='string'&&s.indexOf('data:image')===0&&s.length>200)?s.length:0;}
+/* Copia al almacén las p.FOTO que aún no están (o han cambiado). Por lotes pequeños, cediendo el turno. */
+var fotosMigrando=false;
+async function fotosMigrarDesdeFOTO(){
+if(fotosMigrando||typeof D==='undefined'||!D||!D.length)return 0;
+if(typeof importFotosEnCurso!=='undefined'&&importFotosEnCurso)return 0;
+fotosMigrando=true;var hechas=0;
+try{
+var meta=await fotosCargarMeta(),cola=[];
+for(var i=0;i<D.length;i++){var p=D[i];if(!p||p.ID==null)continue;var L=fotosLenDataUrl(p.FOTO);if(!L)continue;
+var m=meta[String(p.ID)];
+if(m&&m.pendiente)continue; /* una foto pendiente de subir no se pisa */
+if(m&&m.lenDU===L)continue; /* la ficha no ha cambiado desde la última copia o descarga */
+cola.push(p);}
+for(var j=0;j<cola.length;j+=25){
+var lote=cola.slice(j,j+25),metas=[],blobs=[];
+lote.forEach(function(p){
+try{var b=dataURLABlob(p.FOTO);var id=String(p.ID),prev=meta[id]||{};
+blobs.push({id:id,blob:b});
+metas.push({id:id,tam:b.size,lenDU:p.FOTO.length,fotoFecha:p.FOTO_FECHA||'',driveMod:'',driveId:prev.driveId||'',origen:'local',pendiente:false,noSustituir:false,obsoleta:false,fecha:Date.now(),revisada:false});
+}catch(e){}
+});
+if(metas.length){
+await fotosTx([FOTOS_ST_BLOB,FOTOS_ST_META],'readwrite',function(tx){var sb=tx.objectStore(FOTOS_ST_BLOB),sm=tx.objectStore(FOTOS_ST_META);blobs.forEach(function(x){sb.put(x);});metas.forEach(function(x){sm.put(x);});});
+metas.forEach(function(x){meta[x.id]=x;fotosInvalidarUrl(x.id);});hechas+=metas.length;}
+await esperarMs(0);
+}
+if(hechas)console.log('Almacén de fotos: copiadas '+hechas+' fotos de las fichas.');
+}catch(e){console.warn('Almacén de fotos: la copia desde las fichas se interrumpió (se reintentará):',e);}
+finally{fotosMigrando=false;}
+return hechas;
+}
+/* Lista ligera de la carpeta FOTO de Drive. Devuelve {fecha, archivos:{ID:{f:fileId,m:modifiedTime,s:size,n:nombre}}} o null. */
+async function fotosCargarLista(){
+if(FOTOS_LISTA)return FOTOS_LISTA;
+try{FOTOS_LISTA=await fotosTx([FOTOS_ST_LISTA],'readonly',function(tx,out){var r=tx.objectStore(FOTOS_ST_LISTA).get('FOTO');r.onsuccess=function(){out.v=r.result||null;};});}catch(e){FOTOS_LISTA=null;}
+return FOTOS_LISTA;
+}
+async function fotosListaDrive(forzar){
+var actual=await fotosCargarLista();
+if(!forzar&&actual&&(Date.now()-actual.fecha)<FOTOS_LISTA_VIGENCIA_MS)return actual;
+if(!driveRootFolderId||!tokenDriveValido())return actual;
+var folderId=await obtenerCarpetaFotoId(false);
+if(!folderId)return actual;
+var archivos={},token='',total=0;
+do{
+var q="'"+folderId+"' in parents and trashed=false";
+var r=await fetch('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(q)+'&fields=nextPageToken,files(id,name,modifiedTime,size)&pageSize=1000&spaces=drive'+(token?'&pageToken='+encodeURIComponent(token):''),{headers:{Authorization:'Bearer '+driveAccessToken}});
+if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+if(!r.ok)throw new Error('Drive respondió '+r.status+' al listar FOTO');
+var d=await r.json();
+(d.files||[]).forEach(function(f){total++;var id=String(f.name||'').replace(/\.[^.]+$/,'');if(!id)return;var prev=archivos[id];
+if(!prev||String(f.modifiedTime||'')>prev.m)archivos[id]={f:f.id,m:String(f.modifiedTime||''),s:Number(f.size)||0,n:f.name};});
+token=d.nextPageToken||'';
+}while(token);
+var nueva={id:'FOTO',fecha:Date.now(),folderId:folderId,total:total,archivos:archivos};
+await fotosTx([FOTOS_ST_LISTA],'readwrite',function(tx){tx.objectStore(FOTOS_ST_LISTA).put(nueva);});
+FOTOS_LISTA=nueva;
+return nueva;
+}
+/* Cruza el almacén con la lista de Drive: qué está al día, qué está anticuado y qué falta en Drive. */
+async function fotosRevisarContraLista(){
+var lista=await fotosCargarLista();if(!lista||!lista.archivos)return;
+var meta=await fotosCargarMeta(),cambios=[],quitar=[],pendBorrar=[];
+try{pendBorrar=await cargarFotosPendBorrar();}catch(e){}
+Object.keys(meta).forEach(function(id){var m=meta[id],a=lista.archivos[id],c=null;
+if(m.pendiente)return;
+if((m.fecha||0)>=lista.fecha)return; /* guardada después de leer la lista: se mira en la próxima */
+if(a&&a.s>0){
+if(m.huerfana)c=Object.assign({},m,{huerfana:false});
+if(m.driveMod){if(a.m&&a.m!==m.driveMod&&!m.obsoleta)c=Object.assign({},c||m,{obsoleta:true,driveId:a.f});}
+else{var fl=Date.parse(m.fotoFecha||'')||0,fd=Date.parse(a.m||'')||0;
+if(fd&&fl&&fd>fl+60000)c=Object.assign({},c||m,{obsoleta:true,driveId:a.f});
+else c=Object.assign({},c||m,{driveMod:a.m,driveId:a.f,obsoleta:false});}
+}else if(m.origen==='drive'||m.origen==='nueva'){
+if((m.fecha||0)<lista.fecha-5*60*1000)quitar.push(id); /* estaba en Drive y alguien la ha quitado: fuera de la caché (con 5 min de margen por si Drive tarda en listarla) */
+}else if(!m.huerfana&&pendBorrar.indexOf(id)<0){c=Object.assign({},m,{huerfana:true});}
+if(c){meta[id]=c;cambios.push(c);}});
+if(cambios.length)await fotosGuardarMeta(cambios);
+for(var i=0;i<quitar.length;i++)await fotosBorrarLocal(quitar[i]);
+}
+function fotosPuedeSubir(){try{return !esLector()&&!!driveRootFolderId&&tokenDriveValido();}catch(e){return false;}}
+/* Sube UNA foto del almacén a FOTO/ID.jpg. Con noSustituir no toca un archivo que ya exista con contenido. */
+async function fotosSubirUna(id){
+id=String(id);if(fotosSubiendo[id])return false;
+fotosSubiendo[id]=true;
+try{
+var meta=await fotosCargarMeta(),m=meta[id];if(!m)return false;
+var blob=await fotosLeerBlob(id);if(!blob||!blob.size)return false;
+var folderId=await obtenerCarpetaFotoId(false);if(!folderId)throw new Error('no se encontró la carpeta FOTO en Drive');
+var nombre=id+'.jpg',ex=await buscarArchivoFotoDrivePorId(nombre,folderId),res=null;
+if(ex&&m.noSustituir){
+var rs=await fetch('https://www.googleapis.com/drive/v3/files/'+ex.id+'?fields=id,size,modifiedTime',{headers:{Authorization:'Bearer '+driveAccessToken}});
+var inf=rs.ok?await rs.json():null;
+if(inf&&Number(inf.size)>0){var mY=Object.assign({},m,{pendiente:false,noSustituir:false,huerfana:false,driveId:inf.id,driveMod:String(inf.modifiedTime||''),obsoleta:true});await fotosGuardarMeta([mY]);meta[id]=mY;return true;}
+}
+res=await subirArchivoDriveVerificado(nombre,blob,'image/jpeg',folderId,ex?ex.id:null);
+var mOk=Object.assign({},m,{pendiente:false,noSustituir:false,huerfana:false,origen:'nueva',driveId:res&&res.id?res.id:(ex?ex.id:''),driveMod:'',fotoFecha:new Date().toISOString(),obsoleta:false,error:'',fecha:Date.now()});
+await fotosGuardarMeta([mOk]);meta[id]=mOk;
+return true;
+}finally{delete fotosSubiendo[id];}
+}
+/* Bandeja de salida: sube las pendientes. Devuelve {subidas, fallos, quedan}. */
+async function fotosProcesarSalida(){
+var out={subidas:0,fallos:0,quedan:0};
+var meta=await fotosCargarMeta();
+var ids=Object.keys(meta).filter(function(id){return meta[id].pendiente;});
+out.quedan=ids.length;
+if(!ids.length||!fotosPuedeSubir())return out;
+for(var i=0;i<ids.length;i++){
+if(!fotosPuedeSubir())break;
+var id=ids[i];
+try{if(await fotosSubirUna(id))out.subidas++;}
+catch(e){out.fallos++;var m=meta[id];if(m){var mE=Object.assign({},m,{intentos:(m.intentos||0)+1,error:String(e&&e.message||e).slice(0,200)});try{await fotosGuardarMeta([mE]);meta[id]=mE;}catch(x){}}
+if(e&&e.message==='sesion_caducada')break;}
+}
+out.quedan=Object.keys(meta).filter(function(id){return meta[id].pendiente;}).length;
+return out;
+}
+/* Resumen para el Diagnóstico y para avisos. */
+async function fotosResumen(){
+var meta=await fotosCargarMeta(),lista=await fotosCargarLista(),r={n:0,bytes:0,pendientes:0,huerfanas:0,obsoletas:0,lista:lista?Object.keys(lista.archivos||{}).length:null,listaFecha:lista?lista.fecha:0,pendBorrar:0};
+Object.keys(meta).forEach(function(id){var m=meta[id];r.n++;r.bytes+=m.tam||0;if(m.pendiente)r.pendientes++;else if(m.huerfana)r.huerfanas++;if(m.obsoleta)r.obsoletas++;});
+try{r.pendBorrar=(await cargarFotosPendBorrar()).length;}catch(e){}
+return r;
+}
+/* Da la foto (Blob) de una persona: almacén → Drive (si falta o está anticuada) → p.FOTO de respaldo. */
+async function fotoDe(id){
+id=String(id);
+var meta=null,m=null;
+try{meta=await fotosCargarMeta();m=meta[id];}catch(e){}
+if(m&&!m.obsoleta){try{var b=await fotosLeerBlob(id);if(b)return b;}catch(e){}}
+var lista=null;try{lista=await fotosCargarLista();}catch(e){}
+var a=lista&&lista.archivos?lista.archivos[id]:null,fileId=a?a.f:(m&&m.driveId?m.driveId:'');
+if(fileId&&tokenDriveValido()&&!(m&&m.pendiente)){
+try{
+var bd=await descargarFotoDriveRobusta(fileId);
+if(bd&&bd.size>100){
+if(!bd.type)bd=new Blob([bd],{type:'image/jpeg'});
+var pAct=(typeof PI!=='undefined'&&PI)?PI[id]:null;
+try{await fotosGuardarLocal(id,bd,{origen:'drive',driveId:fileId,driveMod:a?a.m:'',fotoFecha:'',lenDU:pAct?fotosLenDataUrl(pAct.FOTO):0,pendiente:false,obsoleta:false,huerfana:false});}catch(eG){}
+return bd;}
+}catch(eD){}
+}
+if(m){try{var b2=await fotosLeerBlob(id);if(b2)return b2;}catch(e){}}
+var p=(typeof PI!=='undefined'&&PI)?PI[id]:null;
+if(p&&fotosLenDataUrl(p.FOTO)){try{return dataURLABlob(p.FOTO);}catch(e){}}
+return null;
+}
+/* URL lista para <img src>. Guarda las últimas FOTOS_URL_MAX y libera las más antiguas. */
+async function urlFoto(id){
+id=String(id);
+if(fotosUrlCache.has(id)){var u=fotosUrlCache.get(id);fotosUrlCache.delete(id);fotosUrlCache.set(id,u);return u;}
+var b=await fotoDe(id);if(!b)return null;
+var url=URL.createObjectURL(b);
+fotosUrlCache.set(id,url);
+while(fotosUrlCache.size>FOTOS_URL_MAX){var k=fotosUrlCache.keys().next().value;try{URL.revokeObjectURL(fotosUrlCache.get(k));}catch(e){}fotosUrlCache.delete(k);}
+return url;
+}
+/* Tic periódico: copia desde fichas, refresca la lista de Drive, cruza y vacía la bandeja de salida. */
+async function fotosTic(forzarLista){
+if(fotosTicEnCurso)return;
+fotosTicEnCurso=true;
+try{
+await fotosMigrarDesdeFOTO();
+if(driveRootFolderId&&tokenDriveValido()){
+try{await fotosListaDrive(!!forzarLista);}catch(eL){console.warn('Almacén de fotos: no se pudo leer la lista de FOTO:',eL&&eL.message);}
+}
+await fotosRevisarContraLista();
+var r=await fotosProcesarSalida();
+if(r.subidas)console.log('Almacén de fotos: subidas '+r.subidas+' fotos pendientes.');
+if(r.fallos&&r.quedan)toast('Quedan '+r.quedan+' foto'+(r.quedan===1?'':'s')+' pendiente'+(r.quedan===1?'':'s')+' de subir a Drive. Se volverá a intentar sola.',true);
+}catch(e){console.warn('Almacén de fotos:',e);}
+finally{fotosTicEnCurso=false;}
+}
+var fotosIniciado=false;
+function fotosIniciar(){
+if(fotosIniciado)return;fotosIniciado=true;
+if(!window.indexedDB)return;
+try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(function(){});}catch(e){}
+fotosTic(false);
+fotosTicTimer=setInterval(function(){fotosTic(false);},5*60*1000);
+window.addEventListener('online',function(){setTimeout(function(){fotosTic(false);},3000);});
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')setTimeout(function(){fotosTic(false);},2000);});
+}
+/* Al conectar con Google: la configuración de la carpeta raíz llega un poco después; se espera a que esté. */
+function fotosAlConectar(intento){
+intento=intento||0;
+if(!driveRootFolderId&&intento<10){setTimeout(function(){fotosAlConectar(intento+1);},3000);return;}
+fotosTic(false);
+}
+/* Diagnóstico: bloque «Almacén de fotos» */
+async function fotosPintarDiagnostico(){
+var c=document.getElementById('memFotosAlmacen');if(!c)return;
+try{
+var r=await fotosResumen(),est=null,pers=null;
+try{if(navigator.storage&&navigator.storage.estimate)est=await navigator.storage.estimate();}catch(e){}
+try{if(navigator.storage&&navigator.storage.persisted)pers=await navigator.storage.persisted();}catch(e){}
+var MB=function(x){return (x/1048576).toFixed(1)+' MB';};
+var hace=r.listaFecha?Math.max(0,Math.round((Date.now()-r.listaFecha)/60000)):null;
+var h='<b>Almacén de fotos (nuevo, fotos bajo demanda)</b><p style="font-size:13px;margin:6px 0">'
++'Fotos guardadas en este dispositivo: <b>'+r.n+'</b> ('+MB(r.bytes)+') · pendientes de subir a Drive: <b>'+r.pendientes+'</b> · pendientes de borrar en Drive: <b>'+r.pendBorrar+'</b> · anticuadas (Drive tiene una más nueva): '+r.obsoletas
++'<br>Lista de la carpeta FOTO de Drive: '+(r.lista==null?'todavía no leída (conecta con Google Drive)':'<b>'+r.lista+'</b> fotos, leída hace '+hace+' min')
++(est?'<br>Espacio del navegador usado por la app: '+MB(est.usage||0)+(est.quota?' de '+MB(est.quota):''):'')
++(pers!=null?' · almacenamiento persistente: '+(pers?'sí':'no'):'')+'</p>';
+if(r.huerfanas)h+='<p style="font-size:13px;margin:6px 0;color:#b3402f">'+r.huerfanas+' foto'+(r.huerfanas===1?'':'s')+' de este dispositivo no está'+(r.huerfanas===1?'':'n')+' en Drive. No se suben solas por si alguien las quitó a propósito.</p>';
+h+='<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px">'
++'<button class="ef-btn ghost" type="button" onclick="fotosDiagActualizar()">Actualizar lista de Drive y revisar</button>'
++(r.huerfanas&&!esLector()?'<button class="ef-btn ghost" type="button" onclick="fotosDiagSubirHuerfanas()">Subir a Drive las '+r.huerfanas+' que faltan (no sustituye ninguna)</button>':'')
++(r.pendientes&&!esLector()?'<button class="ef-btn ghost" type="button" onclick="fotosDiagReintentar()">Reintentar ahora las pendientes</button>':'')
++'<button class="ef-btn ghost" type="button" onclick="fotosDiagProbar()">Probar: ver la foto de la persona activa desde el almacén</button>'
++'</div><div id="memFotosPrueba" style="margin-bottom:14px"></div>';
+c.innerHTML=h;
+}catch(e){c.innerHTML='<p style="font-size:13px;color:var(--muted)">Almacén de fotos: no disponible ('+esc(String(e&&e.message||e))+').</p>';}
+}
+async function fotosDiagActualizar(){
+var c=document.getElementById('memFotosAlmacen');if(c)c.insertAdjacentHTML('afterbegin','<p style="font-size:12px;color:var(--muted)">Trabajando…</p>');
+if(!(driveRootFolderId&&tokenDriveValido()))toast('Conecta primero con Google Drive para leer la lista de fotos',true);
+await fotosTic(true);fotosPintarDiagnostico();
+}
+async function fotosDiagReintentar(){
+var r=await fotosProcesarSalida();
+toast(r.quedan?('Subidas: '+r.subidas+'. Siguen pendientes: '+r.quedan+(fotosPuedeSubir()?'':' (conecta con Google Drive)')):'No queda ninguna foto pendiente de subir',!!r.quedan);
+fotosPintarDiagnostico();
+}
+async function fotosDiagSubirHuerfanas(){
+if(esLector())return;
+var meta=await fotosCargarMeta(),ids=Object.keys(meta).filter(function(id){return meta[id].huerfana&&!meta[id].pendiente;});
+if(!ids.length){toast('No hay fotos que falten en Drive');return;}
+if(!(await confirmarApp('Se subirán a la carpeta FOTO de Drive '+ids.length+' fotos que están en este dispositivo y no en Drive. Si alguna ya existe en Drive cuando le toque, no se sustituye.',{titulo:'Subir fotos que faltan',textoAceptar:'Subir',textoCancelar:'Cancelar'})))return;
+var cambios=ids.map(function(id){return Object.assign({},meta[id],{pendiente:true,noSustituir:true});});
+await fotosGuardarMeta(cambios);cambios.forEach(function(x){meta[x.id]=x;});
+await fotosDiagReintentar();
+}
+async function fotosDiagProbar(){
+var c=document.getElementById('memFotosPrueba');if(!c)return;
+if(!cid){c.innerHTML='<p style="font-size:13px;color:var(--muted)">Abre antes la ficha de una persona con foto.</p>';return;}
+c.innerHTML='<p style="font-size:13px;color:var(--muted)">Buscando la foto de '+esc(String(cid))+'…</p>';
+var t=Date.now(),url=null;try{url=await urlFoto(cid);}catch(e){}
+var m=FOTOS_META?FOTOS_META[String(cid)]:null;
+var de=m?(m.origen==='drive'?'descargada de Drive':(m.origen==='nueva'?'puesta en este dispositivo':'copiada de la ficha')):'respaldo (p.FOTO)';
+c.innerHTML=url?'<div style="display:flex;gap:12px;align-items:center"><img src="'+url+'" alt="Foto de la persona activa" style="max-width:120px;max-height:150px;border-radius:8px;border:1px solid var(--border)"><span style="font-size:13px">Persona '+esc(String(cid))+': foto '+de+' en '+(Date.now()-t)+' ms.</span></div>':'<p style="font-size:13px;color:var(--muted)">La persona activa ('+esc(String(cid))+') no tiene foto en el almacén, ni en Drive, ni en la ficha.</p>';
+}
+/* Arranque: cuando las fichas ya están cargadas (cargarInicial pone datosLocalesListos), se espera un poco
+   para no competir con la primera pantalla y se pone en marcha el almacén de fotos. */
+(function fotosEsperarDatos(){
+if(typeof datosLocalesListos!=='undefined'&&datosLocalesListos){setTimeout(fotosIniciar,8000);return;}
+setTimeout(fotosEsperarDatos,3000);
+})();
 /* ===== Detección de "solo las que han cambiado" =====
    Compara la fecha de modificación del archivo de origen (fechaModMs, en
    milisegundos: file.lastModified en carpeta local, o Date.parse(modifiedTime)
@@ -21489,6 +21834,11 @@ function mostrarGuiaCronistaParaImprimir(){
 function confirmLimpiar(){document.getElementById('modalLimpiar').style.display='flex';}
 async function ejecutarLimpiar(){
 if(!(await exigirIdentidadGoogle()))return;
+/* Fotos bajo demanda: el almacén de fotos también se borra; si hay fotos sin subir a Drive, se avisa antes. */
+try{var rfL=await fotosResumen();if(rfL.pendientes&&!(await confirmarApp('Hay '+rfL.pendientes+' foto'+(rfL.pendientes===1?'':'s')+' en este dispositivo pendiente'+(rfL.pendientes===1?'':'s')+' de subir a Drive. Si limpias ahora se perderá'+(rfL.pendientes===1?'':'n')+'. Mejor conecta con Google Drive, espera a que se suban (Herramientas → Diagnóstico de memoria) y limpia después.',{titulo:'Fotos sin subir',textoAceptar:'Limpiar igualmente',textoCancelar:'Cancelar'})))return;}catch(eRF){}
+try{if(fotosDb){fotosDb.close();}}catch(eFC){}
+fotosDb=null;FOTOS_META=null;FOTOS_LISTA=null;fotosUrlCache.forEach(function(u){try{URL.revokeObjectURL(u);}catch(e){}});fotosUrlCache.clear();
+try{indexedDB.deleteDatabase(FOTOS_DB_NOMBRE);}catch(eFD){}
 document.getElementById('modalLimpiar').style.display='none';
 if(db){try{db.close();}catch(e){}}
 db=null;
