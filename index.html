@@ -2178,8 +2178,12 @@ setTimeout(function(){URL.revokeObjectURL(u);},4000);
 }
 
 /* ===== VERSION Y REGISTRO DE CAMBIOS (punto 15) ===== */
-var APP_VERSION = '2026.12.11.1';
+var APP_VERSION = '2026.12.11.2';
 var APP_CHANGELOG = [
+  { version:'2026.12.11.2', fecha:'2026-12-11', cambios:[
+    'Fotos bajo demanda, segundo paso: las pantallas principales (ficha, listas de resultados y selectores, árbol de familia de la ficha, tarjetas del abanico y carrusel de Inicio) ya piden cada foto solo cuando se va a ver, desde el almacén del dispositivo o desde Drive, en lugar de llevarlas todas incrustadas. A simple vista todo se ve igual.',
+    'Al crear un PDF las fotos de las tarjetas se cargan antes de dibujar la página, y al imprimir se cargan todas las que hay en pantalla.'
+  ]},
   { version:'2026.12.11.1', fecha:'2026-12-11', cambios:[
     'Fotos bajo demanda, primer paso (no cambia nada de lo que se ve): las fotos se empiezan a guardar también como archivos en un almacén propio de este dispositivo, aparte de las fichas, y la app lee la lista de la carpeta FOTO de Drive. Es la base para que, en los próximos pasos, cada foto se cargue solo cuando se va a ver y la app ocupe mucha menos memoria.',
     'Fotos pendientes de subir: si al poner una foto en una ficha no hay conexión con Google Drive o la subida falla, la foto queda guardada como «pendiente de subir» y se sube sola al conectar, al volver a la app o cada pocos minutos. Ya no hace falta usar «Guardar las fotos de este ordenador» para eso.',
@@ -4297,6 +4301,8 @@ function nombreArchivoPDFSeguro(base){
 return String(base||'informe').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,80)||'informe';
 }
 function esperarImagenesPDF(cont){
+var pre=(typeof fotosRellenarTodoYEsperar==='function')?fotosRellenarTodoYEsperar(cont):Promise.resolve();
+return pre.then(function(){
 var imgs=cont.querySelectorAll('img');
 if(!imgs.length)return Promise.resolve();
 var promesas=Array.prototype.slice.call(imgs).map(function(img){
@@ -4304,6 +4310,7 @@ if(img.complete)return Promise.resolve();
 return new Promise(function(res){img.onload=res;img.onerror=res;setTimeout(res,3000);});
 });
 return Promise.all(promesas);
+});
 }
 function obtenerAreaPDF(){
 var cont=document.getElementById('pdfArea');
@@ -7362,7 +7369,7 @@ function ini(p){return(p.NOMBRE||'?').charAt(0).toUpperCase();}
 function avatarHTML(p,mini,dibujo){
 var al=isAl(p);
 var cls='ra'+(mini?' mini':'')+' ';
-if(p.FOTO)return '<div class="'+cls+'foto '+(al?'al':'de')+'"><img src="'+p.FOTO.replace(/"/g,'&quot;')+'" alt="" loading="lazy">'+(p.FOTO_RECON?'<span class="foto-recon" title="Imagen reconstruida: no es una fotografía real"><i class="fa-solid fa-wand-magic-sparkles"></i></span>':'')+'</div>';
+if(tieneFotoP(p))return '<div class="'+cls+'foto '+(al?'al':'de')+'"><img'+fotoImgAttrs(p.ID)+' alt="" loading="lazy">'+(p.FOTO_RECON?'<span class="foto-recon" title="Imagen reconstruida: no es una fotografía real"><i class="fa-solid fa-wand-magic-sparkles"></i></span>':'')+'</div>';
 if(dibujo)return '<div class="'+cls+'dib '+(al?'al':'de')+'">'+avatarDibujoSVG(p)+'</div>';
 return '<div class="'+cls+(al?'al':'de')+'">'+ini(p)+'</div>';
 }
@@ -10697,7 +10704,7 @@ return '<svg class="av-dib" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/
 function cajaArbol(per,claseExtra,clicable,rol){
 if(!per)return'<div class="fac-box fac-empty">?</div>';
 var attrs=clicable!==false?' onclick="event.stopPropagation();irAFicha(\''+safeId(per.ID)+'\')"':'';
-var av='<div class="fac-av">'+(per.FOTO?'<img src="'+escAttr(per.FOTO)+'" alt="">':avatarDibujoSVG(per,rol))+'</div>';
+var av='<div class="fac-av">'+(tieneFotoP(per)?'<img'+fotoImgAttrs(per.ID)+' alt="">':avatarDibujoSVG(per,rol))+'</div>';
 return'<div class="fac-box '+(claseExtra||'')+'"'+attrs+' title="'+escAttr(fn(per))+'">'+av+'<span class="fac-nombre">'+esc(fn(per))+'</span><span class="fac-anio">'+esc(textoAniosCajaArbol(per))+'</span></div>';
 }
 function htmlEsquemaArbolFicha(id,p,padreObj,madreObj,abuelos){
@@ -11291,9 +11298,9 @@ var nacTexto=textoNacimientoFicha(p);
 var nacEsEstimado=esAnioEstimado(p)&&!fDate(p.NACD,p.NACM,p.NACA);
 var infoEdad=edadOAlFallecer(p);
 var textoEdadSub=infoEdad?(' ('+infoEdad.edad+' años'+(infoEdad.alFallecer?' al fallecer':'')+(infoEdad.estimado?' \u2248':'')+')'):'';
-h+='<div class="fh"><div style="display:flex;flex-direction:column;align-items:center;gap:6px;flex-shrink:0"><div class="fa '+(al?'al':'de')+(p.FOTO?'':' fa-dib')+'"'+(p.FOTO?' style="padding:0"':'')+'>'+(p.FOTO?'<img src="'+escAttr(p.FOTO)+'" style="width:100%;height:100%;object-fit:contain;border-radius:16px">':avatarDibujoSVG(p))+'</div>'+(tokenDriveValido()&&!haySeccionEditando()?'<button type="button" onclick="iniciarEdicionSeccion(\''+safeId(id)+'\',\'foto\')" title="Editar foto" aria-label="Editar foto" style="display:flex;align-items:center;gap:4px;background:none;border:none;padding:2px 4px;cursor:pointer;color:var(--accent);font-size:11px;font-family:\'Lato\',sans-serif"><i class="fa-solid fa-pen" style="font-size:10px" aria-hidden="true"></i> Editar foto</button>':'')+'</div><div class="ft"><h2 style="color:'+(al?'var(--alive)':'var(--dead)')+'">'+esc(fn(p))+'</h2><div class="sub"><button type="button" class="fic-id" title="Pulsa para copiar el ID" aria-label="Copiar el ID '+escAttr(p.ID)+'" onclick="copiarIdFicha(\''+safeId(p.ID)+'\',this)">ID '+esc(p.ID)+' <i class="fa-regular fa-copy" aria-hidden="true"></i></button>'+(p.SEXO?' · '+esc(p.SEXO):'')+(nacCabecera?' · Nac: '+(nacEsEstimado?'<span class="anocalc-tag">'+esc(nacCabecera)+'</span>':esc(nacCabecera)):'')+(fDate(p.DEFD,p.DEFM,p.DEFA)?' · Def: '+esc(fDate(p.DEFD,p.DEFM,p.DEFA)):'')+'</div></div></div>';
-if(p.FOTO&&p.FOTO_RECON)h+='<div style="font-size:12px;font-weight:700;color:#7a3f6a;margin:-8px 0 12px"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Imagen reconstruida: no es una fotografía real de la persona.</div>';else if(p.FOTO)h+='<div style="font-size:10px;color:var(--muted);margin:-8px 0 12px"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> Algunas fotos están restauradas o coloreadas digitalmente y pueden no ser fieles al original.</div>';
-if(p.FOTO&&p.FOTO_RECON&&p.FOTO_BASE&&PI[p.FOTO_BASE]){
+h+='<div class="fh"><div style="display:flex;flex-direction:column;align-items:center;gap:6px;flex-shrink:0"><div class="fa '+(al?'al':'de')+(tieneFotoP(p)?'':' fa-dib')+'"'+(tieneFotoP(p)?' style="padding:0"':'')+'>'+(tieneFotoP(p)?'<img'+fotoImgAttrs(p.ID)+' style="width:100%;height:100%;object-fit:contain;border-radius:16px">':avatarDibujoSVG(p))+'</div>'+(tokenDriveValido()&&!haySeccionEditando()?'<button type="button" onclick="iniciarEdicionSeccion(\''+safeId(id)+'\',\'foto\')" title="Editar foto" aria-label="Editar foto" style="display:flex;align-items:center;gap:4px;background:none;border:none;padding:2px 4px;cursor:pointer;color:var(--accent);font-size:11px;font-family:\'Lato\',sans-serif"><i class="fa-solid fa-pen" style="font-size:10px" aria-hidden="true"></i> Editar foto</button>':'')+'</div><div class="ft"><h2 style="color:'+(al?'var(--alive)':'var(--dead)')+'">'+esc(fn(p))+'</h2><div class="sub"><button type="button" class="fic-id" title="Pulsa para copiar el ID" aria-label="Copiar el ID '+escAttr(p.ID)+'" onclick="copiarIdFicha(\''+safeId(p.ID)+'\',this)">ID '+esc(p.ID)+' <i class="fa-regular fa-copy" aria-hidden="true"></i></button>'+(p.SEXO?' · '+esc(p.SEXO):'')+(nacCabecera?' · Nac: '+(nacEsEstimado?'<span class="anocalc-tag">'+esc(nacCabecera)+'</span>':esc(nacCabecera)):'')+(fDate(p.DEFD,p.DEFM,p.DEFA)?' · Def: '+esc(fDate(p.DEFD,p.DEFM,p.DEFA)):'')+'</div></div></div>';
+if(tieneFotoP(p)&&p.FOTO_RECON)h+='<div style="font-size:12px;font-weight:700;color:#7a3f6a;margin:-8px 0 12px"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Imagen reconstruida: no es una fotografía real de la persona.</div>';else if(tieneFotoP(p))h+='<div style="font-size:10px;color:var(--muted);margin:-8px 0 12px"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> Algunas fotos están restauradas o coloreadas digitalmente y pueden no ser fieles al original.</div>';
+if(tieneFotoP(p)&&p.FOTO_RECON&&p.FOTO_BASE&&PI[p.FOTO_BASE]){
 var pBase=PI[p.FOTO_BASE];
 if(puedeVerPersona(pBase.ID))h+='<div style="font-size:12px;margin:-8px 0 12px;color:var(--text)"><i class="fa-solid fa-link" aria-hidden="true"></i> Basada en <button type="button" onclick="irAFicha(\''+safeId(pBase.ID)+'\')" style="background:none;border:none;padding:0;font:inherit;font-weight:700;color:var(--accent);text-decoration:underline;cursor:pointer">'+esc(fn(pBase).replace(/\s+/g,' ').trim())+'</button></div>';
 else h+='<div style="font-size:12px;margin:-8px 0 12px;color:var(--muted)"><i class="fa-solid fa-link" aria-hidden="true"></i> Basada en: Persona no visible</div>';
@@ -13024,6 +13031,108 @@ fotosUrlCache.set(id,url);
 while(fotosUrlCache.size>FOTOS_URL_MAX){var k=fotosUrlCache.keys().next().value;try{URL.revokeObjectURL(fotosUrlCache.get(k));}catch(e){}fotosUrlCache.delete(k);}
 return url;
 }
+/* ===== FOTOS BAJO DEMANDA · PASO 1b: pantallas principales =====
+   Las pantallas ya no escriben la foto dentro del HTML: pintan un <img data-foto-id="ID"> con un
+   píxel transparente y este bloque lo rellena con urlFoto(ID) cuando el elemento se va a ver
+   (IntersectionObserver) o, si ya está en la caché de URLs, al instante. Mientras exista p.FOTO,
+   fotoDe() lo usa de respaldo, así que nada se pierde. */
+var FOTO_PIXEL='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+function tieneFotoP(p){return !!(p&&(p.FOTO||p.TIENEFOTO==='Sí'));}
+function fotoSrcSync(id){try{var u=fotosUrlCache.get(String(id));if(u)return u;}catch(e){}return FOTO_PIXEL;}
+function fotoImgAttrs(id){return ' src="'+fotoSrcSync(id)+'" data-foto-id="'+escAttr(String(id))+'"';}
+var fotosRellenoCola=[],fotosRellenoActivos=0,FOTOS_RELLENO_MAX=6,fotosIO=null,fotosMO=null;
+function fotosAsignar(el,url){
+if(!el)return;
+if(el.tagName==='IMG')el.src=url;
+el.setAttribute('data-foto-estado','ok');
+}
+function fotosMarcarVacia(el){
+if(!el)return;
+el.setAttribute('data-foto-estado','vacia');
+if(el.tagName==='IMG')el.style.visibility='hidden';
+}
+function fotosEncolar(el){
+if(!el||el.getAttribute('data-foto-estado')==='cola'||el.getAttribute('data-foto-estado')==='ok')return;
+el.setAttribute('data-foto-estado','cola');
+fotosRellenoCola.push(el);
+fotosRellenoSiguiente();
+}
+function fotosRellenoSiguiente(){
+while(fotosRellenoActivos<FOTOS_RELLENO_MAX&&fotosRellenoCola.length){
+var el=fotosRellenoCola.pop(); /* los últimos en pintarse son los que se ven */
+if(!el.isConnected){el.removeAttribute('data-foto-estado');continue;}
+(function(el){
+fotosRellenoActivos++;
+var id=el.getAttribute('data-foto-id');
+urlFoto(id).then(function(u){if(u)fotosAsignar(el,u);else fotosMarcarVacia(el);}).catch(function(){fotosMarcarVacia(el);}).then(function(){fotosRellenoActivos--;fotosRellenoSiguiente();});
+})(el);
+}
+}
+function fotosVigilar(el){
+if(!el||el.getAttribute('data-foto-estado'))return;
+var id=el.getAttribute('data-foto-id');
+var u=null;try{u=fotosUrlCache.get(String(id));}catch(e){}
+if(u){fotosAsignar(el,u);return;}
+el.setAttribute('data-foto-estado','espera');
+if(fotosIO)fotosIO.observe(el);else fotosEncolar(el);
+}
+function fotosRellenar(raiz){
+raiz=raiz||document;
+if(raiz.nodeType!==1&&raiz.nodeType!==9)return;
+if(raiz.nodeType===1&&raiz.hasAttribute('data-foto-id'))fotosVigilar(raiz);
+var l=raiz.querySelectorAll?raiz.querySelectorAll('[data-foto-id]'):[];
+for(var i=0;i<l.length;i++)fotosVigilar(l[i]);
+}
+/* Rellena ya (sin esperar a que se vean) todas las fotos de un contenedor y espera a que terminen: PDF e impresión. */
+function fotosRellenarTodoYEsperar(raiz){
+var l=(raiz&&raiz.querySelectorAll)?Array.prototype.slice.call(raiz.querySelectorAll('[data-foto-id]')):[];
+return Promise.all(l.map(function(el){
+if(el.getAttribute('data-foto-estado')==='ok')return Promise.resolve();
+try{if(fotosIO)fotosIO.unobserve(el);}catch(e){}
+el.setAttribute('data-foto-estado','cola');
+return urlFoto(el.getAttribute('data-foto-id')).then(function(u){if(u)fotosAsignar(el,u);else fotosMarcarVacia(el);}).catch(function(){fotosMarcarVacia(el);});
+}));
+}
+function fotosReintentarVacias(){
+var l=document.querySelectorAll('[data-foto-estado="vacia"]');
+for(var i=0;i<l.length;i++){l[i].removeAttribute('data-foto-estado');l[i].style.visibility='';fotosVigilar(l[i]);}
+}
+function fotosObservar(){
+if(fotosMO||!window.MutationObserver||!document.body)return;
+if(window.IntersectionObserver){
+fotosIO=new IntersectionObserver(function(es){
+es.forEach(function(e){if(e.isIntersecting){try{fotosIO.unobserve(e.target);}catch(x){}fotosEncolar(e.target);}});
+},{rootMargin:'400px'});
+}
+fotosMO=new MutationObserver(function(ms){
+for(var i=0;i<ms.length;i++){var a=ms[i].addedNodes;for(var j=0;j<a.length;j++){if(a[j].nodeType===1)fotosRellenar(a[j]);}}
+});
+fotosMO.observe(document.body,{childList:true,subtree:true});
+fotosRellenar(document.body);
+window.addEventListener('beforeprint',function(){
+var l=document.querySelectorAll('[data-foto-id]');
+for(var i=0;i<l.length;i++){var st=l[i].getAttribute('data-foto-estado');if(st==='espera'){try{if(fotosIO)fotosIO.unobserve(l[i]);}catch(e){}fotosEncolar(l[i]);}}
+});
+}
+if(document.body)fotosObservar();else document.addEventListener('DOMContentLoaded',fotosObservar);
+/* Fondo del carrusel de Inicio: pone la foto en --img-url cuando esté lista y prepara las siguientes. */
+var carruselSaltos=0;
+function fotoFondoCarrusel(el,persona){
+if(!el||!persona)return;
+var id=String(persona.ID);
+el.dataset.fotoReq=id;
+var u=null;try{u=fotosUrlCache.get(id);}catch(e){}
+if(u){el.style.setProperty('--img-url','url("'+u+'")');carruselSaltos=0;}
+else{
+el.style.setProperty('--img-url','none');
+urlFoto(id).then(function(u2){
+if(el.dataset.fotoReq!==id)return;
+if(u2){el.style.setProperty('--img-url','url("'+u2+'")');carruselSaltos=0;}
+else if(heroCarruselActivo&&carruselSaltos<5){carruselSaltos++;setTimeout(function(){if(el.dataset.fotoReq===id&&typeof avanzarCarruselHero==='function')avanzarCarruselHero();},60);}
+}).catch(function(){});
+}
+try{for(var k=1;k<=2;k++){var sig=heroCarruselPool[(heroCarruselIdx+k)%heroCarruselPool.length];if(sig&&String(sig.ID)!==id)urlFoto(sig.ID).catch(function(){});}}catch(e){}
+}
 /* Tic periódico: copia desde fichas, refresca la lista de Drive, cruza y vacía la bandeja de salida. */
 async function fotosTic(forzarLista){
 if(fotosTicEnCurso)return;
@@ -13055,6 +13164,7 @@ function fotosAlConectar(intento){
 intento=intento||0;
 if(!driveRootFolderId&&intento<10){setTimeout(function(){fotosAlConectar(intento+1);},3000);return;}
 fotosTic(false);
+setTimeout(fotosReintentarVacias,5000);
 }
 /* Diagnóstico: bloque «Almacén de fotos» */
 async function fotosPintarDiagnostico(){
@@ -18833,7 +18943,7 @@ pop.className='fan-card-popover';
 var y=pdAnioTexto(p);
 var dy=(!isAl(p)&&p.DEFA)?String(p.DEFA):'';
 var dates=y?(dy?(y+' \u2013 '+dy):y):(dy?('? \u2013 '+dy):'');
-var photoHtml=p.FOTO?'<img class="pc-photo" style="width:46px;height:46px;border-radius:6px;object-fit:cover" src="'+escAttr(p.FOTO)+'" loading="lazy" decoding="async">':'<div class="pc-photo pc-photo-empty" style="width:46px;height:46px;border-radius:6px"><i class="fa-solid '+(p.SEXO==='Mujer'||p.SEXO==='F'?'fa-person-dress':'fa-person')+'"></i></div>';
+var photoHtml=tieneFotoP(p)?'<img class="pc-photo" style="width:46px;height:46px;border-radius:6px;object-fit:cover"'+fotoImgAttrs(p.ID)+' loading="lazy" decoding="async">':'<div class="pc-photo pc-photo-empty" style="width:46px;height:46px;border-radius:6px"><i class="fa-solid '+(p.SEXO==='Mujer'||p.SEXO==='F'?'fa-person-dress':'fa-person')+'"></i></div>';
 pop.innerHTML='<div style="display:flex;gap:10px;align-items:center;margin-bottom:8px">'+photoHtml+'<div style="min-width:0;flex:1"><div style="font-weight:700;font-size:13px;line-height:1.2;color:var(--text);word-break:break-word">'+esc(fn(p))+'</div>'+(dates?'<div style="font-size:11px;color:var(--muted);margin-top:2px">'+esc(dates)+'</div>':'')+(p.LUGARNAC?'<div style="font-size:10px;color:var(--muted);font-style:italic;margin-top:1px"><i class="fa-solid fa-location-dot" style="font-size:8px;margin-right:2px;opacity:.7"></i>'+esc(p.LUGARNAC)+'</div>':'')+'</div><button type="button" class="ef-nbtn" style="align-self:flex-start;font-size:14px" onclick="document.getElementById(\'fanPopover\').remove()">\u00d7</button></div><div style="display:flex;gap:6px;margin-top:10px"><button type="button" class="tree-tool" style="flex:1;padding:6px 8px;font-size:11px" onclick="document.getElementById(\'fanPopover\').remove();selP(\''+safeId(id)+'\')"><i class="fa-solid fa-sitemap"></i> Ver \u00e1rbol</button><button type="button" class="tree-tool" style="flex:1;padding:6px 8px;font-size:11px" onclick="document.getElementById(\'fanPopover\').remove();abrirFichaDesdeArbol(\''+safeId(id)+'\')"><i class="fa-solid fa-id-card"></i> Ver ficha</button></div>';
 var viewport=document.getElementById('arbViewport')||document.querySelector('.tc');
 if(viewport){
@@ -18984,7 +19094,7 @@ if(!sinLineaFamilia){
 if(pp.PADRE&&PI[pp.PADRE])attrs+=` data-father="${esc(pp.PADRE)}"`;
 if(pp.MADRE&&PI[pp.MADRE])attrs+=` data-mother="${esc(pp.MADRE)}"`;
 }
-var photo=pp.FOTO?`<img class="pc-photo" src="${escAttr(pp.FOTO)}" alt="Foto de ${escAttr(fullName(pp))}" loading="lazy" decoding="async">`:`<div class="pc-photo pc-photo-empty"><i class="fa-solid ${sexClass==='female'?'fa-person-dress':'fa-person'}"></i></div>`;
+var photo=tieneFotoP(pp)?`<img class="pc-photo"${fotoImgAttrs(pp.ID)} alt="Foto de ${escAttr(fullName(pp))}" loading="lazy" decoding="async">`:`<div class="pc-photo pc-photo-empty"><i class="fa-solid ${sexClass==='female'?'fa-person-dress':'fa-person'}"></i></div>`;
 return `<div class="pedigree-card ${extraClass||""} ${sexClass} ${aliveClass}" ${attrs} onclick="selP('${safeId(pp.ID)}')">${photo}<div class="pc-text"><div class="pc-name">${fullName(pp)}</div>${yearsTxt?`<div class="pc-year${yearEstimado?" anocalc-tag":""}" ${yearEstimado?'title="Año estimado automáticamente (ANOCALC), no es un dato real"':''}>${esc(yearsTxt)}</div>`:""}${placeTxt?`<div class="pc-place" title="${escAttr(placeTxt)}"><i class="fa-solid fa-location-dot" style="font-size:8px;margin-right:2px;opacity:.7"></i>${esc(placeTxt)}</div>`:""}</div><button type="button" class="pc-open" title="Abrir ficha" aria-label="Abrir ficha de ${escAttr(fullName(pp))}" onclick="event.stopPropagation();abrirFichaDesdeArbol('${safeId(pp.ID)}')"><i class="fa-solid fa-id-card"></i></button></div>`;
 }
 
@@ -23582,14 +23692,23 @@ if(nombrePadre&&nombreMadre)return etiqueta+' de '+nombrePadre+' y de '+nombreMa
 return etiqueta+' de '+(nombrePadre||nombreMadre);
 }
 function guardarCacheCarruselHero(persona){
-if(!persona||!persona.FOTO)return;
+if(!persona||!tieneFotoP(persona))return;
 var nombre=(String(persona.NOMBRE||'')+' '+String(persona.APELLIDO1||'')+' '+String(persona.APELLIDO2||'')).replace(/\s+/g,' ').trim();
 if(!nombre)return;
+var datos={id:persona.ID,nombre:nombre,anio:pdAnioTexto(persona),padres:textoPadresCarrusel(persona)};
+function fin(dataUrl){
+if(!dataUrl)return;
 try{
-var payload=JSON.stringify({id:persona.ID,nombre:nombre,foto:persona.FOTO,anio:pdAnioTexto(persona),padres:textoPadresCarrusel(persona)});
+var payload=JSON.stringify({id:datos.id,nombre:datos.nombre,foto:dataUrl,anio:datos.anio,padres:datos.padres});
 if(payload.length>3500000)return;
 localStorage.setItem(HERO_CARRUSEL_CACHE_LS_KEY,payload);
 }catch(e){/* localStorage lleno o no disponible: solo se pierde la mejora visual, nada más */}
+}
+if(persona.FOTO){fin(persona.FOTO);return;}
+fotoDe(persona.ID).then(function(b){
+if(!b)return;
+var r=new FileReader();r.onload=function(){fin(r.result);};r.readAsDataURL(b);
+}).catch(function(){});
 }
 function leerCacheCarruselHero(){
 try{
@@ -23629,7 +23748,7 @@ if(anioTxt)anioTxt.textContent=cache.anio||'';
 function construirPoolCarruselHero(excluirVistos){
 var anioActual=new Date().getFullYear();
 var pool=D.filter(function(p){
-if(!p.FOTO)return false;
+if(!tieneFotoP(p))return false;
 if(!puedeVerPersona(p.ID))return false;
 if(excluirVistos&&heroCarruselVistos[p.ID])return false;
 if(!isAl(p)){
@@ -23660,7 +23779,7 @@ var saliente=a&&a.classList.contains('on')?a:(b&&b.classList.contains('on')?b:nu
 var entrante=saliente===a?b:a;
 if(!entrante){toast('No se pudo actualizar el carrusel',true);return;}
 var personaActual=heroCarruselPool[heroCarruselIdx];
-entrante.style.setProperty('--img-url','url("'+personaActual.FOTO+'")');
+fotoFondoCarrusel(entrante,personaActual);
 entrante.dataset.personId=personaActual.ID;
 if(saliente)saliente.classList.remove('on');
 requestAnimationFrame(function(){entrante.classList.add('on');});
@@ -23738,7 +23857,7 @@ if(!a||!b)return;
 var saliente=a.classList.contains('on')?a:(b.classList.contains('on')?b:null);
 var entrante=saliente===a?b:a;
 var personaActual=heroCarruselPool[heroCarruselIdx];
-entrante.style.setProperty('--img-url','url("'+personaActual.FOTO+'")');
+fotoFondoCarrusel(entrante,personaActual);
 entrante.dataset.personId=personaActual.ID;
 if(saliente)saliente.classList.remove('on');
 requestAnimationFrame(function(){entrante.classList.add('on');});
@@ -23762,7 +23881,7 @@ heroCarruselActivo=true;
 var a=document.getElementById('heroCarouselA'),b=document.getElementById('heroCarouselB');
 if(a&&!a.classList.contains('on')&&!b.classList.contains('on')){
 var personaActual=heroCarruselPool[heroCarruselIdx];
-a.style.setProperty('--img-url','url("'+personaActual.FOTO+'")');
+fotoFondoCarrusel(a,personaActual);
 a.dataset.personId=personaActual.ID;
 requestAnimationFrame(function(){a.classList.add('on');});
 escribirNombreCarrusel(personaActual);
