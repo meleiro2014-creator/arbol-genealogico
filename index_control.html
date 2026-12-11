@@ -120,9 +120,12 @@ main{max-width:1100px;margin:0 auto;padding:0 16px 40px}
       <dt>Sesión de Google</dt><dd id="dSesion">—</dd>
       <dt>Reconexión al llegar</dt><dd id="dRecon">—</dd>
       <dt>Base local (IndexedDB)</dt><dd id="dBase">—</dd>
+      <dt>Árbol en memoria</dt><dd id="dArbol">no cargado (se carga solo cuando una herramienta lo necesita)</dd>
+      <dt>Visibles con tu perfil</dt><dd id="dVisibles">—</dd>
+      <dt>Memoria de la pestaña</dt><dd id="dMem">—</dd>
       <dt>Versiones</dt><dd id="dVer">—</dd>
     </dl>
-    <div class="acc"><button class="btn sec" type="button" onclick="copiarInforme()">Copiar este informe</button></div>
+    <div class="acc"><button class="btn sec" type="button" id="btnArbol" onclick="cargarArbolControl(true)">Probar: cargar el árbol</button><button class="btn sec" type="button" onclick="copiarInforme()">Copiar este informe</button></div>
   </details>
 </main>
 
@@ -133,12 +136,12 @@ main{max-width:1100px;margin:0 auto;padding:0 16px 40px}
 
 <div class="toast-c" id="toastC" role="status" aria-live="polite" aria-atomic="false"></div>
 
-<script src="nucleo.js?v=2026.12.11.8" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index_control.html y recarga la página.')"></script>
+<script src="nucleo.js?v=2026.12.11.9" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index_control.html y recarga la página.')"></script>
 <script>
-/* ===== index_control.html — paso 5a (v2026.12.11.8) =====
+/* ===== index_control.html — paso 5a (v2026.12.11.9) =====
    Panel de control para Cronista y Archivero. Comparte nucleo.js con index.html.
    Esta página NO carga el árbol: solo comprueba el perfil y la sesión. */
-var APP_VERSION='2026.12.11.8';
+var APP_VERSION='2026.12.11.9';
 if(typeof NUCLEO_VERSION==='undefined'||NUCLEO_VERSION!==APP_VERSION)console.warn('nucleo.js no coincide con index_control.html:',typeof NUCLEO_VERSION==='undefined'?'(sin cargar)':NUCLEO_VERSION,'≠',APP_VERSION);
 
 /* Variables de datos que nucleo.js espera (en index.html están en la línea grande «var DB,ST,BK,CFG,…»). */
@@ -199,13 +202,14 @@ function pintarDiagnostico(){
   var vivo=tokenDriveValido();
   $('#dSesion').textContent=vivo?'viva, caduca en '+Math.max(0,Math.round((driveTokenExpira-Date.now())/60000))+' min':'no conectada';
   $('#dRecon').textContent=reconEstado+(reconMs!=null?' ('+reconMs+' ms)':'');
+  $('#dMem').textContent=arbolInfo?memoriaTexto():memoriaTexto();
   $('#dVer').textContent='control '+APP_VERSION+' · núcleo '+(typeof NUCLEO_VERSION!=='undefined'?NUCLEO_VERSION:'sin cargar');
 }
 function copiarInforme(){
   pintarDiagnostico();
   var txt='Informe de sesión (index_control '+APP_VERSION+')\n'+
     'Perfil: '+$('#dPerfil').textContent+'\nCuenta: '+$('#dCuenta').textContent+'\nSesión de Google: '+$('#dSesion').textContent+
-    '\nReconexión al llegar: '+$('#dRecon').textContent+'\nBase local: '+$('#dBase').textContent+'\nNavegador: '+navigator.userAgent;
+    '\nReconexión al llegar: '+$('#dRecon').textContent+'\nBase local: '+$('#dBase').textContent+'\nÁrbol en memoria: '+$('#dArbol').textContent+'\nVisibles con tu perfil: '+$('#dVisibles').textContent+'\nMemoria de la pestaña: '+$('#dMem').textContent+'\nNavegador: '+navigator.userAgent;
   if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(txt).then(function(){toast('Informe copiado');},function(){toast('No se pudo copiar',true);});
   else toast('Tu navegador no permite copiar desde aquí',true);
 }
@@ -234,6 +238,37 @@ function reconexionSilenciosa(){
       clearInterval(espera);reconMs=Date.now()-t1;reconEstado='❌ Google Identity Services no cargó (¿sin conexión?)';pintarDiagnostico();
     }
   },200);
+}
+
+
+/* ===== Árbol local (paso 5b-1) =====
+   Las herramientas que lo necesiten llaman a cargarArbolControl(): lee la base local del Libro (IndexedDB) igual que index.html
+   (oDB → lAll → bIdx). Solo se carga una vez por visita. Las fotos NO van en memoria: se piden por ID (urlFoto). */
+var arbolPromesa=null,arbolInfo=null;
+function memoriaTexto(){
+  var m=performance&&performance.memory;
+  return m?('JS: '+(m.usedJSHeapSize/1048576).toFixed(0)+' MB usados de '+(m.jsHeapSizeLimit/1048576).toFixed(0)+' MB'):'el navegador no la mide';
+}
+function cargarArbolControl(desdeBoton){
+  if(arbolPromesa)return arbolPromesa;
+  var b=$('#btnArbol');if(b)b.disabled=true;
+  $('#dArbol').textContent='cargando…';
+  var t0=Date.now();
+  arbolPromesa=oDB().then(function(){return lAll();}).then(function(data){
+    D=data;bIdx(data);
+    var t1=Date.now(),vis=0;
+    for(var i=0;i<D.length;i++){try{if(puedeVerPersona(D[i].ID))vis++;}catch(e){}}
+    arbolInfo={fichas:D.length,visibles:vis,msCarga:t1-t0,msVis:Date.now()-t1};
+    $('#dArbol').textContent=D.length.toLocaleString('es-ES')+' fichas cargadas en '+arbolInfo.msCarga+' ms';
+    $('#dVisibles').textContent=vis.toLocaleString('es-ES')+' (calculado en '+arbolInfo.msVis+' ms)';
+    $('#dMem').textContent=memoriaTexto();
+    return arbolInfo;
+  }).catch(function(e){
+    arbolPromesa=null;if(b)b.disabled=false;
+    $('#dArbol').textContent='error: '+(e&&e.message?e.message:e);
+    throw e;
+  });
+  return arbolPromesa;
 }
 
 function volverAlLibro(){location.href='index.html';}
