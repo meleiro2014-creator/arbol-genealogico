@@ -2,6 +2,12 @@
    Se carga solo al abrirlo desde index.html (cargarNovedades()). Script clásico, no módulo.
    Publicar siempre junto con index.html. */
 var APP_CHANGELOG = [
+  { version:'2026.12.11.11', fecha:'2026-12-11', cambios:[
+    'El Registro de cambios ya funciona también en la página de control (mosaico «Registro de cambios»): las mismas listas de pendientes e historial, dar conformidad (uno a uno o todos), rechazar, eliminar registros y sincronizar con Drive. Al dar conformidad se ofrece, como en el Libro, publicar el árbol oficial.',
+    'El mosaico muestra la cifra de cambios pendientes en cuanto la página de control conecta con Google.',
+    'Desde el Registro de cambios de la página de control, «Ver persona» y «Fichas A | B» vuelven al Libro con esa ficha (o las dos fichas) ya abiertas.',
+    'En el Libro, el Registro de cambios sigue disponible igual que antes mientras se comprueba que todo funciona en el panel de control.'
+  ]},
   { version:'2026.12.11.10', fecha:'2026-12-11', cambios:[
     'Informes y pósters ya funcionan también en la página de control (mosaico «Informes y pósters»): los mismos informes en PDF o para imprimir, y los pósters mejorado, vertical, con olivo y cuadro de familia. Al abrirlo se carga el árbol una sola vez.',
     'Al pulsar «Control» en Inicio, la persona que tenías activa llega ya elegida a Informes.',
