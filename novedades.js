@@ -2,6 +2,9 @@
    Se carga solo al abrirlo desde index.html (cargarNovedades()). Script clásico, no módulo.
    Publicar siempre junto con index.html. */
 var APP_CHANGELOG = [
+  { version:'2026.12.11.13', fecha:'2026-12-11', cambios:[
+    'En el Gestor de datos de la página de control, las fusiones elegidas en Duplicados, Cónyuges con nombres parecidos y Ramas duplicadas se pueden descargar como «archivo de cambios» (botón «Generar archivo de cambios», junto a «Aplicar selección»). No se toca ninguna ficha: el archivo se revisa y se aplica después con «Importar archivo de cambios». La foto de la ficha eliminada no viaja en el archivo; el aviso previo lo indica.'
+  ]},
   { version:'2026.12.11.12', fecha:'2026-12-11', cambios:[
     'El Gestor de datos ya funciona también en la página de control (mosaico «Gestor de datos»): las mismas categorías, visados de los Cronistas, correcciones, fusiones, lugares, apellidos y años estimados. Al abrirlo se carga el árbol una sola vez por visita.',
     'Desde el Gestor de la página de control, «Ver ficha» abre la ficha en otra ventana del Libro (si ya está abierta, solo cambia de persona). Lo que guardes en esa ventana vuelve solo al Gestor, que se recalcula sin recargar; y lo que corrija el Gestor se ve en la ventana de ficha.',
