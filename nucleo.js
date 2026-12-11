@@ -3,7 +3,7 @@
    almacén de fotos bajo demanda y constructor del prompt de Gemini (GEM_*).
    Script CLÁSICO (no módulo): todo queda en el ámbito global, igual que cuando estaba en index.html.
    Se carga antes del script principal de index.html. Publicar siempre junto con index.html. */
-var NUCLEO_VERSION='2026.12.11.13';
+var NUCLEO_VERSION='2026.12.11.21';
 var DEFAULT_DRIVE_ROOT_FOLDER_ID='1PHLIt4B755m-r0XzEyAC-EU8h4bjSs_6';
 async function frasesCargarDrive(forzar){
 if(FRASES.cargando)return;
@@ -2612,4 +2612,95 @@ c.put(e);
 }
 tx.oncomplete=function(){datosAvisarOtrasPaginas(idsUnicos,false);res(idsUnicos.length);};tx.onerror=function(){rej(tx.error);};
 });
+}
+
+/* ===== PASO 7f: carpetas de Drive que usan las dos páginas (movidas tal cual desde index.html) =====
+   nucleo.js ya llamaba a obtenerCarpetaFotoId() y a otras sin declararlas (solo estaban en index.html). */
+var driveFirmasFolderId=null;
+var CONEXIONES_ARCHIVO_ANTIGUO='conexiones.json';
+
+/* ========== APORTACIONES (colaborativo con seguridad) ==========
+   Cualquier perfil (también el Guardián) puede enviar fotos o documentos con un comentario. No
+   van a DOCUMENTOS (que sigue siendo de solo lectura para el Guardián) sino a una carpeta
+   aparte, APORTACIONES (hermana de DATOS), igual que CONEXIONES: ahí todos tienen permiso
+   de editor y en ningún otro sitio. Cada envío son dos archivos, el original y un .json con
+   sus metadatos (mismo formato que los demás documentos, más quién lo envía y el comentario).
+   El Archivero los revisa en Herramientas → Aportaciones recibidas, elige a qué persona
+   corresponde y los PASA a DOCUMENTOS/<ID> con su ficha de metadatos. Pasar es COPIAR (la
+   copia queda a nombre del Archivero) y después retirar el original de APORTACIONES:
+   si Drive no deja retirarlo (es de quien lo envió), el .json se marca como «pasada» y
+   desaparece de la bandeja igualmente. */
+var DRIVE_APORTACIONES_FOLDER_NOMBRE='APORTACIONES';
+async function obtenerCarpetaAportacionesId(crear){
+if(driveAportacionesFolderId)return driveAportacionesFolderId;
+if(!driveRootFolderId)return null;
+var q="'"+driveRootFolderId+"' in parents and name='"+DRIVE_APORTACIONES_FOLDER_NOMBRE+"' and mimeType='application/vnd.google-apps.folder' and trashed=false";
+var r=await fetch('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(q)+'&fields=files(id,name)&spaces=drive',{headers:{Authorization:'Bearer '+driveAccessToken}});
+if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+var d=await r.json();
+if(d.files&&d.files.length){driveAportacionesFolderId=d.files[0].id;return driveAportacionesFolderId;}
+if(!crear)return null;
+var rc=await fetch('https://www.googleapis.com/drive/v3/files',{method:'POST',headers:{Authorization:'Bearer '+driveAccessToken,'Content-Type':'application/json'},body:JSON.stringify({name:DRIVE_APORTACIONES_FOLDER_NOMBRE,parents:[driveRootFolderId],mimeType:'application/vnd.google-apps.folder'})});
+if(rc.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+if(!rc.ok)throw new Error('Drive respondió '+rc.status+' al crear la carpeta '+DRIVE_APORTACIONES_FOLDER_NOMBRE);
+var dc=await rc.json();
+driveAportacionesFolderId=dc.id;
+return driveAportacionesFolderId;
+}
+/* carpeta DOCUMENTOS/BASURA, para mover en vez de esconder los archivos "eliminados" */
+/* obtenerCarpetaDocumentosId(crear): localiza la carpeta "DOCUMENTOS" dentro de la
+carpeta raíz configurada. Si crear=true y no existe, la crea (necesario para poder
+subir el primer documento de toda la base sin tener que crearla a mano en Drive). */
+async function obtenerCarpetaDocumentosId(crear){
+if(driveDocumentosFolderId)return driveDocumentosFolderId;
+var q="'"+driveRootFolderId+"' in parents and name='DOCUMENTOS' and mimeType='application/vnd.google-apps.folder' and trashed=false";
+var r=await fetch('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(q)+'&fields=files(id,name)&spaces=drive',{headers:{Authorization:'Bearer '+driveAccessToken}});
+if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+var d=await r.json();
+if(d.files&&d.files.length){driveDocumentosFolderId=d.files[0].id;return driveDocumentosFolderId;}
+if(!crear)return null;
+var rc=await fetch('https://www.googleapis.com/drive/v3/files',{method:'POST',headers:{Authorization:'Bearer '+driveAccessToken,'Content-Type':'application/json'},body:JSON.stringify({name:'DOCUMENTOS',parents:[driveRootFolderId],mimeType:'application/vnd.google-apps.folder'})});
+if(rc.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+if(!rc.ok)throw new Error('Drive respondió '+rc.status+' al crear la carpeta DOCUMENTOS');
+var dc=await rc.json();
+driveDocumentosFolderId=dc.id;
+return driveDocumentosFolderId;
+}
+/* ===== SINCRONIZACION AUTOMATICA DE FOTOS INDIVIDUALES CON DRIVE =====
+   Cuando se guarda una ficha con una foto nueva (o quitada) desde el formulario de
+   edición, se intenta reflejar el cambio en la carpeta FOTO de Drive (mismo nombre
+   de archivo que usa la importación masiva: "<ID>.jpg"), ademas de guardarla en
+   IndexedDB como hasta ahora. Es un "mejor esfuerzo" en segundo plano: si Drive no
+   esta configurado o la sesión ha caducado, no bloquea ni interrumpe el guardado
+   local, igual que el resto de sincronizaciones en segundo plano de la aplicación. */
+async function obtenerCarpetaFotoId(crearSiNoExiste){
+if(driveFotoFolderId)return driveFotoFolderId;
+var q="'"+driveRootFolderId+"' in parents and name='FOTO' and mimeType='application/vnd.google-apps.folder' and trashed=false";
+var r=await fetch('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(q)+'&fields=files(id,name)&spaces=drive',{headers:{Authorization:'Bearer '+driveAccessToken}});
+if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+var d=await r.json();
+if(d.files&&d.files.length){driveFotoFolderId=d.files[0].id;return driveFotoFolderId;}
+if(!crearSiNoExiste)return null;
+var rc=await fetch('https://www.googleapis.com/drive/v3/files',{method:'POST',headers:{Authorization:'Bearer '+driveAccessToken,'Content-Type':'application/json'},body:JSON.stringify({name:'FOTO',parents:[driveRootFolderId],mimeType:'application/vnd.google-apps.folder'})});
+if(rc.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+if(!rc.ok)throw new Error('Drive respondio '+rc.status+' al crear la carpeta FOTO');
+var dc=await rc.json();
+driveFotoFolderId=dc.id;
+return driveFotoFolderId;
+}
+async function obtenerCarpetaFirmasId(crear){
+if(driveFirmasFolderId)return driveFirmasFolderId;
+var q="'"+driveRootFolderId+"' in parents and name='FIRMAS' and mimeType='application/vnd.google-apps.folder' and trashed=false";
+var r=await fetch('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(q)+'&fields=files(id,name)&spaces=drive',{headers:{Authorization:'Bearer '+driveAccessToken}});
+if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+if(!r.ok)throw new Error('Drive respondió '+r.status);
+var d=await r.json();
+if(d.files&&d.files.length){driveFirmasFolderId=d.files[0].id;return driveFirmasFolderId;}
+if(!crear)return null;
+var rc=await fetch('https://www.googleapis.com/drive/v3/files',{method:'POST',headers:{Authorization:'Bearer '+driveAccessToken,'Content-Type':'application/json'},body:JSON.stringify({name:'FIRMAS',parents:[driveRootFolderId],mimeType:'application/vnd.google-apps.folder'})});
+if(rc.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+if(!rc.ok)throw new Error('Drive respondió '+rc.status+' al crear la carpeta FIRMAS');
+var dc=await rc.json();
+driveFirmasFolderId=dc.id;
+return driveFirmasFolderId;
 }
