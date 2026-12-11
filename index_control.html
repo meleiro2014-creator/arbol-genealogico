@@ -94,7 +94,7 @@ html[data-tema="relieve"] .ef-btn.save{color:#1E2410}
 html[data-tema="muelle"]{--dead:#6F95A6;--alive:#86CBE3}
 html[data-tema="relieve"]{--dead:#9C8C7C;--alive:#A4B3BB}
 /* index.html pone margin:0 y padding:0 a todo; aquí solo dentro de Informes, sin especificidad (:where) para no pisar ninguna clase. */
-:where(#vistaInf,#printArea,#pdfArea,.modal-inf,#vistaCam,#progresoAccionWrap,#modalConfirmApp) *{margin:0;padding:0}
+:where(#vistaInf,#printArea,#pdfArea,.modal-inf,#vistaCam,#vistaGes,#modalPromptLimpiezaIA,#progresoAccionWrap,#modalConfirmApp) *{margin:0;padding:0}
 :where(#vistaInf) h1,:where(#vistaInf) h2,:where(#vistaInf) h3,:where(.modal-inf) h2{font-family:'Cinzel',serif}
 #vistaInf{max-width:1100px;margin:0 auto;padding:16px}
 #vistaInf .migas{margin-bottom:0}
@@ -234,6 +234,67 @@ html[data-tema="relieve"] .ef-btn.ghost:hover{color:var(--accent)}
 @media print{.print-area{position:static!important;left:auto!important}}
 @media print{@page{size:landscape}body{background:#fff}body::before{display:none}}
 </style>
+<!-- ===== Paso 6a: reglas de index.html que usa el Gestor de datos (copiadas tal cual; sin las del modo dividido) ===== -->
+<style id="estilosGestor">
+.herr-section{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin:16px 4px 4px;padding-top:12px;border-top:1px solid var(--border)}
+.herr-section:first-child{margin-top:0;padding-top:0;border-top:0}
+.inc-row{display:flex;gap:10px;align-items:flex-start;margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid var(--border)}
+.inc-row:last-child{border-bottom:0;margin-bottom:0;padding-bottom:0}
+.inc-icon{width:28px;height:28px;border-radius:50%;background:rgba(196,101,58,.1);color:var(--accent);display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:12px}
+.inc-msg{flex:1;font-size:12px;line-height:1.5;color:var(--text)}
+.inc-tag{display:inline-block;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--accent);margin-bottom:2px}
+.inc-actions{margin-top:6px;display:flex;gap:6px;flex-wrap:wrap}
+.ges-visado{display:flex;flex-direction:column;align-items:center;gap:2px;flex-shrink:0;padding:4px 7px;border:1px solid var(--border);border-radius:8px;background:var(--card);font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);cursor:pointer}
+.ges-visado input{width:18px;height:18px;margin:0;accent-color:#1e8449;cursor:pointer}
+.ges-visado.on{color:#1e8449;border-color:#1e8449}
+.ges-cat.ges-solo-lectura .ges-masiva{display:none}
+.ges-cat.ges-solo-lectura .inc-actions button:not([onclick*="abrirFichaEnPestana"]){display:none}
+.ges-resumen{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;margin-top:14px;font-size:12px;color:var(--muted)}
+.ges-pill{background:var(--card);border:1px solid var(--border);border-radius:999px;padding:4px 12px;font-weight:700}
+.ges-ok{max-width:640px;margin:20px auto;background:rgba(90,138,60,.08);border:2px solid var(--green);color:var(--green);border-radius:14px;padding:22px;font-size:14px;font-weight:700;display:flex;gap:12px;align-items:center;justify-content:center}
+.ges-cat{background:var(--card);border:1px solid var(--border);border-left-width:5px;border-radius:14px;margin:0 auto 12px;max-width:860px;box-shadow:0 2px 8px rgba(0,0,0,.04)}
+.ges-cat-head{display:flex;align-items:center;gap:12px;padding:12px 16px;cursor:pointer}
+.ges-cat>header.ges-cat-head{height:auto;min-height:0;position:static;top:auto;z-index:auto;background:none;border-bottom:0;justify-content:flex-start;overflow:visible}
+.ges-cat-head:hover{background:rgba(196,101,58,.04)}
+.ges-ico{width:26px;text-align:center;color:var(--accent);font-size:15px;flex-shrink:0}
+.ges-cat-txt{flex:1;min-width:0}
+.ges-cat-titulo{font-weight:700;font-size:14px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ges-cat-desc{font-size:11px;color:var(--muted);margin-top:3px;line-height:1.4}
+.ges-badge{min-width:26px;height:22px;padding:0 8px;border-radius:11px;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:700;background:var(--muted);flex-shrink:0}
+.ges-chev{color:var(--muted);transition:transform .15s;flex-shrink:0}
+.ges-cat.abierta .ges-chev{transform:rotate(180deg)}
+.ges-cat-body{display:none;padding:2px 16px 16px;border-top:1px solid var(--border)}
+.ges-cat.abierta .ges-cat-body{display:block}
+.ges-chip{font-size:9px;font-weight:700;border-radius:999px;padding:2px 8px;text-transform:uppercase;letter-spacing:.5px;background:rgba(196,101,58,.1);color:var(--accent)}
+.ges-items>li{padding:10px 0;border-bottom:1px solid var(--border);list-style:none}
+.ges-items>li:last-child{border-bottom:0}
+.ges-items .inc-row{margin:0;padding:0;border-bottom:0}
+.ges-masiva{margin-top:12px;padding-top:12px;border-top:1px dashed var(--border)}
+.ges-lugar,.ges-ape,.ges-err,.ges-apc{border:1.5px dashed var(--border);border-radius:10px;padding:10px 12px;background:var(--bg)}
+.ges-nivel{display:inline-block;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--accent);margin-bottom:6px}
+.ges-var{display:inline-block;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:3px 9px;font-size:12px;margin:2px 0}
+.ges-var em{color:var(--muted);font-style:normal;font-size:11px}
+.ges-lugar.sel,.ges-ape.sel,.ges-err.sel,.ges-apc.sel{border-style:solid;border-color:var(--green);background:rgba(90,138,60,.07)}
+.ges-opt{display:flex;align-items:center;gap:8px;padding:3px 6px;border-radius:8px;cursor:pointer;margin:1px 0}
+.ges-opt:hover{background:rgba(0,0,0,.04)}
+.ges-opt-propio{cursor:default}
+.ges-lug-propio{flex:1;min-width:120px;padding:5px 8px;font-size:12px;border:1.5px solid var(--border);border-radius:8px;background:var(--card);color:inherit;font-family:inherit}
+.ges-lug-propio:focus{outline:none;border-color:var(--green)}
+.ges-opt input{margin:0;flex-shrink:0;width:16px;height:16px;accent-color:var(--green);cursor:pointer}
+.ges-lug-barra{position:sticky;top:58px;z-index:20;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;margin:6px 0 10px;background:var(--card);border:1.5px solid var(--accent);border-radius:10px;box-shadow:0 3px 10px rgba(0,0,0,.08)}
+.ges-lug-cuenta{font-size:12px;flex:1;min-width:170px;line-height:1.35}
+.ges-lug-barra .ef-btn[disabled]{opacity:.45;cursor:not-allowed}
+.ges-fus-sel{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0 3px;font-size:11px;color:var(--muted)}
+.ges-fus-op{padding:3px 10px;font-size:11px;border:1.5px solid var(--border);border-radius:999px;background:var(--card);color:inherit;cursor:pointer}
+.ges-fus-op.on{background:var(--green);border-color:var(--green);color:#fff;font-weight:700}
+.ges-fus-item.sel>.inc-row{outline:2px solid var(--green);outline-offset:-2px;border-radius:8px}
+.ges-lug-ayuda{font-size:11px;color:var(--muted);margin-top:5px}
+.ges-nav{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12px;margin:8px 0}
+.ges-nav label{display:inline-flex;align-items:center;gap:5px}
+.ges-nav select{padding:4px 8px;font-size:12px;border:1.5px solid var(--border);border-radius:8px;background:var(--card);color:inherit;font-family:inherit}
+.ges-nav .ef-btn[disabled]{opacity:.45;cursor:not-allowed}
+#vistaGes .hero{margin-bottom:12px}
+</style>
 </head>
 <body>
 <a class="saltar" href="#panel">Saltar al panel</a>
@@ -263,7 +324,7 @@ html[data-tema="relieve"] .ef-btn.ghost:hover{color:var(--accent)}
 
   <h2 class="area">Calidad del árbol</h2>
   <div class="rejilla">
-    <button class="mos" style="--c:var(--green)" data-k="gestor datos duplicados fusiones falso borrar salud" data-fase="6"><span class="ico">🩺</span><b>Gestor de datos</b><small>Duplicados, fusiones en falso, fichas sin enlazar</small></button>
+    <button class="mos" style="--c:var(--green)" data-k="gestor datos duplicados fusiones falso borrar salud inconsistencias lugares apellidos" data-abre="gestor"><span class="ico">🩺</span><b>Gestor de datos</b><small>Duplicados, fusiones en falso, fichas sin enlazar</small></button>
     <button class="mos" style="--c:var(--blue)" data-k="fotos gestor biblioteca ia editar" data-fase="8"><span class="ico">🖼️</span><b>Gestor de fotos</b><small>Biblioteca, editar con IA, subir</small></button>
   </div>
 
@@ -297,6 +358,7 @@ html[data-tema="relieve"] .ef-btn.ghost:hover{color:var(--accent)}
       <dt>Memoria de la pestaña</dt><dd id="dMem">—</dd>
       <dt>Informes</dt><dd id="dInf">no cargados (se cargan al abrir su mosaico)</dd>
       <dt>Registro de cambios</dt><dd id="dCam">—</dd>
+      <dt>Gestor de datos</dt><dd id="dGes">no cargado (se carga al abrir su mosaico)</dd>
       <dt>Versiones</dt><dd id="dVer">—</dd>
     </dl>
     <div class="acc"><button class="btn sec" type="button" id="btnArbol" onclick="cargarArbolControl(true)">Probar: cargar el árbol</button><button class="btn sec" type="button" onclick="copiarInforme()">Copiar este informe</button></div>
@@ -334,6 +396,22 @@ html[data-tema="relieve"] .ef-btn.ghost:hover{color:var(--accent)}
 </div>
 <div id="cambiosEstadoSync" class="cambio-sync" style="max-width:900px;margin:0 auto 10px"></div>
 <div id="listaCambios"></div>
+</div>
+<p style="text-align:center;margin:10px 0 30px"><button class="btn sec" type="button" onclick="cerrar()">← Volver al panel</button></p>
+</section>
+
+<section id="vistaGes" hidden>
+  <nav class="migas"><a href="#" onclick="cerrar();return false">Control</a> › <span>Gestor de datos</span></nav>
+  <div class="inf-estado" id="gesEstado" role="status" aria-live="polite" hidden></div>
+<!-- ===== Copiado tal cual de index.html (vista vGes), paso 6a ===== -->
+<div class="view" id="vGes">
+<div class="hero">
+<h1>Gestor de datos</h1>
+<p id="gesSubtitulo">Mantenimiento clasificado del árbol: cada categoría desaparece automáticamente cuando su recuento llega a 0</p>
+<button type="button" id="gesBtnLimpiarIA" class="ef-btn ghost" style="display:none;margin:8px 0 4px" onclick="mostrarPromptLimpiezaIA()"><i class="fa-solid fa-broom" aria-hidden="true"></i> Limpiar árbol con IA (generar prompt)</button>
+<div id="gesResumen" class="ges-resumen"></div>
+</div>
+<div id="gesPanel"></div>
 </div>
 <p style="text-align:center;margin:10px 0 30px"><button class="btn sec" type="button" onclick="cerrar()">← Volver al panel</button></p>
 </section>
@@ -496,14 +574,33 @@ html[data-tema="relieve"] .ef-btn.ghost:hover{color:var(--accent)}
 </div>
 </div>
 
+<!-- Paso 6a: copiado tal cual de index.html -->
+<!-- ===== Prompt de limpieza del árbol con IA (solo Archivero) ===== -->
+<div id="modalPromptLimpiezaIA" role="dialog" aria-modal="true" aria-labelledby="modalPromptLimpiezaIATitulo" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:240;align-items:center;justify-content:center;padding:20px;">
+<div style="background:var(--card);border:2px solid var(--border);border-radius:18px;padding:22px;max-width:520px;width:100%;max-height:85vh;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,0.2);">
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+<h2 id="modalPromptLimpiezaIATitulo" style="font-family:'Cinzel',serif;font-size:16px"><i class="fa-solid fa-broom" aria-hidden="true" style="color:var(--accent)"></i> Limpiar árbol con IA</h2>
+<button class="ef-nbtn" aria-label="Cerrar" onclick="cerrarPromptLimpiezaIA()">×</button>
+</div>
+<p style="font-size:12px;color:var(--muted);margin:0 0 10px">Copia este texto y pégalo en tu IA de confianza (Claude, ChatGPT...) adjuntando también tu archivo backup-arbol.json. La IA te devolverá un cambios-arbol.json con propuestas en estado "pendiente" que puedes subir con el flujo habitual de cambios desde fuente externa.</p>
+<textarea id="promptLimpiezaIATexto" readonly onclick="this.focus();this.select()" style="width:100%;flex:1;min-height:260px;resize:vertical;font-family:monospace;font-size:11.5px;line-height:1.4;padding:10px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text)"></textarea>
+<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap">
+<button class="ef-btn ghost" onclick="cerrarPromptLimpiezaIA()">Cerrar</button>
+<button class="ef-btn save" onclick="copiarPromptLimpiezaIA()"><i class="fa-solid fa-copy"></i> Copiar prompt</button>
+</div>
+</div>
+</div>
+<!-- El Gestor, tras marcar fallecidos, repite la búsqueda del Libro con el texto de su buscador (#si): aquí no hay buscador. -->
+<input type="hidden" id="si" value="">
+
 <div class="toast-c" id="toastC" role="status" aria-live="polite" aria-atomic="false"></div>
 
-<script src="nucleo.js?v=2026.12.11.11" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index_control.html y recarga la página.')"></script>
+<script src="nucleo.js?v=2026.12.11.12" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index_control.html y recarga la página.')"></script>
 <script>
 /* ===== index_control.html — paso 5c (v2026.12.11.11) =====
    Panel de control para Cronista y Archivero. Comparte nucleo.js con index.html.
    El árbol solo se carga cuando una herramienta lo necesita (cargarArbolControl). Informes y pósters: informes.js, al abrir su mosaico. Registro de cambios: cambios.js, al abrir el suyo. */
-var APP_VERSION='2026.12.11.11';
+var APP_VERSION='2026.12.11.12';
 if(typeof NUCLEO_VERSION==='undefined'||NUCLEO_VERSION!==APP_VERSION)console.warn('nucleo.js no coincide con index_control.html:',typeof NUCLEO_VERSION==='undefined'?'(sin cargar)':NUCLEO_VERSION,'≠',APP_VERSION);
 
 /* Variables de datos que nucleo.js espera (en index.html están en la línea grande «var DB,ST,BK,CFG,…»). */
@@ -567,13 +664,14 @@ function pintarDiagnostico(){
   $('#dMem').textContent=arbolInfo?memoriaTexto():memoriaTexto();
   $('#dInf').textContent=typeof INFORMES_VERSION!=='undefined'?('informes.js '+INFORMES_VERSION+' · '+(window.jspdf&&window.html2canvas?'PDF disponible':'PDF no disponible (queda «Imprimir»)')):(informesCargando?'cargando…':'no cargados (se cargan al abrir su mosaico)');
   $('#dCam').textContent=(typeof CAMBIOS_VERSION!=='undefined'?'cambios.js '+CAMBIOS_VERSION:(camCargando?'cargando…':'pantalla no cargada'))+' · '+(cifraCambiosLeida?CAMBIOS_CACHE.filter(function(c){return c.estado==='pendiente';}).length+' pendientes en Drive':cifraCambiosEstado);
+  $('#dGes').textContent=(typeof GESTOR_VERSION!=='undefined'?'gestor.js '+GESTOR_VERSION+(typeof GES_CACHE!=='undefined'&&GES_CACHE?' · '+GES_CACHE.length+' categorías con casos':' · sin analizar'):(gesCargando?'cargando…':'no cargado (se carga al abrir su mosaico)'))+' · avisos de otras ventanas: '+gesAvisosRecibidos;
   $('#dVer').textContent='control '+APP_VERSION+' · núcleo '+(typeof NUCLEO_VERSION!=='undefined'?NUCLEO_VERSION:'sin cargar');
 }
 function copiarInforme(){
   pintarDiagnostico();
   var txt='Informe de sesión (index_control '+APP_VERSION+')\n'+
     'Perfil: '+$('#dPerfil').textContent+'\nCuenta: '+$('#dCuenta').textContent+'\nSesión de Google: '+$('#dSesion').textContent+
-    '\nReconexión al llegar: '+$('#dRecon').textContent+'\nBase local: '+$('#dBase').textContent+'\nÁrbol en memoria: '+$('#dArbol').textContent+'\nVisibles con tu perfil: '+$('#dVisibles').textContent+'\nInformes: '+$('#dInf').textContent+'\nRegistro de cambios: '+$('#dCam').textContent+'\nMemoria de la pestaña: '+$('#dMem').textContent+'\nNavegador: '+navigator.userAgent;
+    '\nReconexión al llegar: '+$('#dRecon').textContent+'\nBase local: '+$('#dBase').textContent+'\nÁrbol en memoria: '+$('#dArbol').textContent+'\nVisibles con tu perfil: '+$('#dVisibles').textContent+'\nInformes: '+$('#dInf').textContent+'\nRegistro de cambios: '+$('#dCam').textContent+'\nGestor de datos: '+$('#dGes').textContent+'\nMemoria de la pestaña: '+$('#dMem').textContent+'\nNavegador: '+navigator.userAgent;
   if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(txt).then(function(){toast('Informe copiado');},function(){toast('No se pudo copiar',true);});
   else toast('Tu navegador no permite copiar desde aquí',true);
 }
@@ -654,7 +752,7 @@ function cargarScriptControl(src){
   return CARGAS_CONTROL[src];
 }
 function abrirInformes(){
-  $('#panel').hidden=true;$('#vista').hidden=true;$('#vistaCam').hidden=true;$('#vCam').classList.remove('active');$('#vistaInf').hidden=false;scrollTo(0,0);
+  $('#panel').hidden=true;$('#vista').hidden=true;$('#vistaCam').hidden=true;$('#vCam').classList.remove('active');$('#vistaGes').hidden=true;$('#vGes').classList.remove('active');$('#vistaInf').hidden=false;scrollTo(0,0);
   var est=$('#infEstado');
   if(informesListo){est.hidden=true;$('#vInf').hidden=false;initInformes();return;}
   if(informesCargando)return;
@@ -693,7 +791,10 @@ function abrirInformes(){
    que repintar: el Libro lee el árbol de la base local cuando se vuelve a él. */
 var camListo=false,camCargando=false,cifraCambiosLeida=false,cifraCambiosEstado='sin leer (se lee al conectar con Google)';
 function verPersonaCambio(id){if(!PI[id]){toast('La persona ya no existe en esta base de datos',true);return;}if(!puedeVerPersona(id)){toast('No tienes acceso a esa ficha',true);return;}location.href='index.html?persona='+encodeURIComponent(id);}
-function abrirDual(idA,idB){idA=String(idA);idB=String(idB);if(!PI[idA]||!PI[idB]){toast('No se encuentra alguna de las dos fichas',true);return;}if(!puedeVerPersona(idA)||!puedeVerPersona(idB)){toast('No tienes acceso a alguna de esas fichas',true);return;}location.href='index.html?dualA='+encodeURIComponent(idA)+'&dualB='+encodeURIComponent(idB);}
+function abrirDual(idA,idB){idA=String(idA);idB=String(idB);if(!PI[idA]||!PI[idB]){toast('No se encuentra alguna de las dos fichas',true);return;}if(!puedeVerPersona(idA)||!puedeVerPersona(idB)){toast('No tienes acceso a alguna de esas fichas',true);return;}
+  /* Paso 6a: desde el Gestor de datos se abren en la ventana de ficha, para no salir del Gestor. */
+  if(!$('#vistaGes').hidden){abrirVentanaFicha('index.html?dualA='+encodeURIComponent(idA)+'&dualB='+encodeURIComponent(idB));return;}
+  location.href='index.html?dualA='+encodeURIComponent(idA)+'&dualB='+encodeURIComponent(idB);}
 function refrescarVistaTrasCambios(){}
 function rStats(){}
 function leerCifraCambios(){
@@ -707,7 +808,7 @@ function leerCifraCambios(){
   });
 }
 function abrirCambios(){
-  $('#panel').hidden=true;$('#vista').hidden=true;$('#vistaInf').hidden=true;$('#vistaCam').hidden=false;scrollTo(0,0);
+  $('#panel').hidden=true;$('#vista').hidden=true;$('#vistaInf').hidden=true;$('#vistaGes').hidden=true;$('#vGes').classList.remove('active');$('#vistaCam').hidden=false;scrollTo(0,0);
   var est=$('#camEstado'),v=$('#vCam');
   if(camListo){est.hidden=true;v.classList.add('active');initCambios();return;}
   if(camCargando)return;
@@ -717,13 +818,7 @@ function abrirCambios(){
   Promise.all([cargarScriptControl('cambios.js?v='+APP_VERSION),cargarArbolControl()]).then(function(){
     camCargando=false;
     if(typeof CAMBIOS_VERSION==='undefined'||CAMBIOS_VERSION!==APP_VERSION)console.warn('cambios.js no coincide con index_control.html:',typeof CAMBIOS_VERSION==='undefined'?'(sin versión)':CAMBIOS_VERSION,'≠',APP_VERSION);
-    if(!camListo){
-      camListo=true;
-      /* Botones del cuadro de confirmación (en el Libro se enganchan en DOMContentLoaded, que aquí ya pasó). */
-      $('#modalConfirmAppAceptar').onclick=function(){resolverConfirmarApp(true);};
-      $('#modalConfirmAppCancelar').onclick=function(){resolverConfirmarApp(false);};
-      $('#modalConfirmApp').addEventListener('keydown',function(e){if(e.key==='Escape')resolverConfirmarApp(false);});
-    }
+    if(!camListo){camListo=true;engancharConfirmApp();}
     pintarDiagnostico();
     if($('#vistaCam').hidden)return;/* se volvió al panel mientras cargaba */
     est.hidden=true;v.classList.add('active');initCambios();
@@ -735,18 +830,104 @@ function abrirCambios(){
   });
 }
 
+/* Botones del cuadro de confirmación (en el Libro se enganchan en DOMContentLoaded, que aquí ya pasó). Lo usan el
+   Registro de cambios y el Gestor de datos (las dos pantallas cargan cambios.js, donde está confirmarApp). */
+var confirmEnganchado=false;
+function engancharConfirmApp(){
+  if(confirmEnganchado)return;confirmEnganchado=true;
+  $('#modalConfirmAppAceptar').onclick=function(){resolverConfirmarApp(true);};
+  $('#modalConfirmAppCancelar').onclick=function(){resolverConfirmarApp(false);};
+  $('#modalConfirmApp').addEventListener('keydown',function(e){if(e.key==='Escape')resolverConfirmarApp(false);});
+}
+
+/* ===== Gestor de datos (paso 6a) =====
+   Al abrir el mosaico se cargan, una sola vez por visita: cambios.js (barra de progreso, confirmaciones y registro de
+   cambios, que el Gestor usa), gestor.js (copia de la pantalla del Libro) y el árbol. La vista vGes es la del Libro.
+   Diferencias con el Libro, todas aquí abajo: no hay panel dividido (la ficha se abre en la ventana de ficha del Libro,
+   index.html?ficha=ID, como en el Libro con pantalla estrecha; si esa ventana ya está abierta, cambia de persona sin
+   recargar); lo que se guarda en esa ventana vuelve aquí por el aviso entre páginas de nucleo.js y el Gestor se
+   recalcula solo (rGesLigero). La búsqueda, las estadísticas de Inicio y el repintado de la ficha del Libro no existen
+   aquí (doSrch, rStats y rFic vacías). */
+var gesListo=false,gesCargando=false,gesAvisosRecibidos=0;
+function sv(v){
+  if(v==='cam'){abrirCambios();return;}
+  if(v==='ges'){abrirGestor();return;}
+  if(v==='fic'&&cid){abrirFichaEnPestana(cid);return;}
+  cerrar();
+}
+function rFic(){}
+function __splitRefrescarFicha(){}
+var canalFichaCtl=null,ackFichaCtl={},ventanaFichaCtl=null;
+try{if(typeof BroadcastChannel!=='undefined')canalFichaCtl=new BroadcastChannel('ancestros-ficha');}catch(e){canalFichaCtl=null;}
+if(canalFichaCtl)canalFichaCtl.onmessage=function(ev){var m=ev.data||{};if(m.t==='ack'&&ackFichaCtl[m.rid])ackFichaCtl[m.rid]();};
+function abrirVentanaFicha(url){
+  var w=null;
+  try{w=window.open(url,'fichaAncestros');}catch(e){w=null;}
+  if(w){ventanaFichaCtl=w;try{w.focus();}catch(e){}return;}
+  confirmarApp('El navegador no ha dejado abrir otra ventana (permite las ventanas emergentes de este sitio para trabajar con el Gestor y la ficha a la vez). ¿Abrir la ficha aquí? Saldrás del Gestor de datos.').then(function(ok){if(ok)location.href=url.replace('?ficha=','?persona=');});
+}
+function abrirFichaEnPestana(id){
+  id=String(id);
+  if(!PI[id]){toast('La persona ya no existe en esta base de datos',true);return;}
+  if(!puedeVerPersona(id)){toast('No tienes acceso a esa ficha',true);return;}
+  cid=id;
+  var url='index.html?ficha='+encodeURIComponent(id);
+  var viva=!!(ventanaFichaCtl&&!ventanaFichaCtl.closed);
+  if(!viva||!canalFichaCtl){abrirVentanaFicha(url);return;}
+  /* La ventana de ficha ya está abierta: se le pide que cambie de persona (sin recargar el árbol). */
+  var rid=Date.now()+'-'+Math.random(),hecho=false;
+  ackFichaCtl[rid]=function(){hecho=true;delete ackFichaCtl[rid];try{ventanaFichaCtl.focus();}catch(e){}toast('Ficha abierta en la otra ventana');};
+  canalFichaCtl.postMessage({t:'abrir',id:id,rid:rid});
+  setTimeout(function(){if(hecho)return;delete ackFichaCtl[rid];abrirVentanaFicha(url);},700);
+}
+function gesAlCambiarDatos(info){
+  gesAvisosRecibidos++;pintarDiagnostico();
+  if(gesListo&&!$('#vistaGes').hidden&&$('#vGes').classList.contains('active')&&typeof GES_CACHE!=='undefined'&&GES_CACHE)rGesLigero();
+}
+function abrirGestor(){
+  $('#panel').hidden=true;$('#vista').hidden=true;$('#vistaInf').hidden=true;$('#vistaCam').hidden=true;$('#vCam').classList.remove('active');$('#vistaGes').hidden=false;scrollTo(0,0);
+  var est=$('#gesEstado'),v=$('#vGes');
+  if(gesListo){
+    if(!puedeUsarGestorDatos()){est.hidden=false;est.textContent='El Gestor de datos no está disponible para tu perfil.';v.classList.remove('active');return;}
+    est.hidden=true;v.classList.add('active');rGes();return;
+  }
+  if(gesCargando)return;
+  gesCargando=true;v.classList.remove('active');est.hidden=false;
+  est.textContent='Preparando el Gestor de datos: cargando el árbol y la herramienta…';
+  pintarDiagnostico();
+  Promise.all([cargarScriptControl('cambios.js?v='+APP_VERSION),cargarScriptControl('gestor.js?v='+APP_VERSION),cargarArbolControl()]).then(function(){
+    gesCargando=false;
+    if(typeof GESTOR_VERSION==='undefined'||GESTOR_VERSION!==APP_VERSION)console.warn('gestor.js no coincide con index_control.html:',typeof GESTOR_VERSION==='undefined'?'(sin versión)':GESTOR_VERSION,'≠',APP_VERSION);
+    if(!gesListo){
+      gesListo=true;engancharConfirmApp();
+      datosEscucharOtrasPaginas(gesAlCambiarDatos);
+      window.addEventListener('resize',function(){if(!$('#vistaGes').hidden)gesAjustarSticky();});
+    }
+    pintarDiagnostico();
+    if($('#vistaGes').hidden)return;/* se volvió al panel mientras cargaba */
+    if(!puedeUsarGestorDatos()){est.textContent='El Gestor de datos no está disponible para tu perfil.';return;}
+    est.hidden=true;v.classList.add('active');rGes();
+  }).catch(function(e){
+    gesCargando=false;pintarDiagnostico();
+    est.textContent='No se ha podido preparar el Gestor de datos: '+(e&&e.message?e.message:e)+'. Comprueba la conexión (y que gestor.js y cambios.js están publicados junto a index_control.html).';
+    var b=document.createElement('button');b.type='button';b.className='btn';b.textContent='Reintentar';b.onclick=abrirGestor;
+    est.appendChild(document.createElement('br'));est.appendChild(b);
+  });
+}
+
 /* Mosaicos: de momento muestran una pantalla de aviso con migas; cada herramienta llegará en su fase. */
 var mos=[].slice.call(document.querySelectorAll('.mos'));
 mos.forEach(function(m){m.onclick=function(){
   if(m.getAttribute('data-abre')==='informes'){abrirInformes();return;}
   if(m.getAttribute('data-abre')==='cambios'){abrirCambios();return;}
+  if(m.getAttribute('data-abre')==='gestor'){abrirGestor();return;}
   var t=m.querySelector('b').textContent;
   $('#panel').hidden=true;$('#vista').hidden=false;
   $('#miga').textContent=t;$('#vTit').textContent=t;$('#vIco').textContent=m.querySelector('.ico').textContent;
   var f=m.getAttribute('data-fase');
   $('#vTxt').textContent='Esta herramienta aún se abre desde el Libro (Herramientas). Pasará a este panel en '+(/^\d/.test(f)?'el paso '+f:'una fase posterior')+' del plan.';
   scrollTo(0,0);};});
-function cerrar(){$('#vista').hidden=true;$('#vistaInf').hidden=true;$('#vistaCam').hidden=true;$('#vCam').classList.remove('active');evaluarPerfil();scrollTo(0,0);}
+function cerrar(){$('#vista').hidden=true;$('#vistaInf').hidden=true;$('#vistaCam').hidden=true;$('#vCam').classList.remove('active');$('#vistaGes').hidden=true;$('#vGes').classList.remove('active');evaluarPerfil();scrollTo(0,0);}
 $('#q').oninput=function(){var q=this.value.toLowerCase().trim();mos.forEach(function(m){m.classList.toggle('oculto',!!q&&(m.getAttribute('data-k')+' '+m.textContent).toLowerCase().indexOf(q)<0);});};
 $('#tema').value=(document.documentElement.getAttribute('data-tema')||'clasico');
 $('#tema').onchange=function(){var n=this.value;if(n==='clasico')document.documentElement.removeAttribute('data-tema');else document.documentElement.setAttribute('data-tema',n);try{localStorage.setItem('lb_tema',n);}catch(e){}};
