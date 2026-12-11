@@ -8,7 +8,7 @@
    confirme que esto funciona (regla «copiar, comprobar y solo entonces quitar»).
    Necesita, ya cargados: nucleo.js (fn, sn, esc, toast, puedeVerPersona, fotos bajo demanda…) y, en la página,
    las variables D, PI, HD y cid. Para PDF usa html2canvas y jsPDF si están; si no, «Imprimir» sigue funcionando. */
-var INFORMES_VERSION='2026.12.11.13';
+var INFORMES_VERSION='2026.12.11.21';
 /* ===== TAREA 3: DESCARGA DE INFORMES EN PDF (jsPDF + html2canvas) =====
 Capa de presentación puramente adicional. No toca D/PI/HD, IndexedDB, Google Drive
 ni el motor ANOCALC: reutiliza el HTML que cada informe ya construye para imprimir
