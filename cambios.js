@@ -3,7 +3,7 @@
    en el mismo orden. index.html conserva su copia hasta que se confirme que aquí funciona (fase 9).
    Lo que en el Libro abre otras pantallas (ficha, fichas A | B, repintar el árbol, estadísticas de Inicio) lo define
    index_control.html con su propia versión. Se carga solo al abrir el mosaico. Script clásico, no módulo. */
-var CAMBIOS_VERSION='2026.12.11.13';
+var CAMBIOS_VERSION='2026.12.11.21';
 var DRIVE_BACKUP_FILENAME='backup-arbol.json';
 var BACKUP_HISTORICO_PREFIJO='backup-arbol-';
 var BACKUP_HISTORICO_MAX=5;
@@ -415,4 +415,56 @@ if(estabaCargando&&document.getElementById('vCam').classList.contains('active'))
 },Math.max(0,700-(Date.now()-t0Cam)));
 });
 }else{CAMBIOS_CARGANDO=false;}
+}
+
+/* ===== Copia local del árbol (paso 7b): copia de index.html, solo Archivero ===== */
+/* Pide/comprueba permiso sobre una carpeta local (lo usa la copia local del árbol). Copia de index.html. */
+async function zipSegAsegurarPermiso(handle,modo){
+if(!handle)return false;
+try{
+var permiso=await handle.queryPermission({mode:modo});
+if(permiso!=='granted')permiso=await handle.requestPermission({mode:modo});
+return permiso==='granted';
+}catch(e){return false;}
+}
+var guardandoBackupLocal=false;
+async function guardarBackupArbolLocal(cambiarCarpeta){
+if(!(await exigirIdentidadGoogle()))return;
+if(!esAdministrador()){toast('La copia local de backup-arbol.json es exclusiva del Archivero, porque contiene todos los datos sin filtrar',true);return;}
+if(!D.length){toast('No hay datos para guardar',true);return;}
+if(guardandoBackupLocal){toast('Ya hay una copia local en curso',true);return;}
+guardandoBackupLocal=true;
+try{
+memMiga('Copia local · preparar los datos');
+var blobDatos=await blobDatosCopia(D);
+memMiga('Copia local · escribir el archivo');
+if(!window.showDirectoryPicker){
+/* Navegadores sin acceso a carpetas (Firefox, Safari, móvil): descarga normal del archivo. */
+var blob=blobDatos;
+var url=URL.createObjectURL(blob),a=document.createElement('a');
+a.href=url;a.download='backup-arbol.json';document.body.appendChild(a);a.click();document.body.removeChild(a);URL.revokeObjectURL(url);
+await guardarValorCFG(CFG_BACKUP_LOCAL_FECHA,new Date().toISOString());
+registrarUltimaCopia();
+toast('backup-arbol.json descargado ('+D.length+' personas). Para elegir carpeta usa Chrome o Edge en escritorio');
+return;
+}
+var handle=null;
+if(!cambiarCarpeta){
+try{handle=await leerValorCFG(CFG_BACKUP_LOCAL_HANDLE);}catch(e){handle=null;}
+if(handle&&!(await zipSegAsegurarPermiso(handle,'readwrite')))handle=null;
+}
+if(!handle){
+try{handle=await window.showDirectoryPicker({mode:'readwrite'});}
+catch(e){if(e&&e.name==='AbortError')return;throw e;}
+await guardarValorCFG(CFG_BACKUP_LOCAL_HANDLE,handle);
+}
+var fh=await handle.getFileHandle('backup-arbol.json',{create:true});
+var w=await fh.createWritable();
+await w.write(blobDatos);
+await w.close();
+await guardarValorCFG(CFG_BACKUP_LOCAL_FECHA,new Date().toISOString());
+registrarUltimaCopia();
+toast('backup-arbol.json guardado en la carpeta "'+handle.name+'" ('+D.length+' personas)');
+}catch(err){toast('No se pudo guardar la copia local: '+err.message,true);}
+finally{memMigaFin();guardandoBackupLocal=false;}
 }
