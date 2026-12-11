@@ -1,0 +1,1746 @@
+/* El Libro de los Ancestros — nucleo.js (fase 4 del plan)
+   Código común: datos (IndexedDB), Google Drive y sesión, perfiles, utilidades (esc, toast),
+   almacén de fotos bajo demanda y constructor del prompt de Gemini (GEM_*).
+   Script CLÁSICO (no módulo): todo queda en el ámbito global, igual que cuando estaba en index.html.
+   Se carga antes del script principal de index.html. Publicar siempre junto con index.html. */
+var NUCLEO_VERSION='2026.12.11.7';
+var DEFAULT_DRIVE_ROOT_FOLDER_ID='1PHLIt4B755m-r0XzEyAC-EU8h4bjSs_6';
+async function frasesCargarDrive(forzar){
+if(FRASES.cargando)return;
+if(!forzar&&Date.now()-FRASES.ultimaCarga<300000)return;
+if(!driveRootFolderId||!tokenDriveValido())return;
+FRASES.cargando=true;
+try{
+var folderId=await obtenerCarpetaDatosId(false);
+if(!folderId)return;
+var q="'"+folderId+"' in parents and name='"+FRASES_ARCHIVO+"' and trashed=false";
+var r=await fetch('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(q)+'&fields=files(id,name)&spaces=drive',{headers:{Authorization:'Bearer '+driveAccessToken}});
+if(!r.ok)throw new Error('Drive respondió '+r.status);
+var d=await r.json();
+FRASES.folderId=folderId;
+if(d.files&&d.files.length){
+FRASES.fileId=d.files[0].id;
+var rf=await fetch('https://www.googleapis.com/drive/v3/files/'+FRASES.fileId+'?alt=media',{headers:{Authorization:'Bearer '+driveAccessToken}});
+if(!rf.ok)throw new Error('Drive respondió '+rf.status);
+var n=frasesNormalizar(await rf.json());
+FRASES.lista=n.lista;FRASES.minutos=n.minutos;
+}else{FRASES.fileId=null;FRASES.lista=[];FRASES.minutos=FRASES_MIN_DEF;}
+FRASES.leidoOk=true;FRASES.ultimaCarga=Date.now();
+frasesGuardarCache();frasesPintar(false);frasesRefrescarEditor();
+}catch(e){console.warn('No se pudo leer frases.json:',e&&e.message);}
+finally{FRASES.cargando=false;}
+}
+function frasesGuardarDrive(){
+if(!esAdministrador())return;
+clearTimeout(frasesTimerGuardar);
+frasesEstado('Guardando…');
+frasesTimerGuardar=setTimeout(frasesGuardarAhora,700);
+}
+var driveArbolOficialFolderId=null;
+var driveDatosFolderId=null;
+var driveConexionesFolderId=null;
+var driveAportacionesFolderId=null;
+var subiendoCopiaDrive=false;
+var googleTokenClient=null,driveAccessToken=null,driveTokenExpira=0,driveRootFolderId=DEFAULT_DRIVE_ROOT_FOLDER_ID||null;
+function guardarSesionDriveLocal(){
+try{
+if(driveAccessToken&&driveTokenExpira){
+localStorage.setItem(DRIVE_SESSION_KEY,JSON.stringify({token:driveAccessToken,expira:driveTokenExpira,identidad:googleIdentidad}));
+guardarIdentidadRecordada();
+}else{
+localStorage.removeItem(DRIVE_SESSION_KEY);
+}
+}catch(e){/* localStorage no disponible (modo privado, cuota, etc.): se ignora, no es crítico */}
+}
+function restaurarSesionDriveLocal(){
+try{
+var raw=localStorage.getItem(DRIVE_SESSION_KEY);
+if(!raw)return false;
+var s=JSON.parse(raw);
+if(!s||!s.token||!s.expira||Date.now()>=s.expira-30000){localStorage.removeItem(DRIVE_SESSION_KEY);return false;}
+driveAccessToken=s.token;driveTokenExpira=s.expira;googleIdentidad=s.identidad||null;
+huboSesionDriveActiva=true;/* había una sesión real guardada: el mantenimiento periódico sí debe cuidarla */
+return true;
+}catch(e){return false;}
+}
+function borrarSesionDriveLocal(){try{localStorage.removeItem(DRIVE_SESSION_KEY);}catch(e){}borrarIdentidadRecordada();}
+/* Como borrarSesionDriveLocal(), pero SOLO quita el token de acceso vivo:
+   conserva la identidad recordada y el perfil (usuariosCache) guardados en
+   este dispositivo, para que la vista filtrada por perfil siga funcionando
+   sin conexión. Se usa al arrancar la app y al cerrarla/perder el foco
+   (donde antes se llamaba, por error, a borrarSesionDriveLocal() completo,
+   lo que borraba también quién eres cada vez que se abría la app). */
+function borrarSoloTokenDrive(){try{localStorage.removeItem(DRIVE_SESSION_KEY);}catch(e){}}
+var driveModoManual=false;
+function activarModoManualDrive(){
+driveModoManual=true;
+try{localStorage.setItem(DRIVE_MODO_MANUAL_KEY,'1');}catch(e){}
+driveAccessToken=null;driveTokenExpira=0;
+/* Solo se quita el token vivo: desconectar a mano no significa "olvídame",
+   así que la identidad y el perfil recordados siguen disponibles para ver
+   el árbol sin conexión con el alcance que corresponda. */
+borrarSoloTokenDrive();
+actualizarDriveStatusPill();
+toast('Desconectado de Google Drive. No se reconectará sola: pulsa la abeja cuando quieras volver a conectar.');
+}
+function desactivarModoManualDrive(){
+driveModoManual=false;
+try{localStorage.removeItem(DRIVE_MODO_MANUAL_KEY);}catch(e){}
+}
+async function obtenerArchivoEnDrivePorNombre(nombre,folderId){
+folderId=folderId||driveRootFolderId;
+if(!folderId)return null;
+var q="'"+folderId+"' in parents and name='"+nombre+"' and trashed=false";
+var r=await fetch('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(q)+'&fields=files(id,name)&spaces=drive',{headers:{Authorization:'Bearer '+driveAccessToken}});
+if(!r.ok)return null;
+var d=await r.json();
+return d.files&&d.files.length?d.files[0]:null;
+}
+async function leerArchivoDriveJSON(fileMeta){
+if(!fileMeta)return null;
+var r=await fetch('https://www.googleapis.com/drive/v3/files/'+fileMeta.id+'?alt=media',{headers:{Authorization:'Bearer '+driveAccessToken}});
+if(!r.ok)return null;
+try{return await r.json();}catch(e){return null;}
+}
+function tipoUsuarioActual(){
+if(!googleIdentidad||!googleIdentidad.email)return null;
+return tipoDeEmail(googleIdentidad.email);
+}
+async function obtenerIdentidadGoogle(){
+if(!tokenDriveValido()){googleIdentidad=null;return null;}
+try{
+var r=await fetch('https://www.googleapis.com/oauth2/v3/userinfo',{headers:{Authorization:'Bearer '+driveAccessToken}});
+if(!r.ok){googleIdentidad=null;return null;}
+var d=await r.json();
+if(!d.email){googleIdentidad=null;return null;}
+var emailNormalizado=String(d.email).trim().toLowerCase();
+/* Siempre se relee usuarios.json de Drive al conectar (forzar): si no, una copia antigua recordada en este
+   dispositivo (p. ej. con el perfil de Guardián) manda sobre el cambio de perfil hecho por el Archivero. Si Drive
+   no responde, cargarUsuarios() cae sola a la última copia recordada. */
+await cargarUsuarios(true);
+var autorizadaEnLista=esUsuarioAutorizado(emailNormalizado);
+if(!MODO_PRUEBA_ACCESO&&!autorizadaEnLista){
+/* Cuenta válida de Google pero no autorizada para esta app: se revoca el
+   token localmente (y en Google, si es posible) para no dejar la sesión
+   conectada a Drive, y no se guarda ninguna identidad. */
+if(window.google&&google.accounts&&google.accounts.oauth2&&driveAccessToken){try{google.accounts.oauth2.revoke(driveAccessToken,function(){});}catch(e){}}
+driveAccessToken=null;driveTokenExpira=0;googleIdentidad=null;
+borrarSesionDriveLocal();
+toast('La cuenta '+emailNormalizado+' no está autorizada para acceder a este árbol familiar. Contacta con el Archivero si crees que deberías tener acceso.',true);
+return null;
+}
+googleIdentidad={email:emailNormalizado,name:d.name||'',picture:d.picture||''};
+registrarConexion();
+if(MODO_PRUEBA_ACCESO&&!autorizadaEnLista){
+/* Aviso solo de diagnóstico: la cuenta ha entrado (modo prueba) pero
+   usuarios.json no la reconoce, así que de momento solo verá personas
+   fallecidas (igual que "sin conexión"), nunca podrá editar ni gestionar. */
+toast('[PRUEBA] Conectado como '+emailNormalizado+', pero no consta en usuarios.json (tipo detectado: '+(tipoDeEmail(emailNormalizado)||'ninguno')+'). Verá solo personas fallecidas hasta que se le reconozca.',true);
+}
+return googleIdentidad;
+}catch(err){googleIdentidad=null;return null;}
+}
+function esAdministrador(){
+return tipoUsuarioActual()==='administrador';
+}
+function esColaborador(){
+return tipoUsuarioActual()==='colaborador';
+}
+/* ===== PERFIL «GUARDIÁN» (solo lectura) =====
+   Ve todo el árbol, también a las personas vivas, y puede consultar la ficha,
+   el árbol, la cronología, el parentesco y los documentos. No puede cambiar nada,
+   ni subir, descargar o borrar documentos, ni entrar en Informes, Registro de cambios,
+   Gestor de datos, Investigación ni Familias.
+   Protección en tres capas:
+   1) Drive (la real): su cuenta solo tiene permiso de «lector» en la carpeta compartida.
+   2) Cortafuegos de fetch (más abajo): cualquier petición de escritura a la API de Drive
+      se rechaza antes de salir del navegador, sin depender de cada pantalla. Única excepción:
+      mientras registrarConexion() anota la conexión del propio Guardián (y Drive solo le deja
+      escribir en la carpeta CONEXIONES).
+   3) Interfaz: los botones de editar/subir/borrar no se muestran (clase perfil-lector). */
+function esLector(){
+return tipoUsuarioActual()==='lector';
+}
+/* ===== Compartir/revocar el acceso de Drive con un correo =====
+   Complemento necesario a la lista de usuarios.json (ver comentario dentro
+   de anadirUsuarioAutorizadoUI): sin esto, añadir a alguien aquí no le daba
+   ningún acceso real a los archivos de Drive. Replica exactamente el
+   esquema de permisos que ya usa el Archivero a mano en la carpeta
+   compartida "Genealogia": la carpeta raíz (GENEALOGIA) y, dentro de ella,
+   ARBOL_OFICIAL (donde vive usuarios.json) se quedan en lector; DATOS,
+   FOTO y DOCUMENTOS necesitan permiso de editor aparte, porque en Drive el
+   permiso de una carpeta no siempre basta para las subcarpetas si estas ya
+   tienen su propio permiso explícito (que es el caso aquí). ARBOL_OFICIAL
+   no se comparte aparte porque hereda el lector de la raíz, igual que ya
+   pasa con las cuentas existentes. */
+async function compartirPermisoDrive(fileId,email,role,notificar){
+var r=await fetch('https://www.googleapis.com/drive/v3/files/'+fileId+'/permissions?sendNotificationEmail='+(notificar?'true':'false')+'&fields=id',{
+method:'POST',headers:{Authorization:'Bearer '+driveAccessToken,'Content-Type':'application/json'},
+body:JSON.stringify({role:role,type:'user',emailAddress:email})
+});
+if(r.status===401){driveAccessToken=null;throw new Error('sesión de Drive caducada, vuelve a conectar y repite');}
+if(!r.ok){var msg='';try{msg=(await r.json()).error.message;}catch(e){}throw new Error('Drive respondió '+r.status+(msg?': '+msg:''));}
+return true;
+}
+async function buscarPermisoDrivePorEmail(fileId,email){
+var r=await fetch('https://www.googleapis.com/drive/v3/files/'+fileId+'/permissions?fields=permissions(id,emailAddress)',{headers:{Authorization:'Bearer '+driveAccessToken}});
+if(!r.ok)return null;
+var d=await r.json();
+var e=String(email).trim().toLowerCase();
+var match=(d.permissions||[]).filter(function(p){return p.emailAddress&&String(p.emailAddress).trim().toLowerCase()===e;})[0];
+return match?match.id:null;
+}
+async function revocarPermisoDrive(fileId,email){
+try{
+var permId=await buscarPermisoDrivePorEmail(fileId,email);
+if(!permId)return false;
+var r=await fetch('https://www.googleapis.com/drive/v3/files/'+fileId+'/permissions/'+permId,{method:'DELETE',headers:{Authorization:'Bearer '+driveAccessToken}});
+return r.ok;
+}catch(e){return false;}
+}
+async function revocarAccesoDriveDeEmail(email){
+if(!driveRootFolderId)return false;
+var carpetaDatos=await obtenerCarpetaDatosId(false).catch(function(){return null;});
+var carpetaFoto=await obtenerCarpetaFotoId(false).catch(function(){return null;});
+var carpetaDocs=await obtenerCarpetaDocumentosId(false).catch(function(){return null;});
+var carpetaConex=await obtenerCarpetaConexionesId(false).catch(function(){return null;});
+var carpetaFirmas=await obtenerCarpetaFirmasId(false).catch(function(){return null;});
+var ids=[driveRootFolderId,carpetaDatos,carpetaFoto,carpetaDocs,carpetaConex,carpetaFirmas].filter(function(x){return !!x;});
+var algunoOk=false;
+for(var i=0;i<ids.length;i++){if(await revocarPermisoDrive(ids[i],email))algunoOk=true;}
+return algunoOk;
+}
+/* Un Guardián solo debe tener permiso de «lector» en Drive (en la raíz y en DATOS, FOTO y DOCUMENTOS):
+   esa es la protección real, porque aunque alguien toque el código de la app, Drive rechaza escribir.
+   Al volver a Cronista/amigo se restablece el esquema habitual (editor en DATOS, FOTO y DOCUMENTOS). */
+async function ajustarRolPermisoDrive(fileId,email,rol){
+var r=await fetch('https://www.googleapis.com/drive/v3/files/'+fileId+'/permissions?fields=permissions(id,emailAddress,role)',{headers:{Authorization:'Bearer '+driveAccessToken}});
+if(!r.ok)return false;
+var d=await r.json();
+var e=String(email).trim().toLowerCase();
+var p=(d.permissions||[]).filter(function(x){return x.emailAddress&&String(x.emailAddress).trim().toLowerCase()===e;})[0];
+if(!p)return true; /* sin permiso propio en esa carpeta: hereda el de la raíz */
+if(p.role===rol)return true;
+var u=await fetch('https://www.googleapis.com/drive/v3/files/'+fileId+'/permissions/'+p.id,{method:'PATCH',headers:{Authorization:'Bearer '+driveAccessToken,'Content-Type':'application/json'},body:JSON.stringify({role:rol})});
+return u.ok;
+}
+async function ajustarPermisosDriveSegunTipo(email,tipo){
+if(!driveRootFolderId||!tokenDriveValido()){toast('Tipo cambiado, pero sin conexión con Drive no se han podido ajustar los permisos de '+email+'. Compruébalos a mano en drive.google.com.',true);return;}
+try{
+if(tipo==='lector'){
+var fallos=[];
+var ids=[{id:driveRootFolderId,n:'la carpeta raíz'},{id:await obtenerCarpetaDatosId(false).catch(function(){return null;}),n:'DATOS'},{id:await obtenerCarpetaFotoId(false).catch(function(){return null;}),n:'FOTO'},{id:await obtenerCarpetaDocumentosId(false).catch(function(){return null;}),n:'DOCUMENTOS'},{id:await obtenerCarpetaFirmasId(false).catch(function(){return null;}),n:'FIRMAS'}];
+for(var i=0;i<ids.length;i++){
+if(!ids[i].id)continue;
+var ok=await ajustarRolPermisoDrive(ids[i].id,email,'reader').catch(function(){return false;});
+if(!ok)fallos.push(ids[i].n);
+}
+/* Única excepción: CONEXIONES, donde el Guardián puede escribir su propia anotación de conexión. */
+try{var idConex=await obtenerCarpetaConexionesId(true);if(idConex)await compartirPermisoDrive(idConex,email,'writer',false);else fallos.push('CONEXIONES (no encontrada)');}
+catch(eConex){fallos.push('CONEXIONES');}
+try{var idAport=await obtenerCarpetaAportacionesId(true);if(idAport)await compartirPermisoDrive(idAport,email,'writer',false);else fallos.push('APORTACIONES (no encontrada)');}
+catch(eAport){fallos.push('APORTACIONES');}
+if(fallos.length)toast('Permisos de Drive de '+email+': no se pudo dejar bien en '+fallos.join(', ')+'. Revísalo en drive.google.com.',true);
+else toast(email+' ahora solo tiene permiso de lector en Drive (salvo CONEXIONES y APORTACIONES)');
+}else{
+await compartirCarpetaRaizConEmail(email,tipo);
+toast('Permisos de Drive de '+email+' restablecidos (editor en DATOS, FOTO, DOCUMENTOS, FIRMAS, CONEXIONES y APORTACIONES)');
+}
+}catch(err){toast('No se pudieron ajustar los permisos de Drive de '+email+': '+err.message+'. Revísalos en drive.google.com.',true);}
+}
+async function exigirIdentidadGoogle(lecturaOk){
+var identidadOk=await exigirIdentidadGoogleBase();
+if(!identidadOk)return false;
+if(esLector()&&!lecturaOk){toast('Tu perfil es de solo lectura: no puedes modificar nada',true);return false;}
+return true;
+}
+async function exigirIdentidadGoogleBase(){
+if(googleIdentidad&&googleIdentidad.email)return true;
+if(tokenDriveValido()){
+await obtenerIdentidadGoogle();
+if(googleIdentidad&&googleIdentidad.email)return true;
+}
+try{
+await conectarGoogleDrive();
+await obtenerIdentidadGoogle();
+if(googleIdentidad&&googleIdentidad.email)return true;
+}catch(err){
+toast('No se pudo conectar con Google: '+err.message,true);
+return false;
+}
+toast('Conecta tu cuenta de Google para poder guardar cambios',true);
+return false;
+}
+function toast(m,e){var c=document.getElementById('toastC'),t=document.createElement('div');t.className='toast'+(e?' err':'');t.textContent=m;c.appendChild(t);setTimeout(function(){if(t.parentNode)t.parentNode.removeChild(t);},3000);}
+/* ===== MEJORA: indicador de progreso persistente para operaciones de Drive
+   (Restaurar desde Drive, Sincronizar) que antes solo mostraban
+   un toast de 3 segundos y podían parecer bloqueadas si tardaban más. ===== */
+function mostrarProgresoDrive(texto,contenedorId){
+var wrap=document.getElementById(contenedorId||'driveOpProgresoWrap');
+if(!wrap)return;
+wrap.style.display='block';
+var barra=wrap.querySelector('.pf');
+if(barra)barra.className='pf indet';
+var txt=wrap.querySelector('.progreso-drive-texto');
+if(txt)txt.textContent=texto||'Trabajando...';
+}
+function actualizarProgresoDrive(texto,contenedorId){
+var wrap=document.getElementById(contenedorId||'driveOpProgresoWrap');
+if(!wrap)return;
+var txt=wrap.querySelector('.progreso-drive-texto');
+if(txt)txt.textContent=texto;
+}
+function ocultarProgresoDrive(contenedorId){
+var wrap=document.getElementById(contenedorId||'driveOpProgresoWrap');
+if(wrap)wrap.style.display='none';
+}
+function oDB(){return new Promise(function(res,rej){var r=indexedDB.open(DB);r.onupgradeneeded=function(e){var d=e.target.result;if(!d.objectStoreNames.contains(ST)){var s=d.createObjectStore(ST,{keyPath:'ID'});s.createIndex('APELLIDO1','APELLIDO1',{unique:false});}if(!d.objectStoreNames.contains(BK))d.createObjectStore(BK,{keyPath:'id'});if(!d.objectStoreNames.contains(CFG))d.createObjectStore(CFG,{keyPath:'id'});if(!d.objectStoreNames.contains('cambios'))d.createObjectStore('cambios',{keyPath:'id'});};r.onsuccess=function(e){db=e.target.result;if(db.objectStoreNames.contains('cambios')){try{db.transaction('cambios','readwrite').objectStore('cambios').clear();}catch(e2){}}res(db);};r.onerror=function(){rej(r.error);};r.onblocked=function(){rej(new Error('Hay otra pestaña con la aplicación abierta; ciérrala e inténtalo de nuevo'));};});}
+function sAll(d,opciones){
+opciones=opciones||{};
+for(var iTf=0;iTf<d.length;iTf++)marcarTieneFoto(d[iTf]);
+var marcarSucio=opciones.marcarANOCALCSucio!==false;
+var LOTE=2000;
+function txProm(stores,fnUsar){
+return new Promise(function(res,rej){
+var tx=db.transaction(stores,'readwrite');
+fnUsar(tx);
+tx.oncomplete=function(){res();};
+tx.onerror=function(){rej(tx.error);};
+});
+}
+var p=txProm([ST],function(tx){tx.objectStore(ST).clear();});
+for(var i=0;i<d.length;i+=LOTE){
+(function(lote){
+p=p.then(function(){
+return txProm([ST],function(tx){
+var s=tx.objectStore(ST);
+lote.forEach(function(r){s.put(r);});
+});
+});
+})(d.slice(i,i+LOTE));
+}
+if(db.objectStoreNames.contains(CFG)){
+p=p.then(function(){
+return txProm([CFG],function(tx){
+var c=tx.objectStore(CFG);
+var req=c.get('anocalcEstado');
+req.onsuccess=function(){
+var e=req.result||{id:'anocalcEstado',datosVersion:0,calculoVersion:0};
+e.datosVersion=(Number(e.datosVersion)||0)+(marcarSucio?1:0);
+if(!marcarSucio)e.calculoVersion=e.datosVersion;
+e.id='anocalcEstado';
+c.put(e);
+};
+});
+});
+}
+return p.then(function(){return d.length;});
+}
+async function refrescarCambiosDesdeDrive(){if(!driveRootFolderId||!tokenDriveValido())throw new Error('Sin conexión con Google Drive');var remoto=await descargarCambiosDrive();CAMBIOS_CACHE=(remoto&&Array.isArray(remoto.cambios))?remoto.cambios:[];return CAMBIOS_CACHE.slice();}
+async function obtenerArchivoCambiosDrive(){var folderId=await obtenerCarpetaDatosId(true)||driveRootFolderId;var q="'"+folderId+"' in parents and name='"+CAMBIOS_SYNC_FILENAME+"' and trashed=false";var r=await fetch('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(q)+'&orderBy='+encodeURIComponent('modifiedTime desc')+'&fields=files(id,name,modifiedTime)&spaces=drive',{headers:{Authorization:'Bearer '+driveAccessToken}});if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}if(r.status===404)return null;if(!r.ok)throw new Error('Drive respondió '+r.status);var d=await r.json();return d.files&&d.files.length?d.files[0]:null;}
+async function descargarCambiosDrive(){var f=await obtenerArchivoCambiosDrive();if(!f)return{cambios:[]};var r=await fetch('https://www.googleapis.com/drive/v3/files/'+f.id+'?alt=media',{headers:{Authorization:'Bearer '+driveAccessToken}});if(!r.ok)throw new Error('No se pudo descargar cambios-arbol.json');var x=await r.json();return normalizarArchivoCambios(x);}
+async function subirCambiosDriveDatos(cambios,existente){var folderId=await obtenerCarpetaDatosId(true)||driveRootFolderId;var contenido=JSON.stringify({formato:'Libro de los Ancestros - registro de cambios',version:1,fecha:new Date().toISOString(),cambios:cambios});var r=await subirArchivoDrive(CAMBIOS_SYNC_FILENAME,contenido,'application/json',folderId,existente?existente.id:null);if(r.status===404&&existente){r=await subirArchivoDrive(CAMBIOS_SYNC_FILENAME,contenido,'application/json',folderId,null);}if(!r.ok)throw new Error('Drive respondió '+r.status);}
+/* ===== FIX: evita que varias sincronizaciones con Drive se ejecuten en
+   paralelo. Antes, cada guardado lanzaba su propia sincronización sin
+   esperar a las anteriores; si dos subidas coincidían, la que terminaba
+   más tarde podía sobrescribir en Drive los cambios de la que terminaba
+   antes (por ejemplo: el registro "crear" de un descendiente sobrescribiendo
+   al registro "editar" posterior que ya tenía el nombre y la madre
+   correctos). Ahora solo hay una sincronización en vuelo a la vez; las
+   peticiones que llegan mientras tanto se encolan y se ejecutan UNA vez
+   al terminar la actual, recogiendo ya todos los cambios acumulados. */
+var cambiosDriveSyncEnCurso=null;
+var cambiosDriveSyncPendiente=false;
+var cambiosDriveSyncForzarPendiente=false;
+var cambiosDriveSyncProgresoPendiente=false;
+function sincronizarCambiosDrive(forzar,mostrarProgreso){
+if(mostrarProgreso===undefined)mostrarProgreso=!!forzar;
+if(cambiosDriveSyncEnCurso){
+cambiosDriveSyncPendiente=true;
+cambiosDriveSyncForzarPendiente=cambiosDriveSyncForzarPendiente||!!forzar;
+cambiosDriveSyncProgresoPendiente=cambiosDriveSyncProgresoPendiente||mostrarProgreso;
+return cambiosDriveSyncEnCurso;
+}
+cambiosDriveSyncEnCurso=sincronizarCambiosDriveInterno(forzar,mostrarProgreso).finally(function(){
+cambiosDriveSyncEnCurso=null;
+if(cambiosDriveSyncPendiente){
+var f=cambiosDriveSyncForzarPendiente,p=cambiosDriveSyncProgresoPendiente;
+cambiosDriveSyncPendiente=false;
+cambiosDriveSyncForzarPendiente=false;
+cambiosDriveSyncProgresoPendiente=false;
+sincronizarCambiosDrive(f,p);
+}
+});
+return cambiosDriveSyncEnCurso;
+}
+async function sincronizarCambiosDriveInterno(forzar,mostrarProgreso){if(!driveRootFolderId||!tokenDriveValido()){
+if(forzar)toast('Conecta primero Google Drive para sincronizar cambios',true);return;}
+if(mostrarProgreso)mostrarProgresoDrive('Comprobando cambios pendientes en Drive...','camSyncProgresoWrap');
+try{await refrescarCambiosDesdeDrive();var e=document.getElementById('cambiosEstadoSync');if(e)e.textContent='Sincronizado con Google Drive · '+new Date().toLocaleTimeString('es-ES');actualizarContadorCambios();registrarSincronizacionDrive();if(document.getElementById('vCam').classList.contains('active'))mostrarCambios('pendientes');if(mostrarProgreso)ocultarProgresoDrive('camSyncProgresoWrap');if(forzar)toast('Cambios sincronizados con Google Drive');}catch(err){if(mostrarProgreso)ocultarProgresoDrive('camSyncProgresoWrap');var e=document.getElementById('cambiosEstadoSync');if(e)e.textContent='Pendiente de sincronizar con Drive';if(forzar)toast('No se pudieron sincronizar los cambios: '+err.message,true);}}
+function lAll(){return new Promise(function(res,rej){var r=db.transaction(ST,'readonly').objectStore(ST).getAll();r.onsuccess=function(){var limpia = r.result.map(function(p) {['ID','APROX','MotivoAprox','NoVISIBLE','APELLIDO1','APELLIDO2','NOMBRE','PADRE','MADRE','LUGARNAC','LUGARDEF','OBSERVACIONES','SEXO','FechaEdicion','M1','MF1','ML1','M2','MF2','ML2','M3','MF3','ML3','M4','MF4','ML4','M5','MF5','ML5','M6','MF6','ML6','FALLECIDO','FOTO','TIENEFOTO','FOTO_FECHA','FOTO_RECON','FOTO_BASE','ANOCALC','ANOCALC_MOTIVO','ANOCALC_DISTANCIA','ETIQUETAS','LUGARCALC','LUGARCALC_CONFIANZA','LUGARCALC_MOTIVO','BORRAR','REVISADA'].forEach(function(k) {if(p[k] === null || p[k] === undefined) p[k] = '';if(typeof p[k] !== 'string') p[k] = String(p[k]);});return p;});res(limpia);};r.onerror=function(){rej(r.error);};});}
+/* ===== CONFIGURACIÓN COMÚN DE LA RAÍZ DE DOCUMENTOS =====
+   El archivo vive en la carpeta ancla (la raíz predeterminada) y contiene la
+   carpeta que debe usar toda la familia. Así un Cronista no depende de la
+   configuración local de su navegador. */
+async function obtenerConfigRaizDrive(){
+if(!tokenDriveValido())return null;
+var q="'"+DRIVE_CONFIG_ANCHOR_FOLDER_ID+"' in parents and name='"+DRIVE_ROOT_CONFIG_FILENAME+"' and trashed=false";
+var r=await fetch('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(q)+'&fields=files(id,name,modifiedTime)&spaces=drive',{headers:{Authorization:'Bearer '+driveAccessToken}});
+if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+if(!r.ok)throw new Error('Drive respondió '+r.status+' al leer la configuración común');
+var d=await r.json();return d.files&&d.files.length?d.files[0]:null;
+}
+async function cargarConfigRaizDrive(){
+if(!tokenDriveValido())return false;
+try{var f=await obtenerConfigRaizDrive();if(!f)return false;
+var r=await fetch('https://www.googleapis.com/drive/v3/files/'+f.id+'?alt=media',{headers:{Authorization:'Bearer '+driveAccessToken}});
+if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+if(!r.ok)return false;var cfg=await r.json();var id=cfg&&cfg.driveRootFolderId?String(cfg.driveRootFolderId):'';
+if(!id)return false;driveRootFolderId=id;driveDocumentosFolderId=null;driveFotoFolderId=null;driveArbolOficialFolderId=null;driveDatosFolderId=null;driveConexionesFolderId=null;driveBasuraFolderId=null;driveFotoBorradasFolderId=null;await guardarCarpetaDocumentos();return true;
+}catch(err){console.warn('No se pudo cargar la configuración común de Drive:',err);return false;}}
+async function guardarConfigRaizDrive(){
+if(!tokenDriveValido())throw new Error('Conecta primero Google Drive');
+var contenido=JSON.stringify({formato:'Configuración común de documentos',version:1,driveRootFolderId:driveRootFolderId,actualizadoEn:new Date().toISOString(),actualizadoPor:(googleIdentidad&&googleIdentidad.email)||ADMIN_EMAIL});
+var existente=await obtenerConfigRaizDrive();
+var r=await subirArchivoDrive(DRIVE_ROOT_CONFIG_FILENAME,contenido,'application/json',DRIVE_CONFIG_ANCHOR_FOLDER_ID,existente?existente.id:null);
+if(!r.ok)throw new Error('Drive respondió '+r.status+' al guardar la configuración común');}
+/* ===== CFG genérico (clave/valor) + estado de Google Drive + recordatorio de copia ===== */
+function guardarValorCFG(id,valor){return new Promise(function(res,rej){if(!db||!db.objectStoreNames.contains(CFG)){res();return;}var tx=db.transaction(CFG,'readwrite');tx.objectStore(CFG).put({id:id,valor:valor});tx.oncomplete=function(){res();};tx.onerror=function(){rej(tx.error);};});}
+function leerValorCFG(id){return new Promise(function(res){if(!db||!db.objectStoreNames.contains(CFG)){res(null);return;}var r=db.transaction(CFG,'readonly').objectStore(CFG).get(id);r.onsuccess=function(){res(r.result?r.result.valor:null);};r.onerror=function(){res(null);};});}
+function registrarSincronizacionDrive(){guardarValorCFG('driveUltimaSync',new Date().toISOString()).then(actualizarDriveStatusPill);}
+/* ===== CORREGIDO: la pastilla podía quedarse en "Conectando..." para
+   siempre. Antes, si la petición a Google no llegaba nunca a resolverse ni a
+   fallar (p.ej. una pestaña en segundo plano, o una cookie de terceros
+   bloqueada que hace que Google ni siquiera dispare el error_callback), no
+   había ningún límite de tiempo: y como accionDriveStatusPill() se
+   autobloqueaba mientras el estado fuera "conectando", tocar el botón otra
+   vez no hacía nada — la única forma de desatascarlo era recargar la app.
+   Ahora, cada vez que se entra en "Conectando...", se arma un aviso de
+   seguridad a los 12s: si para entonces la conexión sigue sin resolverse, se
+   devuelve la pastilla a su estado normal y se avisa con un toast para poder
+   reintentar sin recargar nada. */
+var _driveConectandoTimeoutId=null;
+var _driveConectandoIniciadoEn=null;
+/* La abeja debe verse aletear con claridad mientras se conecta. Si la
+   reconexión (sobre todo la silenciosa) se resuelve en unos pocos
+   milisegundos, la animación no llega a percibirse. Esta función espera lo
+   que falte hasta un mínimo de ~900ms desde que empezó "Conectando..." antes
+   de aplicar el estado final (verde/roja/gris), para que el aleteo siempre
+   sea visible al menos un instante. */
+function _finalizarEstadoConectandoDrive(cb){
+var transcurrido=_driveConectandoIniciadoEn?(Date.now()-_driveConectandoIniciadoEn):900;
+var esperar=Math.max(0,900-transcurrido);
+setTimeout(cb,esperar);
+}
+function _pararTimeoutConectandoDrive(){if(_driveConectandoTimeoutId){clearTimeout(_driveConectandoTimeoutId);_driveConectandoTimeoutId=null;}}
+function extraerIdCarpetaDrive(texto){
+texto=String(texto||'').trim();
+var m=texto.match(/\/folders\/([a-zA-Z0-9_-]+)/);
+if(m)return m[1];
+m=texto.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+if(m)return m[1];
+if(/^[a-zA-Z0-9_-]{10,}$/.test(texto))return texto;
+return null;
+}
+function conectarGoogleDrive(silencioso){
+return new Promise(function(resolve,reject){
+if(!GOOGLE_CLIENT_ID||GOOGLE_CLIENT_ID.indexOf('TU_CLIENT_ID')===0){reject(new Error('Falta configurar GOOGLE_CLIENT_ID en el código'));return;}
+if(!window.google||!google.accounts||!google.accounts.oauth2){reject(new Error('Google Identity Services no se ha cargado (revisa tu conexion)'));return;}
+if(!googleTokenClient){
+googleTokenClient=google.accounts.oauth2.initTokenClient({
+client_id:GOOGLE_CLIENT_ID,
+scope:DRIVE_SCOPE,
+callback:async function(resp){
+if(resp&&resp.access_token){
+driveAccessToken=resp.access_token;driveTokenExpira=Date.now()+((resp.expires_in?parseInt(resp.expires_in,10):3500)*1000);
+guardarSesionDriveLocal();huboSesionDriveActiva=true;
+setTimeout(function(){try{procesarFotosPendientesBorrar();}catch(e){}},4000);
+setTimeout(function(){try{fotosAlConectar();}catch(e){}},9000);
+/* Antes se esperaba aquí, con await, a la identidad de Google y a la
+   configuración común de Drive antes de dar la conexión por buena: esa
+   cadena de llamadas de red adicionales es lo que hacía que "Conectando..."
+   tardase mucho más de lo necesario. Ahora se resuelve la conexión en
+   cuanto se tiene el token (ya se puede usar Drive), y el resto de datos
+   (identidad, configuración compartida, sincronización del HTML) se
+   completa en segundo plano sin bloquear al usuario. */
+resolve(driveAccessToken);
+(async function(){
+await obtenerIdentidadGoogle();
+guardarSesionDriveLocal();
+avisarSiCuentaNoEsAdmin();
+/* CORREGIDO: la identidad (y por tanto si eres Archivero) se
+   confirma aquí, en segundo plano, después de que la pantalla ya se
+   hubiera actualizado con el token de acceso. Sin este refresco, el
+   botón "Gestión" (y el resto de botones que dependen de ser
+   Archivero) se quedaba oculto tras pulsar "Conectar" hasta que
+   se abría otra pantalla (p.ej. Cambios) que volvía a comprobarlo. */
+actualizarDriveStatusPill();
+if(typeof refrescarGrupoAdminHerramientas==='function')refrescarGrupoAdminHerramientas();
+await cargarConfigRaizDrive();
+sincronizarManualHTMLADrive();
+})();
+}
+else reject(new Error('No se recibio el token de acceso'));
+},
+error_callback:function(err){reject(new Error(err&&err.message?err.message:'Autenticación cancelada'));}
+});
+}
+/* Modo silencioso (punto 2, simplificar acceso): prompt vacío para no forzar
+   la pantalla de consentimiento; si el navegador ya tiene sesión de Google y el
+   consentimiento sigue vigente, el token llega sin mostrar nada al usuario.
+   Si no hay sesión/consentimiento previos, Google simplemente no concede el
+   token y el error_callback rechaza la promesa (se ignora en el intento
+   automático; solo se pide 'consent' explícito cuando el usuario interactúa
+   a propósito con Drive, vía conectarGoogleDrive() sin argumento). */
+/* CORREGIDO: antes se comprobaba solo si driveAccessToken tenía algún valor
+   (verdadero incluso con un token ya caducado, que nunca se pone a null salvo
+   al desconectar manualmente), así que una reconexión explícita con el token
+   simplemente caducado intentaba el modo silencioso en vez de pedir el
+   consentimiento directamente. Si el navegador ya no tenía la sesión de Google
+   vigente, esa petición silenciosa podía tardar bastante en resolverse (o
+   fallar) antes de mostrar nada, dejando la pastilla en "Conectando..." mucho
+   más tiempo del necesario. Ahora se comprueba con tokenDriveValido(), que sí
+   tiene en cuenta la caducidad real. */
+try{googleTokenClient.requestAccessToken({prompt:(silencioso||tokenDriveValido())?'':'consent'});}catch(err){reject(err);}
+});
+}
+function tokenDriveValido(){return !!(driveAccessToken&&driveTokenExpira&&Date.now()<driveTokenExpira-30000);}
+/* Aviso de sesión de Google caducada: mensaje tranquilizador (no es un error,
+   es normal a los ~58 min por diseño de Google) y con protección anti-cascada:
+   si varias operaciones fallan a la vez por el mismo motivo, se muestra un
+   único aviso cada 10s en vez de uno por cada llamada. */
+var _avisoSesionDriveTs=0;
+function avisarSesionDriveCaducada(){
+if(Date.now()-_avisoSesionDriveTs<10000)return;
+_avisoSesionDriveTs=Date.now();
+toast('Tu sesión de Google necesita confirmarse otra vez. Toca la pastilla de Google Drive cuando puedas — tus datos están a salvo.',true);
+}
+function intentarConexionSilenciosaDrive(){
+if(driveModoManual)return;/* el usuario pidió expresamente no reconectar sola */
+if(!driveRootFolderId||tokenDriveValido()){
+  if(tokenDriveValido()&&!googleIdentidad){
+    obtenerIdentidadGoogle().then(function(){actualizarDriveStatusPill();actualizarFechaArbolOficial();refrescarGrupoAdminHerramientas();refrescarFichaTrasConectar();doSrch(document.getElementById('si')?document.getElementById('si').value:'');if(pantallaBusquedaActiva==='eventos')renderEventosFamiliares();}).catch(function(){});
+  }
+  return;
+}
+conectarGoogleDrive(true).then(function(){actualizarDriveStatusPill();actualizarFechaArbolOficial();refrescarGrupoAdminHerramientas();refrescarFichaTrasConectar();doSrch(document.getElementById('si')?document.getElementById('si').value:'');if(pantallaBusquedaActiva==='eventos')renderEventosFamiliares();}).catch(function(){
+/* Silencioso a propósito: si no había sesión/consentimiento previos de Google,
+   no se muestra ningún aviso; el usuario verá las pantallas normales de acceso
+   solo cuando use explícitamente una función de Drive. */
+});
+}
+var driveDocumentosFolderId=null;
+var driveFotoFolderId=null;
+var driveFotoBorradasFolderId=null;
+/* carpeta FOTO-BORRADAS (junto a FOTO): aquí va el ORIGINAL de toda foto que se borra */
+var driveBasuraFolderId=null;
+/* Mueve un archivo de una carpeta a otra Y le cambia sus "properties"
+   (metadatos personalizados clave/valor que Drive adjunta al propio
+   archivo) en la misma llamada. Editar properties, igual que mover, NO
+   exige ser el dueño del archivo — solo permiso de editor. Pasar valor
+   null en una clave la borra. Esto es lo que usamos para recordar, sin
+   necesidad de ningún fichero .json aparte, de qué persona y de qué
+   carpeta vino cada archivo que está en BASURA, para poder restaurarlo. */
+async function driveMoverArchivoConPropiedades(fileId,nuevoParentId,parentActualId,propiedades){
+var url='https://www.googleapis.com/drive/v3/files/'+fileId+'?addParents='+encodeURIComponent(nuevoParentId)+'&removeParents='+encodeURIComponent(parentActualId)+'&fields=id';
+var r=await fetch(url,{method:'PATCH',headers:{Authorization:'Bearer '+driveAccessToken,'Content-Type':'application/json'},body:JSON.stringify({properties:propiedades||{}})});
+if(r.status===401){driveAccessToken=null;throw new Error('la sesión de Drive caducó, reconéctate');}
+if(!r.ok)throw new Error('Drive respondió '+r.status);
+}
+async function papeleraDriveSilenciosa(fileId){
+if(!driveAccessToken)return;
+try{await fetch('https://www.googleapis.com/drive/v3/files/'+fileId,{method:'PATCH',headers:{Authorization:'Bearer '+driveAccessToken,'Content-Type':'application/json'},body:JSON.stringify({trashed:true})});}catch(e){}
+}
+async function crearArchivoDriveVacioConMetadatos(nombre,mimeType,folderId,propiedades){
+var body={name:nombre,parents:[folderId],mimeType:mimeType||'application/octet-stream'};
+if(propiedades)body.properties=propiedades;
+var r=await fetch('https://www.googleapis.com/drive/v3/files',{method:'POST',headers:{Authorization:'Bearer '+driveAccessToken,'Content-Type':'application/json'},body:JSON.stringify(body)});
+if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+if(!r.ok)throw new Error('Drive respondió '+r.status);
+var d=await r.json();
+DRIVE_VACIOS_NUEVOS[d.id]=1;
+return d.id;
+}
+/* Sube el contenido a un archivo ya creado. Comprueba que el contenido no esté vacío, reintenta hasta 3
+   veces y verifica que Drive guardó los mismos bytes. Si no hay manera y el archivo lo creó esta sesión
+   vacío, lo manda a la papelera (nunca queda un archivo de 0 KB). */
+async function subirContenidoArchivoDrive(fileId,blob,mimeType){
+var ultimo=null;
+try{
+if(!blob||!blob.size)throw new Error('El archivo está vacío (0 KB): no hay nada que subir');
+for(var intento=0;intento<3;intento++){
+try{
+var r=await fetch('https://www.googleapis.com/upload/drive/v3/files/'+fileId+'?uploadType=media&fields=id,size',{method:'PATCH',headers:{Authorization:'Bearer '+driveAccessToken,'Content-Type':mimeType||'application/octet-stream'},body:blob});
+if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+if(!r.ok)throw new Error('Drive respondió '+r.status);
+var d=await r.json();
+if(String(d.size)!==String(blob.size))throw new Error('Drive guardó '+(d.size||0)+' bytes en lugar de '+blob.size);
+delete DRIVE_VACIOS_NUEVOS[fileId];
+return r;
+}catch(eInt){
+ultimo=eInt;
+if(eInt&&eInt.message==='sesion_caducada')break;
+await esperarMs(900*(intento+1));
+}
+}
+throw ultimo||new Error('No se pudo subir el contenido');
+}catch(err){
+if(DRIVE_VACIOS_NUEVOS[fileId]){delete DRIVE_VACIOS_NUEVOS[fileId];await papeleraDriveSilenciosa(fileId);}
+throw err;
+}
+}
+/* Mueve (no copia) un archivo — y su sidecar, si lo tiene — de ANTERIOR a la
+   carpeta RAÍZ de la misma persona, para los casos en los que ANTERIOR
+   tenía algo que en RAÍZ todavía no se había incorporado. */
+async function driveMoverArchivo(fileId,nuevoParentId,parentActualId){
+var r=await fetch('https://www.googleapis.com/drive/v3/files/'+fileId+'?addParents='+encodeURIComponent(nuevoParentId)+'&removeParents='+encodeURIComponent(parentActualId),{method:'PATCH',headers:{Authorization:'Bearer '+driveAccessToken}});
+if(r.status===401){driveAccessToken=null;throw new Error('la sesión de Drive caducó, reconéctate');}
+if(!r.ok)throw new Error('Drive respondió '+r.status);
+}
+/* Renombra el archivo real en Drive y, si tiene ficha (sidecar), también
+   renombra el propio .json y actualiza su campo nombreOriginal, para que
+   los dos sigan correspondiéndose. */
+async function driveEliminarArchivo(fileId){
+/* ===== CORREGIDO: usar papelera (trashed:true) en vez de borrado permanente =====
+   files.delete (DELETE) borra el archivo de forma permanente, y la API de
+   Drive solo permite hacerlo a quien es DUEÑO del archivo (o, en una
+   Unidad compartida, a quien tiene rol "organizador"). Como los archivos
+   de FOTO/DOCUMENTOS quedan siendo propiedad de quien los subió
+   originalmente (normalmente el Archivero, que preparó el árbol),
+   un Cronista con permiso de "editor" en la carpeta podía ver el botón
+   "Eliminar archivo" pero recibía un 403 al pulsarlo en cualquier archivo
+   que no hubiera subido él mismo. Mover a la papelera (PATCH
+   trashed:true) sí está permitido con rol de editor sobre la carpeta —
+   es justo lo que ya hacía correctamente eliminarFotoPersonaDeDrive() —
+   así que ahora ambas rutas de borrado usan el mismo mecanismo. */
+var r=await fetch('https://www.googleapis.com/drive/v3/files/'+fileId,{method:'PATCH',headers:{Authorization:'Bearer '+driveAccessToken,'Content-Type':'application/json'},body:JSON.stringify({trashed:true})});
+if(r.status===401){driveAccessToken=null;throw new Error('la sesión de Drive caducó, reconéctate');}
+if(!r.ok&&r.status!==404)throw new Error('Drive respondió '+r.status);
+}
+async function driveRenombrarArchivo(fileId,nuevoNombre){
+var r=await fetch('https://www.googleapis.com/drive/v3/files/'+fileId,{method:'PATCH',headers:{Authorization:'Bearer '+driveAccessToken,'Content-Type':'application/json'},body:JSON.stringify({name:nuevoNombre})});
+if(r.status===401){driveAccessToken=null;throw new Error('la sesión de Drive caducó, reconéctate');}
+if(!r.ok)throw new Error('Drive respondió '+r.status);
+}
+/* ===== ESCUDOS DE LINAJES (Drive: Genealogia/escudos/<linaje>.png, carpeta «escudos» directamente dentro de la carpeta raíz) =====
+   Los usa index_linajes.html (abierta desde la portada, botón «Ilustres») llamando a estas funciones de la ventana de la app.
+   Lectura: cualquier perfil con Drive conectado. Escritura: solo el Archivero (en Drive, los Guardianes
+   ven la carpeta en solo lectura, heredada de la raíz). El nombre de archivo es el «slug» del reino/linaje (castilla-y-leon.png). */
+var driveEscudosFolderId=null;
+async function leerBiografiasDrive(crearCarpeta){
+var carpeta=await obtenerCarpetaDatosId(!!crearCarpeta);
+if(!carpeta)return {carpeta:null,fileId:null,mapa:{}};
+var ex=await buscarArchivoFotoDrivePorId(BIOGRAFIAS_ARCHIVO,carpeta);
+if(!ex)return {carpeta:carpeta,fileId:null,mapa:{}};
+var r=await fetch('https://www.googleapis.com/drive/v3/files/'+ex.id+'?alt=media',{headers:{Authorization:'Bearer '+driveAccessToken}});
+if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+if(!r.ok)throw new Error('Drive respondió '+r.status+' al leer '+BIOGRAFIAS_ARCHIVO);
+var t=await r.text(),mapa={};
+if(t.trim()){
+var x=null;try{x=JSON.parse(t);}catch(eJ){}
+/* Si el archivo existe pero no se entiende, se falla en vez de tratarlo como vacío: así nunca se sobrescribe con un archivo casi vacío. */
+if(!x||typeof x!=='object'||!x.biografias||typeof x.biografias!=='object')throw new Error(BIOGRAFIAS_ARCHIVO+' no tiene el formato esperado; no se modifica');
+mapa=x.biografias;
+}
+return {carpeta:carpeta,fileId:ex.id,mapa:mapa};
+}
+function esc(s) {if (!s) return '';return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/\n/g, ' ');}
+function escAttr(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');}
+function escTA(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+/* Busca (sin descargar) el archivo de IDs reservados dentro de la carpeta
+Datos. Devuelve {id,name} o null si todavía no existe (se creará al
+reservar el primer ID). */
+async function obtenerArchivoIdsReservadosDrive(){
+var carpeta=await obtenerCarpetaDatosId(true)||driveRootFolderId;
+if(!carpeta)return null;
+var q="'"+carpeta+"' in parents and name='"+IDS_RESERVADOS_ARCHIVO+"' and trashed=false";
+var r=await fetch('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(q)+'&fields=files(id,name)&spaces=drive',{headers:{Authorization:'Bearer '+driveAccessToken}});
+if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+if(!r.ok)throw new Error('Drive respondió '+r.status+' al buscar el archivo de IDs reservados');
+var d=await r.json();
+return (d.files&&d.files.length)?d.files[0]:null;
+}
+/* Descarga el contenido y el ETag actuales del archivo de IDs reservados. El
+ETag es la clave de la reserva segura: al volver a guardar (ver
+guardarIdsReservadosDrive) solo se acepta la escritura si nadie más lo ha
+modificado desde que se leyó aquí. */
+async function leerIdsReservadosDrive(){
+var archivo=await obtenerArchivoIdsReservadosDrive();
+if(!archivo)return{fileId:null,etag:null,reservados:[]};
+var r=await fetch('https://www.googleapis.com/drive/v3/files/'+archivo.id+'?alt=media',{headers:{Authorization:'Bearer '+driveAccessToken}});
+if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+if(!r.ok)throw new Error('Drive respondió '+r.status+' al leer los IDs reservados');
+var etag=r.headers.get('ETag')||r.headers.get('etag')||null;
+var texto=await r.text();
+var reservados=[];
+try{var x=JSON.parse(texto);if(x&&Array.isArray(x.reservados))reservados=x.reservados.map(function(n){return parseInt(n,10);}).filter(function(n){return !isNaN(n);});}catch(e){}
+return{fileId:archivo.id,etag:etag,reservados:reservados};
+}
+/* Guarda la lista de IDs reservados. Si fileId es null, crea el archivo por
+primera vez. Si ya existe, la escritura va condicionada con la cabecera
+If-Match al ETag leído antes: si otro Cronista escribió entretanto, Drive
+responde 412 (Precondition Failed) y NO se sobrescribe nada — quien lo llame
+debe releer y reintentar (ver reservarIdNuevo). */
+async function guardarIdsReservadosDrive(fileId,etag,reservados){
+var carpeta=await obtenerCarpetaDatosId(true)||driveRootFolderId;
+var contenido=JSON.stringify({formato:'Libro de los Ancestros - IDs reservados',version:1,actualizado:new Date().toISOString(),reservados:reservados});
+if(!fileId){
+var boundary='libroancestros_ids_'+Date.now();
+var delimiter='\r\n--'+boundary+'\r\n',closeDelim='\r\n--'+boundary+'--';
+var metadata={name:IDS_RESERVADOS_ARCHIVO,parents:[carpeta],mimeType:'application/json'};
+var multipartBody=delimiter+'Content-Type: application/json; charset=UTF-8\r\n\r\n'+JSON.stringify(metadata)+delimiter+'Content-Type: application/json\r\n\r\n'+contenido+closeDelim;
+var rc=await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart',{method:'POST',headers:{Authorization:'Bearer '+driveAccessToken,'Content-Type':'multipart/related; boundary="'+boundary+'"'},body:multipartBody});
+if(rc.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+return rc;
+}
+var headers={Authorization:'Bearer '+driveAccessToken,'Content-Type':'application/json'};
+if(etag)headers['If-Match']=etag;
+var r=await fetch('https://www.googleapis.com/upload/drive/v3/files/'+fileId+'?uploadType=media',{method:'PATCH',headers:headers,body:contenido});
+if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+return r;
+}
+async function impCambiosLeerDrive(){
+var f=await obtenerArchivoCambiosDrive();
+if(!f)return{fileId:null,etag:null,cambios:[]};
+var r=await fetch('https://www.googleapis.com/drive/v3/files/'+f.id+'?alt=media',{headers:{Authorization:'Bearer '+driveAccessToken}});
+if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+if(!r.ok)throw new Error('Drive respondió '+r.status+' al leer cambios-arbol.json');
+return{fileId:f.id,etag:r.headers.get('ETag')||r.headers.get('etag'),cambios:normalizarArchivoCambios(await r.json()).cambios};
+}
+/* ===== REPARAR LA FOTO CON GEMINI (dentro de «Editar foto» de la ficha) =====
+   Para fotos que hay que rehacer de forma más creativa: vestir a la persona de su época, ampliar el
+   encuadre cuando la cara está muy cerca (hombros y medio pecho), añadir un sombrero de época o
+   corregir el fondo (crema). El panel construye un prompt para Gemini (basado en el prompt fijo de
+   retratos de estudio de la app) y da un enlace a la foto actual en Drive para abrirla/descargarla y
+   subirla a Gemini. La imagen nueva se vuelve a poner con «Subir foto» o «Pegar del portapapeles». */
+var GEM_FONDOS=[
+['crema','Crema pálido #FBF7F0 (el de siempre)','liso y uniforme, color crema pálido #FBF7F0'],
+['gris','Gris claro de estudio','liso y uniforme, gris claro neutro #E6E6E6'],
+['azul','Azul grisáceo suave','liso y uniforme, azul grisáceo suave #CBD5DC'],
+['verde','Verde salvia suave','liso y uniforme, verde salvia suave #D5DDD0']
+];
+var GEM_RASGOS=[
+['bigote','Bigote','Tiene BIGOTE: hay que mantenerlo.'],
+['barba','Barba','Tiene BARBA: hay que mantenerla.'],
+['afeitado','Afeitado','Va completamente AFEITADO: sin barba, sin bigote y sin patillas largas. No añadir ningún vello facial.'],
+['gafas','Gafas','Lleva GAFAS.'],
+['oscuro','Pelo oscuro','Pelo OSCURO.'],
+['claro','Pelo claro','Pelo CLARO o rubio.'],
+['canoso','Canoso','Pelo CANOSO o BLANCO.'],
+['calvo','Calvo / entradas','CALVO o con grandes entradas.'],
+['largo','Pelo largo','Pelo LARGO o recogido.'],
+['mayor','Edad avanzada','Es de EDAD AVANZADA: arrugas visibles.']
+];
+var GEM_CHOQUE={bigote:['afeitado'],barba:['afeitado'],afeitado:['bigote','barba'],oscuro:['claro','canoso'],claro:['oscuro','canoso'],canoso:['oscuro','claro']};
+var GEM_ESTADO={};
+/* por persona: opciones elegidas (se conservan mientras no se recargue la app) */
+function gemEstado(id){
+if(!GEM_ESTADO[id])GEM_ESTADO[id]={modo:'foto',fuente:'auto',objetoOn:false,objeto:'',_objetoManual:false,encuadre:true,acercar:false,postura:false,bordes:false,fondoClaro:false,vestir:true,ropa:'',ropaActual:'',sombrero:false,sombreroTxt:'',fondo:'crema',rasgos:[],extra:''};
+return GEM_ESTADO[id];
+}
+var GEM_FUENTES=[
+['auto','Detectar automáticamente'],
+['pintura','Pintura / retrato al óleo'],
+['miniatura','Miniatura o manuscrito iluminado'],
+['escultura','Escultura, efigie o sarcófago'],
+['grabado','Grabado o dibujo'],
+['foto','Fotografía antigua']
+];
+var GEM_FUENTE_TXT={
+auto:'TIPO DE REFERENCIA: identifícalo tú (pintura, miniatura o manuscrito, escultura o efigie, grabado, fotografía antigua) y elimina de la imagen final todo rastro de ese medio: pinceladas, lienzo, craquelado, pergamino, trazo de grabado, piedra, mármol, madera o metal. Convierte lo representado en piel, cabello, tejidos, metal y joyas reales. Si la referencia es una escultura sin color, usa tonos de piel, cabello y ropa sobrios y verosímiles para la época.',
+pintura:'TIPO DE REFERENCIA — PINTURA: elimina por completo pinceladas, textura de lienzo, craquelado y aspecto de óleo; convierte lo pintado en piel humana real, cabello real, tejidos reales, metal y joyas reales. No copies la apariencia pictórica, pero conserva postura, dirección de la mirada, expresión, vestimenta, peinado y proporciones.',
+miniatura:'TIPO DE REFERENCIA — MINIATURA O MANUSCRITO ILUMINADO: la figura suele estar muy estilizada o simplificada; reconstruye la anatomía de forma natural y creíble sin inventar una identidad distinta, conservando colores, tocados, vestimenta, postura y atributos. Elimina el aspecto de pergamino, el dorado plano y el trazo de tinta.',
+escultura:'TIPO DE REFERENCIA — ESCULTURA, EFIGIE O SARCÓFAGO: usa la escultura como referencia de rasgos, edad aparente, peinado, postura, vestimenta y atributos. Elimina por completo la apariencia de piedra, mármol, madera o metal y conviértela en piel humana con textura, poros y volumen natural. Mantén los rasgos reconocibles de la escultura (no los sustituyas por una cara moderna genérica); si está idealizada, conserva algo de esa dignidad pero con anatomía humana creíble. Como la escultura no tiene color, usa tonos de piel, cabello y ropa sobrios y verosímiles para la época, sin colores llamativos.',
+grabado:'TIPO DE REFERENCIA — GRABADO O DIBUJO: elimina el trazo, el sombreado y el aspecto de papel; reconstruye volumen, piel y tejidos reales y deduce los colores de forma sobria y verosímil para la época.',
+foto:'TIPO DE REFERENCIA — FOTOGRAFÍA ANTIGUA: restaura nitidez y detalle sin cambiar ningún rasgo; añade color natural y discreto; conserva la ropa y el peinado reales de la foto.'
+};
+function gemTextoObjeto(e){
+var o=(e.objeto||'').trim();
+if(!e.objetoOn)return '';
+if(o)return 'OBJETO SIGNIFICATIVO: la referencia muestra '+o+'. Consérvalo(s) en la nueva imagen como objeto físico real (metal, madera, papel, vidrio, tela...), con su forma, su posición en la mano o junto a la persona y su proporción respecto al cuerpo. Suele representar la personalidad o la dignidad del retratado, así que debe verse reconocible. Si es largo (espada, cetro, lanza), basta con que se vea su parte principal (empuñadura y hoja, cabeza del cetro...). No inventes ningún otro objeto.';
+return 'OBJETO SIGNIFICATIVO: si en la referencia la persona sostiene o lleva consigo algún objeto (espada, libro, copa, cetro, rosario, pluma, flor, instrumento...), consérvalo en la nueva imagen como objeto físico real, con su forma, su posición y su proporción respecto al cuerpo; suele representar la personalidad o la dignidad del retratado y debe verse reconocible. Si es largo, basta con que se vea su parte principal. Si no hay ningún objeto en la referencia, no inventes ninguno.';
+}
+function gemConstruirPromptHistorico(id,p,e,sexo,fondo){
+var t='';
+t+='Usa la imagen adjunta como referencia principal. Identifica visualmente la época, el tipo de representación y los rasgos distintivos de la persona antes de reconstruirla. No inventes una persona diferente. La transformación debe ser una reconstrucción fotográfica realista de esta misma persona.\n\n';
+t+='OBJETIVO: convierte a la persona representada en la imagen de referencia en un retrato fotográfico fotorrealista que transmita «así habría sido esta persona si la hubieran fotografiado de forma realista en su propia época». No es una persona moderna disfrazada: su edad, fisonomía, cabello, vestimenta y elementos distintivos deben pertenecer claramente a su periodo histórico.\n\n';
+t+=(GEM_FUENTE_TXT[e.fuente]||GEM_FUENTE_TXT.auto)+'\n\n';
+t+='DATOS DE LA PERSONA (de su ficha genealógica; solo orientan, la imagen de referencia manda):\n';
+t+='- Nombre: '+fn(p).trim()+'.\n';
+if(sexo)t+='- Sexo: '+sexo+'.\n';
+var anio=getYear(p),nacReal=(p.NACA!==undefined&&p.NACA!==null&&p.NACA!=='');
+if(anio!==null)t+='- Nacimiento: '+(nacReal?'':'hacia ')+anio+(nacReal?'':' (año aproximado)')+'.\n';
+if(p.DEFA!==undefined&&p.DEFA!==null&&p.DEFA!=='')t+='- Fallecimiento: '+p.DEFA+'.\n';
+var casas=etiquetasArray(p).filter(function(x){return /^(casa|familia)\s/i.test(x);});
+if(casas.length)t+='- Linaje: '+casas.join(', ')+' (solo orienta el rango; no añadas coronas, insignias ni joyas que no aparezcan en la referencia).\n';
+if(p.LUGARNAC)t+='- Lugar de nacimiento: '+p.LUGARNAC+'.\n';
+if(e.rasgos.length){
+t+='\nRASGOS CONFIRMADOS A SIMPLE VISTA POR UNA PERSONA (obligatorios; prevalecen sobre cualquier suposición):\n';
+t+=GEM_RASGOS.filter(function(r){return e.rasgos.indexOf(r[0])>=0;}).map(function(r){return'- '+r[2];}).join('\n')+'\n';
+}
+t+='\nCAMBIOS Y REGLAS A APLICAR:\n';
+var n=0;
+n++;t+=n+'. IDENTIDAD (prioridad absoluta): conserva forma de la cabeza, frente, cejas, forma y separación de los ojos, nariz, pómulos, labios, mandíbula, barbilla, orejas, línea del cabello, edad aparente y expresión característica. Si la fuente está estilizada, reconstruye la anatomía de forma natural sin inventar una identidad distinta. No embellezcas, rejuvenezcas ni envejezcas; mantén asimetrías, arrugas y particularidades. Piel con textura humana real (poros sutiles, variaciones de tono, signos de edad): nada de piel de porcelana, de retoque de belleza ni de cara de modelo o de IA.\n';
+n++;t+=n+'. CABELLO Y VELLO FACIAL: peinado histórico de la referencia (longitud, forma, raya, volumen, color, línea capilar), con mechones individuales e irregularidades naturales; mantén barba, bigote o ausencia de vello facial tal como están. Nada de peinados ni cortes modernos.\n';
+n++;t+=n+'. VESTIMENTA E INSIGNIAS: conserva exactamente la ropa de la referencia (corte, silueta, tejidos, colores, bordados, encajes, pieles, mantos, armadura, uniforme) y sus joyas, tocado, corona, velo, insignias y elementos religiosos o ceremoniales, como materiales reales fotografiados, con textura física y pequeñas irregularidades. No cambies la ropa por otra de época inventada y no añadas accesorios, rango ni joyas que no estén en la referencia.\n';
+var ob=gemTextoObjeto(e);
+n++;t+=n+'. '+(ob||'OBJETOS: no añadas ni conserves objetos en la mano; solo la persona y su indumentaria.')+'\n';
+n++;t+=n+'. ÉPOCA: la época debe ser evidente (moda, peluquería y materiales de su periodo). La fotografía solo es moderna en su realismo, nunca en la apariencia de la persona.\n';
+n++;t+=n+'. DIGNIDAD Y EXPRESIÓN: si es rey, noble, militar o figura religiosa, transmite autoridad con la postura, la expresión, la vestimenta y las insignias que ya aparezcan, sin convertirla en un personaje épico, heroico, cinematográfico o de fantasía. Mantén la expresión y la mirada de la referencia; si no puede reconstruirse, usa una expresión serena, natural, sobria y digna, sin sonrisa moderna ni dramatismo.\n';
+n++;t+=n+'. ILUMINACIÓN: fotografía de retrato de archivo cuidadosamente realizada, con luz suave, natural y realista (lateral o frontal) que dé volumen a rostro, cabello, cuello y tejidos; sin iluminación espectacular, halos ni brillos artificiales.\n';
+n++;t+=n+'. FONDO: '+fondo[2]+', un único color continuo, sin texturas, costuras, degradados, decoración ni objetos.'+(e.fondoClaro?' El fondo debe ser CLARO y luminoso, con el color exacto indicado y nunca más oscuro: sin viñeteado ni sombras en las esquinas o los bordes.':'')+' No recrees el escenario de la referencia: ni castillos, palacios, iglesias, columnas, paisajes, interiores, muebles, tronos ni arquitectura'+(ob?' (el objeto de la persona indicado arriba sí se conserva delante del fondo)':'')+'.\n';
+if(e.extra.trim()){n++;t+=n+'. INDICACIÓN ADICIONAL: '+e.extra.trim()+'\n';}
+t+='\nENCUADRE FINAL — cuadrado 1:1 exacto, persona centrada, con la cámara a distancia natural, perspectiva fotográfica normal, sin gran angular ni deformación. Al ser un retrato histórico y casi una alegoría, no hace falta un primer plano: puede verse algo más lejos (busto largo o medio cuerpo), con la cabeza ocupando alrededor del 20-30 % de la altura, para que quepan la cabeza entera con su corona o tocado, ambos hombros completos'+(e.objetoOn?', el objeto significativo':'')+' y algo de aire alrededor. No cortes la cabeza, los hombros'+(e.objetoOn?' ni el objeto':'')+'. El personaje debe destacar claramente del fondo.\n\n';
+t+='ESTILO Y ACABADO: fotografía fotorrealista de alta calidad, aspecto documental e histórico, óptica de retrato, enfoque preciso en ojos y rostro, microtexturas naturales; a todo color, con tonos naturales y discretos. Nada de CGI, ilustración, pintura, render 3D ni fantasía. Sin texto, nombres, fechas, marcos, escudos añadidos ni elementos gráficos.\n\n';
+t+='PRIORIDADES (si dos cosas chocan): 1.º la identidad; 2.º la fidelidad a la época y a la referencia (antes que hacer la imagen más atractiva o más moderna); 3.º el resto.\n\n';
+t+='EVITAR: apariencia moderna, disfraz o cosplay, estética de película histórica o de videojuego, belleza de modelo o influencer, piel de porcelana o retocada, cara genérica o distinta de la referencia, aspecto de óleo, de piedra o de cera, iluminación dramática, gran angular, texto o marcos.\n\n';
+t+='VERIFICACIÓN FINAL: antes de dar el resultado por definitivo, comprobar que la imagen es verificablemente cuadrada (1:1), que la cabeza entra entera con su corona o tocado, que se ven ambos hombros completos'+(e.objetoOn?', que el objeto significativo (si la referencia lo tiene) es reconocible y no está cortado':'')+', que la cara conserva la identidad de la referencia, que la ropa y las insignias son las de la referencia, que no queda ningún rastro del medio original (pincelada, piedra, trazo) y que el fondo es el indicado y continuo. Si algo falla, repetir el ajuste hasta cumplirlo.';
+return t;
+}
+function gemConstruirPrompt(id){
+var p=PI[id];if(!p)return'';
+var e=gemEstado(id);
+var sexo=p.SEXO==='Hombre'?'hombre':(p.SEXO==='Mujer'?'mujer':'');
+var anio=getYear(p);
+var aproximado=!(p.NACA!==undefined&&p.NACA!==null&&p.NACA!=='');
+var epoca=anio!==null?('hacia '+anio+(aproximado?' (año aproximado)':'')):'';
+var fondo=GEM_FONDOS.filter(function(f){return f[0]===e.fondo;})[0]||GEM_FONDOS[0];
+if(e.modo==='historica')return gemConstruirPromptHistorico(id,p,e,sexo,fondo);
+var t='';
+t+='Edita y rehaz esta fotografía de retrato de una persona, manteniendo la identidad exacta de la persona representada y aplicando SOLO los cambios que se indican en «CAMBIOS A APLICAR». La imagen adjunta es un retrato ya restaurado de su ficha genealógica; úsala como referencia de la cara.\n\n';
+t+='REGLA FUNDAMENTAL: la identidad y los rasgos de la persona tienen prioridad absoluta. No embellecer, rejuvenecer, envejecer ni modificar rostro, expresión'+(e.postura?' ni complexión (la postura solo se corrige como se indica en «CAMBIOS A APLICAR»)':', complexión ni postura')+'. La reconstrucción debe ser históricamente fiel a la persona y a su época; solo cambia lo que se pide abajo.\n\n';
+t+='PRIORIDADES (si dos instrucciones chocan): 1.º la identidad de la persona; 2.º que entren la cabeza entera y AMBOS HOMBROS COMPLETOS con el pecho; 3.º todo lo demás. Nunca se sacrifica la visibilidad de los hombros para hacer la cara más grande.\n\n';
+t+='REGLA ANTI-INVENCIÓN: si un rasgo no se aprecia con claridad en la referencia, no lo inventes. No añadas barba, bigote, gafas ni arrugas que no se vean, y no sustituyas a la persona por un rostro genérico. Ante la duda conserva la forma de la cara, la línea del pelo, su color y la edad aparente de la referencia.\n\n';
+t+='DATOS DE LA PERSONA (de su ficha genealógica; solo orientan, la imagen de referencia manda):\n';
+t+='- Nombre: '+fn(p).trim()+'.\n';
+if(sexo)t+='- Sexo: '+sexo+'.\n';
+if(epoca)t+='- Nacimiento: '+epoca+'.\n';
+if(p.LUGARNAC)t+='- Lugar de nacimiento: '+p.LUGARNAC+' (orienta el tipo de ropa y tocado regional y de condición social).\n';
+if(e.rasgos.length){
+t+='\nRASGOS CONFIRMADOS A SIMPLE VISTA POR UNA PERSONA (obligatorios; prevalecen sobre cualquier suposición):\n';
+t+=GEM_RASGOS.filter(function(r){return e.rasgos.indexOf(r[0])>=0;}).map(function(r){return'- '+r[2];}).join('\n')+'\n';
+}
+t+='\nCAMBIOS A APLICAR:\n';
+var n=0;
+if(e.encuadre){n++;t+=n+'. ENCUADRE: la referencia es un primer plano demasiado cerrado. Genera el cuello, AMBOS HOMBROS COMPLETOS y el pecho hasta la mitad del tórax (plano de medio busto, tipo carné ampliado), de forma anatómicamente natural y coherente con lo que ya aparece. No recortar por los hombros: ambos deben verse enteros dentro del cuadro. Para que todo quepa, la cara se hace más pequeña dentro del cuadro; el rostro sigue siendo el elemento principal, centrado y con la misma expresión y proporciones.\n';}
+if(e.acercar){n++;t+=n+'. ACERCAR EL ENCUADRE: la persona aparece demasiado lejos o pequeña dentro de la imagen, con mucho fondo sobrante. Acerca el encuadre y recorta el espacio sobrante hasta lograr el «ENCUADRE FINAL», sin pasarte: la cabeza no debe superar el 35 % de la altura ni quedar los hombros cortados. Conserva la nitidez y el detalle del rostro (recupera la definición que se pierda al ampliar sin cambiar ningún rasgo) y no cortes la cabeza, el pelo ni los hombros.\n';}
+if(e.postura){n++;t+=n+'. POSTURA: corrige la postura para que sea natural y relajada: cabeza erguida y recta sobre el cuello, mirada al frente (o un ligero tres cuartos si ya lo tiene), hombros nivelados y relajados, y torso orientado de forma coherente con la cabeza. Cuello de longitud y grosor normales. Evita giros forzados, cabezas inclinadas de forma extraña, cuellos alargados y hombros asimétricos o desproporcionados. Mantén la identidad, la expresión y los rasgos.\n';}
+if(e.vestir){n++;t+=n+'. VESTIMENTA: viste a la persona con ropa de su época'+(epoca?' ('+epoca.replace(' (año aproximado)','')+')':'')+', sencilla, discreta y realista, adecuada a su condición social'+(e.ropa.trim()?'. Indicación concreta: '+e.ropa.trim():'')+'. Nunca una prenda moderna genérica. La persona siempre debe aparecer vestida.\n';}
+else{n++;var ra=(e.ropaActual||'').trim();t+=n+'. VESTIMENTA — CONSERVARLA: NO cambies la ropa ni la pases a ropa de época. Conserva EXACTAMENTE la ropa que la persona ya lleva en la referencia'+(ra?' ('+ra+')':'')+': misma prenda, color, tejido, cuello y complementos. No añadas ni quites chaqueta, corbata, pajarita ni adornos, y no la modernices ni la hagas más formal. Solo se extiende, de forma anatómicamente natural y realista, hacia los lados y hacia abajo hasta que ambos hombros completos y el pecho queden cubiertos por esa misma ropa. Si la referencia no deja ver ninguna prenda, completa con una prenda sencilla, lisa y neutra de cuello normal, sin traje, sin chaqueta y sin corbata. La persona siempre debe aparecer vestida.\n';}
+if(e.sombrero){n++;t+=n+'. TOCADO: añade un sombrero o tocado propio de su época'+(epoca?' ('+epoca.replace(' (año aproximado)','')+')':'')+(e.sombreroTxt.trim()?': '+e.sombreroTxt.trim():', acorde a su sexo y condición social')+'. Debe entrar ENTERO en la imagen, sin tapar la frente más de lo que correspondería a ese tocado ni deformar el pelo.\n';}
+var obF=gemTextoObjeto(e);if(obF){n++;t+=n+'. '+obF+'\n';}
+n++;t+=n+'. FONDO: '+fondo[2]+', un único color continuo, sin texturas, costuras, degradados, decoración ni objetos.'+(e.objetoOn?' (Esto se refiere solo al fondo: el objeto de la persona indicado arriba sí se conserva delante del fondo.)':'')+(e.fondoClaro?' El fondo debe ser CLARO y luminoso, con el color exacto indicado y nunca más oscuro: sin viñeteado, sin sombras ni oscurecimiento en las esquinas o los bordes, y con el mismo tono en el centro que en las esquinas. Si el fondo de la referencia es oscuro, sustitúyelo por completo.':'')+'\n';
+if(e.bordes){n++;t+=n+'. CORREGIR BORDES Y RAYAS: la imagen tiene una raya, línea o halo en el contorno de la persona o en los bordes de la imagen, producto de un mal recorte. Elimínala: rehaz el contorno de la persona (pelo, orejas, hombros y ropa) con un borde natural y limpio, sin halo claro ni oscuro, sin líneas ni restos del fondo anterior, y haz que el fondo llegue continuo hasta los cuatro bordes de la imagen, sin marcos ni franjas.\n';}
+if(e.extra.trim()){n++;t+=n+'. INDICACIÓN ADICIONAL: '+e.extra.trim()+'\n';}
+t+='\nENCUADRE FINAL — cuadrado 1:1 exacto, plano de medio busto amplio (tipo carné ampliado): desde un pequeño margen sobre la cabeza hasta la mitad del pecho, con el cuello y AMBOS HOMBROS COMPLETOS de lado a lado, dejando algo de aire a cada lado de los hombros para que la ropa quede entera, sin cortes laterales. La cabeza (de la coronilla a la barbilla) ocupa solo el 30-35 % de la altura de la imagen. Si hay conflicto entre el tamaño de la cara y la visibilidad de los hombros, GANAN LOS HOMBROS: se reduce la cara. No recortar por los hombros ni por el cuello bajo ningún concepto. '+(e.acercar?'El 1:1 se consigue acercando el encuadre y recortando el espacio sobrante del fondo, sin cortar la cabeza, el pelo ni los hombros.':'El 1:1 se consigue generando el cuerpo que falta y reduciendo la cara dentro del cuadro, nunca recortando hombros ni añadiendo bandas vacías alrededor.')+'\n\n';
+t+='COLOR Y ACABADO: imagen a todo color, con tonos naturales, realistas y discretos (nunca blanco y negro ni sepia). Acabado de fotografía de estudio real: iluminación uniforme y suave, nitidez natural, sin aspecto pictórico, de grabado ni de escultura.\n\n';
+t+='LÍNEA ROJA: la cabeza debe entrar entera, incluido el pelo y el sombrero en su caso. Respeta barba y bigote.\n\n';
+t+='VERIFICACIÓN FINAL: antes de dar el resultado por definitivo, comprobar que la imagen es verificablemente cuadrada (1:1), que se ven ambos hombros completos (sin recorte por los hombros ni cortes laterales, con aire a cada lado) y el pecho, que la cabeza no ocupa más del 35 % de la altura, que la cabeza entra entera, que la cara conserva la identidad de la referencia, que el fondo es el indicado y sin discontinuidades, y que '+(e.vestir?'la persona está vestida':'la ropa es exactamente la de la referencia (sin prendas añadidas ni cambiadas) y está completa')+(e.bordes?', que no queda ninguna raya, línea ni halo en el contorno de la persona ni en los bordes de la imagen':'')+(e.fondoClaro?', que el fondo es claro y del mismo tono en todo el cuadro':'')+(e.postura?', que la postura es natural':'')+'. Si algo falla, repetir el ajuste hasta cumplirlo.';
+return t;
+}
+function gemPanelHtml(id,p){
+var e=gemEstado(id);
+var sid=safeId(id);
+var h='<details id="gem-panel" style="margin-top:14px;border:1px solid var(--border);border-radius:10px;padding:10px 12px;background:var(--card)"'+(GEM_ESTADO[id]&&GEM_ESTADO[id]._abierto?' open':'')+' ontoggle="gemEstado(\''+sid+'\')._abierto=this.open">';
+h+='<summary style="cursor:pointer;font-weight:700;font-size:13px"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Reparar esta foto con Gemini (prompt + enlace a Drive)</summary>';
+h+='<div style="margin-top:10px;font-size:12px">';
+h+='<div style="display:flex;flex-direction:column;gap:6px">';
+h+='<label style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><b>Imagen de partida:</b> <select id="gem-modo" class="ef-input" style="width:auto;max-width:100%" onchange="gemActualizar(\''+sid+'\',\'modo\')"><option value="foto"'+(e.modo==='foto'?' selected':'')+'>Foto de la persona (restaurar, ampliar encuadre...)</option><option value="historica"'+(e.modo==='historica'?' selected':'')+'>Retrato histórico: pintura, miniatura, efigie... (reconstrucción fotográfica)</option></select></label>';
+h+='<div id="gem-grp-foto" style="display:'+(e.modo==='foto'?'flex':'none')+';flex-direction:column;gap:6px">';
+h+='<label><input type="checkbox" id="gem-encuadre"'+(e.encuadre?' checked':'')+' onchange="gemActualizar(\''+sid+'\',\'encuadre\')"> <b>Ampliar el encuadre</b> (la cara está muy cerca: añadir cuello, hombros y medio pecho)</label>';
+h+='<label><input type="checkbox" id="gem-acercar"'+(e.acercar?' checked':'')+' onchange="gemActualizar(\''+sid+'\',\'acercar\')"> <b>Acercar el encuadre</b> (la persona sale lejos o pequeña: acercar y recortar el fondo sobrante)</label>';
+h+='<label><input type="checkbox" id="gem-postura"'+(e.postura?' checked':'')+' onchange="gemActualizar(\''+sid+'\')"> <b>Postura natural</b> (cabeza recta, hombros relajados y nivelados, sin giros ni cuello raro)</label>';
+h+='<label><input type="checkbox" id="gem-vestir"'+(e.vestir?' checked':'')+' onchange="gemActualizar(\''+sid+'\')"> <b>Vestir de época</b> (si la desmarcas, se conserva la ropa de la foto tal cual)</label>';
+h+='<input class="ef-input" id="gem-ropa" style="display:'+(e.vestir?'':'none')+'" placeholder="Ropa concreta (opcional): levita oscura con cuello alto, traje de aldeana gallega, uniforme militar..." value="'+escAttr(e.ropa)+'" oninput="gemActualizar(\''+sid+'\')">';
+h+='<input class="ef-input" id="gem-ropaactual" style="display:'+(e.vestir?'none':'')+'" placeholder="Ropa que lleva en la foto, para que la conserve (opcional): traje azul marino, camisa gris claro y corbata negra..." value="'+escAttr(e.ropaActual||'')+'" oninput="gemActualizar(\''+sid+'\')">';
+h+='<label><input type="checkbox" id="gem-sombrero"'+(e.sombrero?' checked':'')+' onchange="gemActualizar(\''+sid+'\')"> <b>Poner sombrero o tocado de la época</b></label>';
+h+='<input class="ef-input" id="gem-sombrero-txt" placeholder="Cuál (opcional): chistera, bombín, boina, mantilla, toca..." value="'+escAttr(e.sombreroTxt)+'" oninput="gemActualizar(\''+sid+'\')">';
+h+='</div>';
+h+='<div id="gem-grp-hist" style="display:'+(e.modo==='historica'?'flex':'none')+';flex-direction:column;gap:6px"><label style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><b>Tipo de referencia:</b> <select id="gem-fuente" class="ef-input" style="width:auto;max-width:100%" onchange="gemActualizar(\''+sid+'\')">'+GEM_FUENTES.map(function(f){return'<option value="'+f[0]+'"'+(e.fuente===f[0]?' selected':'')+'>'+esc(f[1])+'</option>';}).join('')+'</select></label><span style="font-size:10px;color:var(--muted)">Conserva la ropa, el peinado, las insignias y el objeto de la imagen original (no viste de época: lo que sale en la referencia manda). Encuadre 1:1, algo más suelto para que quepan los hombros y el objeto. Adjunta a Gemini la pintura, miniatura o efigie como referencia.</span></div>';
+h+='<label style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><b>Fondo:</b> <select id="gem-fondo" class="ef-input" style="width:auto" onchange="gemActualizar(\''+sid+'\')">'+GEM_FONDOS.map(function(f){return'<option value="'+f[0]+'"'+(e.fondo===f[0]?' selected':'')+'>'+esc(f[1])+'</option>';}).join('')+'</select></label>';
+h+='<label><input type="checkbox" id="gem-fondoclaro"'+(e.fondoClaro?' checked':'')+' onchange="gemActualizar(\''+sid+'\')"> <b>Fondo claro y del color exacto</b> (para cuando sale oscuro o con sombras en las esquinas)</label>';
+h+='<label style="display:flex;flex-direction:column;gap:4px"><span><input type="checkbox" id="gem-objeto-on"'+(e.objetoOn?' checked':'')+' onchange="gemActualizar(\''+sid+'\',\'objeto\')"> <b>Conservar el objeto que aparece en la imagen</b> (espada, libro, copa, cetro...: suele reflejar su personalidad)</span><input class="ef-input" id="gem-objeto" placeholder="Cuál (opcional): una espada, un libro abierto, una copa de plata..." value="'+escAttr(e.objeto)+'" oninput="gemActualizar(\''+sid+'\',\'objeto\')"></label>';
+h+='<label id="gem-lbl-bordes" style="display:'+(e.modo==='foto'?'':'none')+'"><input type="checkbox" id="gem-bordes"'+(e.bordes?' checked':'')+' onchange="gemActualizar(\''+sid+'\')"> <b>Quitar la raya o el halo del recorte</b> (línea en el filo de la persona o en el borde de la imagen)</label>';
+h+='</div>';
+h+='<div style="margin:10px 0 4px;font-weight:700">Rasgos que ves en la foto (se exigen en el prompt)</div><div style="display:flex;flex-wrap:wrap;gap:6px">';
+GEM_RASGOS.forEach(function(r){
+h+='<button type="button" class="gem-rasgo" data-r="'+r[0]+'" aria-pressed="'+(e.rasgos.indexOf(r[0])>=0)+'" onclick="gemRasgo(\''+sid+'\',\''+r[0]+'\')" style="font-size:11px;padding:3px 9px;border:1px solid var(--border);border-radius:999px;cursor:pointer;background:'+(e.rasgos.indexOf(r[0])>=0?'var(--accent)':'transparent')+';color:'+(e.rasgos.indexOf(r[0])>=0?'#fff':'inherit')+'">'+esc(r[1])+'</button>';
+});
+h+='</div>';
+h+='<textarea class="ef-input" id="gem-extra" rows="2" placeholder="Algo más, más creativo (opcional): p. ej. «que parezca un retrato de estudio de 1920», «con corbata de lazo»..." style="margin-top:10px;width:100%;box-sizing:border-box" oninput="gemActualizar(\''+sid+'\')">'+esc(e.extra)+'</textarea>';
+h+='<div style="margin:10px 0 4px;font-weight:700">Prompt para Gemini</div>';
+h+='<textarea id="gem-prompt" readonly rows="7" style="width:100%;box-sizing:border-box;font-size:11px;border:1px solid var(--border);border-radius:8px;padding:8px;background:var(--bg,transparent);color:inherit">'+gemConstruirPrompt(id).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')+'</textarea>';
+h+='<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">';
+h+='<button type="button" class="ef-btn" onclick="gemCopiarPrompt()"><i class="fa-solid fa-copy"></i> Copiar prompt</button>';
+h+='<button type="button" class="ef-btn ghost" id="gem-btn-drive" onclick="gemAbrirFotoDrive(\''+sid+'\')"><i class="fa-brands fa-google-drive"></i> Abrir foto en Drive</button>';
+h+='</div>';
+h+='<p style="font-size:10px;color:var(--muted);margin:8px 0 0">Pasos: 1) pulsa «Abrir foto en Drive» y descárgala (en modo histórico, usa mejor la pintura, miniatura o efigie original), 2) súbela a Gemini y pega el prompt, 3) cuando te guste el resultado, vuelve aquí y usa «Subir foto» o «Pegar del portapapeles» y Guardar.</p>';
+h+='</div></details>';
+return h;
+}
+function gemActualizar(id,cual){
+var e=gemEstado(id);
+var g=function(x){return document.getElementById(x);};
+if(g('gem-encuadre'))e.encuadre=g('gem-encuadre').checked;
+if(g('gem-acercar'))e.acercar=g('gem-acercar').checked;
+/* «Ampliar» y «Acercar» se excluyen: la última que se marca desactiva la otra */
+if(e.encuadre&&e.acercar){
+if(cual==='acercar'){e.encuadre=false;if(g('gem-encuadre'))g('gem-encuadre').checked=false;}
+else{e.acercar=false;if(g('gem-acercar'))g('gem-acercar').checked=false;}
+}
+if(g('gem-postura'))e.postura=g('gem-postura').checked;
+if(g('gem-fondoclaro'))e.fondoClaro=g('gem-fondoclaro').checked;
+if(g('gem-bordes'))e.bordes=g('gem-bordes').checked;
+if(g('gem-vestir'))e.vestir=g('gem-vestir').checked;
+if(g('gem-ropa'))e.ropa=g('gem-ropa').value;
+if(g('gem-ropaactual'))e.ropaActual=g('gem-ropaactual').value;
+if(g('gem-ropa'))g('gem-ropa').style.display=e.vestir?'':'none';
+if(g('gem-ropaactual'))g('gem-ropaactual').style.display=e.vestir?'none':'';
+if(g('gem-sombrero'))e.sombrero=g('gem-sombrero').checked;
+if(g('gem-sombrero-txt'))e.sombreroTxt=g('gem-sombrero-txt').value;
+if(g('gem-fondo'))e.fondo=g('gem-fondo').value;
+if(g('gem-extra'))e.extra=g('gem-extra').value;
+if(g('gem-fuente'))e.fuente=g('gem-fuente').value;
+if(g('gem-modo')&&g('gem-modo').value!==e.modo){
+e.modo=g('gem-modo').value;
+/* al cambiar de modo, el objeto se activa solo en el histórico, salvo que ya lo hayas tocado a mano */
+if(!e._objetoManual){e.objetoOn=(e.modo==='historica');if(g('gem-objeto-on'))g('gem-objeto-on').checked=e.objetoOn;}
+if(g('gem-grp-foto'))g('gem-grp-foto').style.display=(e.modo==='foto')?'flex':'none';
+if(g('gem-grp-hist'))g('gem-grp-hist').style.display=(e.modo==='historica')?'flex':'none';
+if(g('gem-lbl-bordes'))g('gem-lbl-bordes').style.display=(e.modo==='foto')?'':'none';
+}
+if(cual==='objeto')e._objetoManual=true;
+if(g('gem-objeto-on'))e.objetoOn=g('gem-objeto-on').checked;
+if(g('gem-objeto'))e.objeto=g('gem-objeto').value;
+var ta=g('gem-prompt');
+if(ta)ta.value=gemConstruirPrompt(id);
+}
+function gemRasgo(id,clave){
+var e=gemEstado(id);
+var i=e.rasgos.indexOf(clave);
+if(i>=0)e.rasgos.splice(i,1);
+else{
+e.rasgos.push(clave);
+(GEM_CHOQUE[clave]||[]).forEach(function(c){var j=e.rasgos.indexOf(c);if(j>=0)e.rasgos.splice(j,1);});
+}
+document.querySelectorAll('.gem-rasgo').forEach(function(b){
+var on=e.rasgos.indexOf(b.getAttribute('data-r'))>=0;
+b.setAttribute('aria-pressed',on);b.style.background=on?'var(--accent)':'transparent';b.style.color=on?'#fff':'inherit';
+});
+gemActualizar(id);
+}
+function gemCopiarTexto(texto,msgOk){
+if(navigator.clipboard&&navigator.clipboard.writeText){
+navigator.clipboard.writeText(texto).then(function(){toast(msgOk);}).catch(function(){toast('No se pudo copiar automáticamente: selecciona el texto y copia con Ctrl+C.',true);});
+}else{toast('Este navegador no permite copiar con el botón: selecciona el texto y copia con Ctrl+C.',true);}
+}
+function gemCopiarPrompt(){
+var ta=document.getElementById('gem-prompt');
+if(!ta)return;
+if(!ta.value)gemActualizar(cid);
+gemCopiarTexto(ta.value,'Prompt copiado. Pégalo en Gemini junto con la foto.');
+}
+async function gemObtenerEnlaceDrive(id){
+if(!driveRootFolderId||!tokenDriveValido())throw new Error('Conecta primero con Google Drive');
+var folderId=await obtenerCarpetaFotoId(false);
+if(!folderId)throw new Error('Todavía no existe la carpeta de fotos en Drive');
+var f=await buscarArchivoFotoDrivePorId(String(id)+'.jpg',folderId);
+if(!f)throw new Error('La foto de esta persona aún no está en Drive (se sube al guardar la ficha con la foto)');
+return'https://drive.google.com/file/d/'+f.id+'/view';
+}
+async function gemAbrirFotoDrive(id){
+var btn=document.getElementById('gem-btn-drive');
+var w=null;
+/* la pestaña se abre ya, dentro del clic, para que el navegador no la bloquee mientras se busca el archivo */
+try{w=window.open('about:blank','_blank');}catch(e){w=null;}
+try{
+var url=await gemObtenerEnlaceDrive(id);
+if(w)w.location.href=url;else window.open(url,'_blank');
+}catch(err){
+if(w)try{w.close();}catch(e){}
+toast(err.message,true);
+}
+}
+/* ===== CATÁLOGO DE ETIQUETAS: GRUPOS DE REINOS, REINOS Y CATEGORÍAS DE PERSONAJES =====
+   Antes las listas eran fijas (ETQ_REINOS_BASE y ETQ_CATS_PERSONAJE, más lo que ya hubiera en el árbol).
+   Ahora el catálogo vive en Drive, en Datos/etiquetas-config.json, y se edita desde Herramientas → Gestor de etiquetas.
+   · Quién lo lee: todos los perfiles con Drive conectado (y queda una copia en el dispositivo, para que funcione también sin conexión).
+   · Quién lo escribe: Archivero y Cronista. Cada acción vuelve a leer el archivo antes de escribir, para no pisar lo que haya hecho el otro.
+   · Mientras el archivo no exista (o no se haya podido leer) se usan las listas de siempre, así que nada cambia hasta la primera edición.
+   · Formato: {formato, version, fecha, grupos:[{nombre, reinos:[…]}], categorias:[{nombre, alias:[…]}]}.
+     Los alias son variantes ya normalizadas («santa», «beato») que cuentan como la misma categoría y no se ofrecen aparte.
+   · Reinos usados en fichas que no estén en ningún grupo salen como «Sin grupo»; categorías usadas en fichas y no registradas también salen en la lista.
+   · Renombrar o fusionar un reino o categoría que ya está en fichas cambia esas fichas: lo pueden hacer el Archivero y el Cronista. Las categorías se muestran siempre por orden alfabético. */
+var ETQ_CFG_ARCHIVO='etiquetas-config.json',ETQ_CFG_CACHE_KEY='lb_etq_cfg_cache';
+var ETQ_CFG={grupos:null,categorias:null,leidoOk:false,fileId:null,folderId:null,ultimaCarga:0,cargando:false};
+async function etqCfgCargarDrive(forzar){
+if(ETQ_CFG.cargando)return;
+if(!forzar&&Date.now()-ETQ_CFG.ultimaCarga<300000)return;
+if(!driveRootFolderId||!tokenDriveValido())return;
+ETQ_CFG.cargando=true;
+try{await etqCfgLeerRemoto();etqGestorRefrescar(false);}
+catch(e){console.warn('No se pudo leer '+ETQ_CFG_ARCHIVO+':',e&&e.message);}
+finally{ETQ_CFG.cargando=false;}
+}
+async function crearArchivoDriveVacio(nombre,mimeType,folderId){
+var r=await fetch('https://www.googleapis.com/drive/v3/files',{method:'POST',headers:{Authorization:'Bearer '+driveAccessToken,'Content-Type':'application/json'},body:JSON.stringify({name:nombre,parents:[folderId],mimeType:mimeType})});
+if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+if(!r.ok)throw new Error('Drive respondio '+r.status);
+var d=await r.json();
+return d.id;
+}
+async function buscarArchivoFotoDrivePorId(nombre,folderId){
+var q="'"+folderId+"' in parents and name='"+String(nombre).replace(/'/g,"\\'")+"' and trashed=false";
+var r=await fetch('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(q)+'&fields=files(id,name)&spaces=drive',{headers:{Authorization:'Bearer '+driveAccessToken}});
+if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+var d=await r.json();
+return(d.files&&d.files.length)?d.files[0]:null;
+}
+/* Sube un archivo binario a Drive SIN dejar nunca un archivo vacío: si el archivo es nuevo, se crea y se
+   rellena en una única petición (multipart); si ya existe, se sustituye su contenido. Después comprueba que
+   Drive ha guardado el mismo número de bytes; si no coincide, lo manda a la papelera (si era nuevo) y falla,
+   para que quien llama pueda reintentar. Devuelve {id,size}. */
+async function subirArchivoDriveVerificado(nombre,blob,mime,folderId,fileId){
+if(!blob||!blob.size)throw new Error('El archivo a subir está vacío');
+var nuevo=!fileId,r;
+if(fileId){
+r=await fetch('https://www.googleapis.com/upload/drive/v3/files/'+fileId+'?uploadType=media&fields=id,size',{method:'PATCH',headers:{Authorization:'Bearer '+driveAccessToken,'Content-Type':mime},body:blob});
+}else{
+var b='libroancestros_'+Date.now()+'_'+Math.random().toString(36).slice(2);
+var cab=new Blob(['--'+b+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+JSON.stringify({name:nombre,parents:[folderId],mimeType:mime})+'\r\n--'+b+'\r\nContent-Type: '+mime+'\r\n\r\n']);
+var pie=new Blob(['\r\n--'+b+'--']);
+r=await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,size',{method:'POST',headers:{Authorization:'Bearer '+driveAccessToken,'Content-Type':'multipart/related; boundary="'+b+'"'},body:new Blob([cab,blob,pie])});
+}
+if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+if(!r.ok)throw new Error('Drive respondió '+r.status);
+var d=await r.json();
+if(String(d.size)!==String(blob.size)){
+if(nuevo&&d.id){try{await fetch('https://www.googleapis.com/drive/v3/files/'+d.id,{method:'PATCH',headers:{Authorization:'Bearer '+driveAccessToken,'Content-Type':'application/json'},body:JSON.stringify({trashed:true})});}catch(eT){}}
+throw new Error('Drive guardó '+(d.size||0)+' bytes en lugar de '+blob.size);
+}
+return d;
+}
+/* Devuelve true SOLO si la foto quedó verificada en Drive; false en cualquier otro caso (y avisa siempre).
+   Quien la llama NO debe borrar de Drive ninguna otra foto hasta que esto devuelva true. */
+/* Fotos bajo demanda (paso 1a): antes de intentar subirla, la foto se guarda en el almacén de este
+   dispositivo marcada «pendiente de subir». Si la subida falla o no hay sesión, la bandeja de salida
+   la reintenta sola (fotosTic). Devuelve lo mismo que antes: true SOLO si quedó verificada en Drive. */
+var fotosUltimaEnAlmacen=false;
+async function subirFotoPersonaADrive(id,dataUrl){
+id=String(id);fotosUltimaEnAlmacen=false;
+try{await fotosGuardarLocal(id,dataURLABlob(dataUrl),{origen:'nueva',pendiente:true,noSustituir:false,archivarPrevia:false,huerfana:false,lenDU:String(dataUrl||'').length,fotoFecha:new Date().toISOString()});fotosUltimaEnAlmacen=true;}catch(eAlm){console.warn('Almacén de fotos: no se pudo guardar la foto '+id,eAlm);}
+fotosSubiendo[id]=true;
+var ok=false;
+try{ok=await subirFotoPersonaADriveBase(id,dataUrl);}
+finally{delete fotosSubiendo[id];}
+if(ok&&fotosUltimaEnAlmacen){try{var mS=FOTOS_META&&FOTOS_META[id];if(mS){var mN=Object.assign({},mS,{pendiente:false,driveMod:'',fotoFecha:new Date().toISOString(),obsoleta:false,error:'',fecha:Date.now()});await fotosGuardarMeta([mN]);FOTOS_META[id]=mN;}}catch(eM){}}
+return ok;
+}
+function fotosTextoSeConserva(){return fotosUltimaEnAlmacen?'Queda guardada en este dispositivo como «pendiente de subir» y se subirá sola cuando haya conexión con Google Drive.':'Se conserva en este dispositivo: vuelve a guardarla cuando la abeja esté en verde.';}
+async function subirFotoPersonaADriveBase(id,dataUrl){
+try{await quitarFotoPendBorrar(id);}catch(eQ){}
+if(!driveRootFolderId||!tokenDriveValido()){
+toast('La foto de la ficha '+id+' NO se ha subido a Drive porque no hay sesión de Google. '+fotosTextoSeConserva(),true);
+return false;
+}
+try{
+var blob=dataURLABlob(dataUrl); /* falla si la foto está vacía: no se sube nada */
+var folderId=await obtenerCarpetaFotoId(false);
+if(!folderId)throw new Error('no se encontró la carpeta FOTO en Drive');
+var nombre=String(id)+'.jpg',ultimo=null;
+for(var intento=0;intento<3;intento++){
+try{
+var existente=await buscarArchivoFotoDrivePorId(nombre,folderId);
+await subirArchivoDriveVerificado(nombre,blob,'image/jpeg',folderId,existente?existente.id:null);
+return true;
+}catch(eInt){
+ultimo=eInt;
+if(eInt&&eInt.message==='sesion_caducada')break;
+await esperarMs(900*(intento+1));
+}
+}
+throw ultimo||new Error('No se pudo subir');
+}catch(err){
+console.warn('No se pudo sincronizar la foto de la persona '+id+' con Drive (se conserva localmente):',err.message);
+toast('La foto de la ficha '+id+' no se subió a Drive ('+(err.message==='sesion_caducada'?'la sesión de Google ha caducado':err.message)+'). '+fotosTextoSeConserva(),true);
+return false;
+}
+}
+/* ===== Cola de fotos pendientes de borrar en Drive =====
+   Si al quitar/mover/eliminar una foto no hay sesión de Drive (o falla), el ID se apunta en este
+   dispositivo y el borrado se reintenta al conectar. Mientras un ID esté en la cola, la importación
+   masiva desde Drive IGNORA su archivo, para que la foto no «resucite» en otra ficha que reutilice ese ID. */
+var CFG_FOTOS_PEND_BORRAR='fotosPendientesBorrarDrive';
+var fotosPendBorrar=null;
+/* ===== FOTO-BORRADAS: ninguna foto se manda ya a la papelera de Drive =====
+   Mandar a la papelera exige ser DUEÑO del archivo y la papelera se vacía sola a los 30 días; por eso alguna
+   foto se había esfumado sin dejar rastro. Ahora el ORIGINAL (el mismo archivo, no una copia) se MUEVE a la
+   carpeta FOTO-BORRADAS, que está dentro de la carpeta raíz y hereda sus permisos (mover solo exige ser editor).
+   El archivo se renombra «AAAA-MM-DD_ID.jpg» (fecha del borrado + ID de la ficha) y lleva en sus propiedades
+   el ID de la persona y quién lo borró. REGLA DE ORO: si no se puede archivar, NO se borra nada. */
+var FOTO_BORRADAS_NOMBRE='FOTO-BORRADAS';
+async function eliminarFotoPersonaDeDrive(id){
+try{await fotosBorrarLocal(id);}catch(eFL){} /* fotos bajo demanda: fuera también del almacén de este dispositivo */
+try{await anotarFotoPendBorrar(id);}catch(eAn){}
+if(!driveRootFolderId||!tokenDriveValido())return;
+try{
+var folderId=await obtenerCarpetaFotoId(false);
+if(!folderId)return;
+var nombre=String(id)+'.jpg';
+var existente=await buscarArchivoFotoDrivePorId(nombre,folderId);
+if(!existente){await quitarFotoPendBorrar(id);return;}
+/* El original NO se borra: se archiva en FOTO-BORRADAS. Si eso falla, la foto se queda donde está. */
+await archivarFotoEnBorradas(existente.id,id,folderId,existente.name);
+await quitarFotoPendBorrar(id);
+}catch(err){
+console.warn('No se pudo archivar la foto de la persona '+id+' en FOTO-BORRADAS (se conserva en FOTO):',err.message);
+if(err&&err.message!=='sesion_caducada')toast('La foto de la ficha '+id+' NO se ha borrado de Drive porque no se pudo archivar en '+FOTO_BORRADAS_NOMBRE+' ('+err.message+'). Se conserva en FOTO y se reintentará al conectar.',true);
+}
+}
+/* ===== FOTOS BAJO DEMANDA · PASO 1a: almacén propio de fotos (sin cambios visibles) =====
+   Base de la fase 1 del plan «aligerar index.html». Las fotos dejan de depender de p.FOTO (texto
+   base64 dentro de cada ficha, siempre en memoria) y pasan a guardarse como archivos (blob) en una
+   base de datos APARTE del navegador, «GenealogiaFotos», que se lee foto a foto cuando hace falta.
+   Es una base aparte a propósito: no se toca la versión de la base «Genealogia» (las fichas), así
+   que no hay riesgo para los datos ni conflicto con index_linajes.html u otra pestaña abierta.
+   En este paso las pantallas SIGUEN usando p.FOTO (que no se vacía: queda de respaldo). Lo nuevo:
+   - copia automática de cada p.FOTO al almacén (por lotes, solo lo que ha cambiado);
+   - lista ligera de la carpeta FOTO de Drive (ID, fecha, tamaño), guardada y refrescada cada 30 min;
+   - fotoDe(id) / urlFoto(id): dan la foto de una persona (almacén → Drive → p.FOTO de respaldo);
+   - bandeja de salida: toda foto que se pone en una ficha queda «pendiente de subir» hasta que
+     Drive la confirma, y se reintenta sola (al conectar, al volver a la app, al recuperar la red
+     y cada 5 minutos). La cola de borrados de siempre (fotosPendBorrar) no cambia.
+   Seguridad: las fotos copiadas de p.FOTO que NO están en Drive no se suben solas (podrían ser
+   fotos que otra persona quitó a propósito): solo se cuentan en el Diagnóstico de memoria, con un
+   botón para subirlas a mano sin sustituir ninguna que ya exista en Drive. */
+var FOTOS_DB_NOMBRE='GenealogiaFotos',FOTOS_ST_BLOB='blobs',FOTOS_ST_META='meta',FOTOS_ST_LISTA='lista';
+var fotosDb=null,fotosDbAbriendo=null,FOTOS_META=null,FOTOS_LISTA=null;
+var fotosUrlCache=new Map(),FOTOS_URL_MAX=300,fotosSubiendo={},fotosTicEnCurso=false,fotosTicTimer=null;
+var FOTOS_LISTA_VIGENCIA_MS=30*60*1000;
+function fotosAbrirDb(){
+if(fotosDb)return Promise.resolve(fotosDb);
+if(fotosDbAbriendo)return fotosDbAbriendo;
+fotosDbAbriendo=new Promise(function(res,rej){
+var r;try{r=indexedDB.open(FOTOS_DB_NOMBRE,1);}catch(e){rej(e);return;}
+r.onupgradeneeded=function(e){var d=e.target.result;
+if(!d.objectStoreNames.contains(FOTOS_ST_BLOB))d.createObjectStore(FOTOS_ST_BLOB,{keyPath:'id'});
+if(!d.objectStoreNames.contains(FOTOS_ST_META))d.createObjectStore(FOTOS_ST_META,{keyPath:'id'});
+if(!d.objectStoreNames.contains(FOTOS_ST_LISTA))d.createObjectStore(FOTOS_ST_LISTA,{keyPath:'id'});};
+r.onsuccess=function(){fotosDb=r.result;fotosDb.onversionchange=function(){try{fotosDb.close();}catch(e){}fotosDb=null;FOTOS_META=null;};res(fotosDb);};
+r.onerror=function(){rej(r.error);};
+r.onblocked=function(){rej(new Error('almacén de fotos bloqueado por otra pestaña'));};
+}).then(function(d){fotosDbAbriendo=null;return d;},function(e){fotosDbAbriendo=null;throw e;});
+return fotosDbAbriendo;
+}
+function fotosTx(stores,modo,fn){
+return fotosAbrirDb().then(function(d){return new Promise(function(res,rej){
+var tx=d.transaction(stores,modo),out={};
+try{fn(tx,out);}catch(e){try{tx.abort();}catch(x){}rej(e);return;}
+tx.oncomplete=function(){res(out.v);};tx.onerror=function(){rej(tx.error);};tx.onabort=function(){rej(tx.error||new Error('transacción anulada'));};
+});});
+}
+/* Índice ligero (sin las imágenes) de lo que hay en el almacén: {id:{id,tam,lenDU,fotoFecha,driveMod,driveId,origen,pendiente,noSustituir,obsoleta,fecha}} */
+async function fotosCargarMeta(){
+if(FOTOS_META)return FOTOS_META;
+var lista=await fotosTx([FOTOS_ST_META],'readonly',function(tx,out){var r=tx.objectStore(FOTOS_ST_META).getAll();r.onsuccess=function(){out.v=r.result||[];};});
+var m={};(lista||[]).forEach(function(x){if(x&&x.id!=null)m[String(x.id)]=x;});
+FOTOS_META=m;return m;
+}
+function fotosGuardarMeta(metas){
+return fotosTx([FOTOS_ST_META],'readwrite',function(tx){var st=tx.objectStore(FOTOS_ST_META);metas.forEach(function(x){st.put(x);});});
+}
+function fotosInvalidarUrl(id){id=String(id);var u=fotosUrlCache.get(id);if(u){try{URL.revokeObjectURL(u);}catch(e){}fotosUrlCache.delete(id);}}
+/* Guarda (o sustituye) la foto de una persona en el almacén. extra: campos del índice (origen, pendiente…). */
+async function fotosGuardarLocal(id,blob,extra){
+id=String(id);if(!blob||!blob.size)throw new Error('foto vacía');
+await fotosCargarMeta();
+var meta=Object.assign({id:id,tam:blob.size,lenDU:0,fotoFecha:'',driveMod:'',driveId:'',origen:'local',pendiente:false,noSustituir:false,obsoleta:false},extra||{},{id:id,tam:blob.size,fecha:Date.now()});
+await fotosTx([FOTOS_ST_BLOB,FOTOS_ST_META],'readwrite',function(tx){tx.objectStore(FOTOS_ST_BLOB).put({id:id,blob:blob});tx.objectStore(FOTOS_ST_META).put(meta);});
+FOTOS_META[id]=meta;fotosInvalidarUrl(id);
+return meta;
+}
+async function fotosBorrarLocal(id){
+id=String(id);
+try{await fotosCargarMeta();
+await fotosTx([FOTOS_ST_BLOB,FOTOS_ST_META],'readwrite',function(tx){tx.objectStore(FOTOS_ST_BLOB).delete(id);tx.objectStore(FOTOS_ST_META).delete(id);});
+delete FOTOS_META[id];}catch(e){console.warn('Almacén de fotos: no se pudo quitar '+id,e);}
+fotosInvalidarUrl(id);
+}
+function fotosLeerBlob(id){
+return fotosTx([FOTOS_ST_BLOB],'readonly',function(tx,out){var r=tx.objectStore(FOTOS_ST_BLOB).get(String(id));r.onsuccess=function(){out.v=r.result?r.result.blob:null;};});
+}
+function fotosLenDataUrl(s){return (typeof s==='string'&&s.indexOf('data:image')===0&&s.length>200)?s.length:0;}
+/* Copia al almacén las p.FOTO que aún no están (o han cambiado). Por lotes pequeños, cediendo el turno. */
+var fotosMigrando=false;
+async function fotosMigrarDesdeFOTO(){
+if(fotosMigrando||typeof D==='undefined'||!D||!D.length)return 0;
+if(typeof importFotosEnCurso!=='undefined'&&importFotosEnCurso)return 0;
+fotosMigrando=true;var hechas=0;
+try{
+var meta=await fotosCargarMeta(),cola=[];
+for(var i=0;i<D.length;i++){var p=D[i];if(!p||p.ID==null)continue;var L=fotosLenDataUrl(p.FOTO);if(!L)continue;
+var m=meta[String(p.ID)];
+if(m&&m.pendiente)continue; /* una foto pendiente de subir no se pisa */
+if(m&&m.lenDU===L)continue; /* la ficha no ha cambiado desde la última copia o descarga */
+cola.push(p);}
+for(var j=0;j<cola.length;j+=25){
+var lote=cola.slice(j,j+25),metas=[],blobs=[];
+lote.forEach(function(p){
+try{var b=dataURLABlob(p.FOTO);var id=String(p.ID),prev=meta[id]||{};
+blobs.push({id:id,blob:b});
+metas.push({id:id,tam:b.size,lenDU:p.FOTO.length,fotoFecha:p.FOTO_FECHA||'',driveMod:'',driveId:prev.driveId||'',origen:'local',pendiente:false,noSustituir:false,obsoleta:false,fecha:Date.now(),revisada:false});
+}catch(e){}
+});
+if(metas.length){
+await fotosTx([FOTOS_ST_BLOB,FOTOS_ST_META],'readwrite',function(tx){var sb=tx.objectStore(FOTOS_ST_BLOB),sm=tx.objectStore(FOTOS_ST_META);blobs.forEach(function(x){sb.put(x);});metas.forEach(function(x){sm.put(x);});});
+metas.forEach(function(x){meta[x.id]=x;fotosInvalidarUrl(x.id);});hechas+=metas.length;}
+await esperarMs(0);
+}
+if(hechas)console.log('Almacén de fotos: copiadas '+hechas+' fotos de las fichas.');
+}catch(e){console.warn('Almacén de fotos: la copia desde las fichas se interrumpió (se reintentará):',e);}
+finally{fotosMigrando=false;}
+return hechas;
+}
+/* Lista ligera de la carpeta FOTO de Drive. Devuelve {fecha, archivos:{ID:{f:fileId,m:modifiedTime,s:size,n:nombre}}} o null. */
+async function fotosCargarLista(){
+if(FOTOS_LISTA)return FOTOS_LISTA;
+try{FOTOS_LISTA=await fotosTx([FOTOS_ST_LISTA],'readonly',function(tx,out){var r=tx.objectStore(FOTOS_ST_LISTA).get('FOTO');r.onsuccess=function(){out.v=r.result||null;};});}catch(e){FOTOS_LISTA=null;}
+return FOTOS_LISTA;
+}
+async function fotosListaDrive(forzar){
+var actual=await fotosCargarLista();
+if(!forzar&&actual&&(Date.now()-actual.fecha)<FOTOS_LISTA_VIGENCIA_MS)return actual;
+if(!driveRootFolderId||!tokenDriveValido())return actual;
+var folderId=await obtenerCarpetaFotoId(false);
+if(!folderId)return actual;
+var archivos={},token='',total=0;
+do{
+var q="'"+folderId+"' in parents and trashed=false";
+var r=await fetch('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(q)+'&fields=nextPageToken,files(id,name,modifiedTime,size)&pageSize=1000&spaces=drive'+(token?'&pageToken='+encodeURIComponent(token):''),{headers:{Authorization:'Bearer '+driveAccessToken}});
+if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+if(!r.ok)throw new Error('Drive respondió '+r.status+' al listar FOTO');
+var d=await r.json();
+(d.files||[]).forEach(function(f){total++;var id=String(f.name||'').replace(/\.[^.]+$/,'');if(!id)return;var prev=archivos[id];
+if(!prev||String(f.modifiedTime||'')>prev.m)archivos[id]={f:f.id,m:String(f.modifiedTime||''),s:Number(f.size)||0,n:f.name};});
+token=d.nextPageToken||'';
+}while(token);
+var nueva={id:'FOTO',fecha:Date.now(),folderId:folderId,total:total,archivos:archivos};
+await fotosTx([FOTOS_ST_LISTA],'readwrite',function(tx){tx.objectStore(FOTOS_ST_LISTA).put(nueva);});
+FOTOS_LISTA=nueva;
+return nueva;
+}
+/* Cruza el almacén con la lista de Drive: qué está al día, qué está anticuado y qué falta en Drive. */
+async function fotosRevisarContraLista(){
+var lista=await fotosCargarLista();if(!lista||!lista.archivos)return;
+var meta=await fotosCargarMeta(),cambios=[],quitar=[],pendBorrar=[];
+try{pendBorrar=await cargarFotosPendBorrar();}catch(e){}
+Object.keys(meta).forEach(function(id){var m=meta[id],a=lista.archivos[id],c=null;
+if(m.pendiente)return;
+if((m.fecha||0)>=lista.fecha)return; /* guardada después de leer la lista: se mira en la próxima */
+if(a&&a.s>0){
+if(m.huerfana)c=Object.assign({},m,{huerfana:false});
+if(m.driveMod){if(a.m&&a.m!==m.driveMod&&!m.obsoleta)c=Object.assign({},c||m,{obsoleta:true,driveId:a.f});}
+else{var fl=Date.parse(m.fotoFecha||'')||0,fd=Date.parse(a.m||'')||0;
+if(fd&&fl&&fd>fl+60000)c=Object.assign({},c||m,{obsoleta:true,driveId:a.f});
+else c=Object.assign({},c||m,{driveMod:a.m,driveId:a.f,obsoleta:false});}
+}else if(m.origen==='drive'||m.origen==='nueva'){
+if((m.fecha||0)<lista.fecha-5*60*1000)quitar.push(id); /* estaba en Drive y alguien la ha quitado: fuera de la caché (con 5 min de margen por si Drive tarda en listarla) */
+}else if(!m.huerfana&&pendBorrar.indexOf(id)<0){c=Object.assign({},m,{huerfana:true});}
+if(c){meta[id]=c;cambios.push(c);}});
+if(cambios.length)await fotosGuardarMeta(cambios);
+for(var i=0;i<quitar.length;i++)await fotosBorrarLocal(quitar[i]);
+}
+function fotosPuedeSubir(){try{return !esLector()&&!!driveRootFolderId&&tokenDriveValido();}catch(e){return false;}}
+/* Sube UNA foto del almacén a FOTO/ID.jpg. Con noSustituir no toca un archivo que ya exista con contenido. */
+async function fotosSubirUna(id){
+id=String(id);if(fotosSubiendo[id])return false;
+fotosSubiendo[id]=true;
+try{
+var meta=await fotosCargarMeta(),m=meta[id];if(!m)return false;
+var blob=await fotosLeerBlob(id);if(!blob||!blob.size)return false;
+var folderId=await obtenerCarpetaFotoId(false);if(!folderId)throw new Error('no se encontró la carpeta FOTO en Drive');
+var nombre=id+'.jpg',ex=await buscarArchivoFotoDrivePorId(nombre,folderId),res=null;
+if(ex&&m.archivarPrevia&&!m.noSustituir){await archivarFotoEnBorradas(ex.id,id,folderId,ex.name);ex=null;} /* 1d: importación desde carpeta: el original va a FOTO-BORRADAS; si falla, no se sube y se reintenta */
+if(ex&&m.noSustituir){
+var rs=await fetch('https://www.googleapis.com/drive/v3/files/'+ex.id+'?fields=id,size,modifiedTime',{headers:{Authorization:'Bearer '+driveAccessToken}});
+var inf=rs.ok?await rs.json():null;
+if(inf&&Number(inf.size)>0){var mY=Object.assign({},m,{pendiente:false,noSustituir:false,huerfana:false,driveId:inf.id,driveMod:String(inf.modifiedTime||''),obsoleta:true});await fotosGuardarMeta([mY]);meta[id]=mY;return true;}
+}
+res=await subirArchivoDriveVerificado(nombre,blob,'image/jpeg',folderId,ex?ex.id:null);
+var mOk=Object.assign({},m,{pendiente:false,noSustituir:false,archivarPrevia:false,huerfana:false,origen:'nueva',driveId:res&&res.id?res.id:(ex?ex.id:''),driveMod:'',fotoFecha:new Date().toISOString(),obsoleta:false,error:'',fecha:Date.now()});
+await fotosGuardarMeta([mOk]);meta[id]=mOk;
+return true;
+}finally{delete fotosSubiendo[id];}
+}
+/* Bandeja de salida: sube las pendientes. Devuelve {subidas, fallos, quedan}. */
+async function fotosProcesarSalida(){
+var out={subidas:0,fallos:0,quedan:0};
+var meta=await fotosCargarMeta();
+var ids=Object.keys(meta).filter(function(id){return meta[id].pendiente;});
+out.quedan=ids.length;
+if(!ids.length||!fotosPuedeSubir())return out;
+for(var i=0;i<ids.length;i++){
+if(!fotosPuedeSubir())break;
+var id=ids[i];
+try{if(await fotosSubirUna(id))out.subidas++;}
+catch(e){out.fallos++;var m=meta[id];if(m){var mE=Object.assign({},m,{intentos:(m.intentos||0)+1,error:String(e&&e.message||e).slice(0,200)});try{await fotosGuardarMeta([mE]);meta[id]=mE;}catch(x){}}
+if(e&&e.message==='sesion_caducada')break;}
+}
+out.quedan=Object.keys(meta).filter(function(id){return meta[id].pendiente;}).length;
+return out;
+}
+/* Resumen para el Diagnóstico y para avisos. */
+async function fotosResumen(){
+var meta=await fotosCargarMeta(),lista=await fotosCargarLista(),r={n:0,bytes:0,pendientes:0,huerfanas:0,obsoletas:0,lista:lista?Object.keys(lista.archivos||{}).length:null,listaFecha:lista?lista.fecha:0,pendBorrar:0};
+Object.keys(meta).forEach(function(id){var m=meta[id];r.n++;r.bytes+=m.tam||0;if(m.pendiente)r.pendientes++;else if(m.huerfana)r.huerfanas++;if(m.obsoleta)r.obsoletas++;});
+try{r.pendBorrar=(await cargarFotosPendBorrar()).length;}catch(e){}
+return r;
+}
+/* Da la foto (Blob) de una persona: almacén → Drive (si falta o está anticuada) → p.FOTO de respaldo. */
+async function fotoDe(id){
+id=String(id);
+var meta=null,m=null;
+try{meta=await fotosCargarMeta();m=meta[id];}catch(e){}
+if(m&&!m.obsoleta){try{var b=await fotosLeerBlob(id);if(b)return b;}catch(e){}}
+var lista=null;try{lista=await fotosCargarLista();}catch(e){}
+var a=lista&&lista.archivos?lista.archivos[id]:null,fileId=a?a.f:(m&&m.driveId?m.driveId:'');
+if(fileId&&tokenDriveValido()&&!(m&&m.pendiente)){
+try{
+var bd=await descargarFotoDriveRobusta(fileId);
+if(bd&&bd.size>100){
+if(!bd.type)bd=new Blob([bd],{type:'image/jpeg'});
+var pAct=(typeof PI!=='undefined'&&PI)?PI[id]:null;
+try{await fotosGuardarLocal(id,bd,{origen:'drive',driveId:fileId,driveMod:a?a.m:'',fotoFecha:'',lenDU:pAct?fotosLenDataUrl(pAct.FOTO):0,pendiente:false,obsoleta:false,huerfana:false});}catch(eG){}
+return bd;}
+}catch(eD){}
+}
+if(m){try{var b2=await fotosLeerBlob(id);if(b2)return b2;}catch(e){}}
+var p=(typeof PI!=='undefined'&&PI)?PI[id]:null;
+if(p&&fotosLenDataUrl(p.FOTO)){try{return dataURLABlob(p.FOTO);}catch(e){}}
+return null;
+}
+/* URL lista para <img src>. Guarda las últimas FOTOS_URL_MAX y libera las más antiguas. */
+async function urlFoto(id){
+id=String(id);
+if(fotosUrlCache.has(id)){var u=fotosUrlCache.get(id);fotosUrlCache.delete(id);fotosUrlCache.set(id,u);return u;}
+var b=await fotoDe(id);if(!b)return null;
+var url=URL.createObjectURL(b);
+fotosUrlCache.set(id,url);
+while(fotosUrlCache.size>FOTOS_URL_MAX){var k=fotosUrlCache.keys().next().value;try{URL.revokeObjectURL(fotosUrlCache.get(k));}catch(e){}fotosUrlCache.delete(k);}
+return url;
+}
+/* ===== FOTOS BAJO DEMANDA · PASO 1b: pantallas principales =====
+   Las pantallas ya no escriben la foto dentro del HTML: pintan un <img data-foto-id="ID"> con un
+   píxel transparente y este bloque lo rellena con urlFoto(ID) cuando el elemento se va a ver
+   (IntersectionObserver) o, si ya está en la caché de URLs, al instante. Mientras exista p.FOTO,
+   fotoDe() lo usa de respaldo, así que nada se pierde. */
+var FOTO_PIXEL='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+function fotoSrcSync(id){try{var u=fotosUrlCache.get(String(id));if(u)return u;}catch(e){}return FOTO_PIXEL;}
+function fotoImgAttrs(id){return ' src="'+fotoSrcSync(id)+'" data-foto-id="'+escAttr(String(id))+'"';}
+var fotosRellenoCola=[],fotosRellenoActivos=0,FOTOS_RELLENO_MAX=6,fotosIO=null,fotosMO=null;
+function fotosAsignar(el,url){
+if(!el)return;
+if(el.tagName==='IMG')el.src=url;
+el.setAttribute('data-foto-estado','ok');
+}
+function fotosMarcarVacia(el){
+if(!el)return;
+el.setAttribute('data-foto-estado','vacia');
+if(el.tagName==='IMG')el.style.visibility='hidden';
+}
+function fotosEncolar(el){
+if(!el||el.getAttribute('data-foto-estado')==='cola'||el.getAttribute('data-foto-estado')==='ok')return;
+el.setAttribute('data-foto-estado','cola');
+fotosRellenoCola.push(el);
+fotosRellenoSiguiente();
+}
+function fotosRellenoSiguiente(){
+while(fotosRellenoActivos<FOTOS_RELLENO_MAX&&fotosRellenoCola.length){
+var el=fotosRellenoCola.pop(); /* los últimos en pintarse son los que se ven */
+if(!el.isConnected){el.removeAttribute('data-foto-estado');continue;}
+(function(el){
+fotosRellenoActivos++;
+var id=el.getAttribute('data-foto-id');
+urlFoto(id).then(function(u){if(u)fotosAsignar(el,u);else fotosMarcarVacia(el);}).catch(function(){fotosMarcarVacia(el);}).then(function(){fotosRellenoActivos--;fotosRellenoSiguiente();});
+})(el);
+}
+}
+function fotosVigilar(el){
+if(!el||el.getAttribute('data-foto-estado'))return;
+var id=el.getAttribute('data-foto-id');
+var u=null;try{u=fotosUrlCache.get(String(id));}catch(e){}
+if(u){fotosAsignar(el,u);return;}
+el.setAttribute('data-foto-estado','espera');
+if(fotosIO)fotosIO.observe(el);else fotosEncolar(el);
+}
+function fotosRellenar(raiz){
+raiz=raiz||document;
+if(raiz.nodeType!==1&&raiz.nodeType!==9)return;
+if(raiz.nodeType===1&&raiz.hasAttribute('data-foto-id'))fotosVigilar(raiz);
+var l=raiz.querySelectorAll?raiz.querySelectorAll('[data-foto-id]'):[];
+for(var i=0;i<l.length;i++)fotosVigilar(l[i]);
+}
+/* Rellena ya (sin esperar a que se vean) todas las fotos de un contenedor y espera a que terminen: PDF e impresión. */
+function fotosRellenarTodoYEsperar(raiz){
+var l=(raiz&&raiz.querySelectorAll)?Array.prototype.slice.call(raiz.querySelectorAll('[data-foto-id]')):[];
+return Promise.all(l.map(function(el){
+if(el.getAttribute('data-foto-estado')==='ok')return Promise.resolve();
+try{if(fotosIO)fotosIO.unobserve(el);}catch(e){}
+el.setAttribute('data-foto-estado','cola');
+return urlFoto(el.getAttribute('data-foto-id')).then(function(u){if(u)fotosAsignar(el,u);else fotosMarcarVacia(el);}).catch(function(){fotosMarcarVacia(el);});
+}));
+}
+function fotosReintentarVacias(){
+var l=document.querySelectorAll('[data-foto-estado="vacia"]');
+for(var i=0;i<l.length;i++){l[i].removeAttribute('data-foto-estado');l[i].style.visibility='';fotosVigilar(l[i]);}
+}
+function fotosObservar(){
+if(fotosMO||!window.MutationObserver||!document.body)return;
+if(window.IntersectionObserver){
+fotosIO=new IntersectionObserver(function(es){
+es.forEach(function(e){if(e.isIntersecting){try{fotosIO.unobserve(e.target);}catch(x){}fotosEncolar(e.target);}});
+},{rootMargin:'400px'});
+}
+fotosMO=new MutationObserver(function(ms){
+for(var i=0;i<ms.length;i++){var a=ms[i].addedNodes;for(var j=0;j<a.length;j++){if(a[j].nodeType===1)fotosRellenar(a[j]);}}
+});
+fotosMO.observe(document.body,{childList:true,subtree:true});
+fotosRellenar(document.body);
+window.addEventListener('beforeprint',function(){
+var l=document.querySelectorAll('[data-foto-id]');
+for(var i=0;i<l.length;i++){var st=l[i].getAttribute('data-foto-estado');if(st==='espera'){try{if(fotosIO)fotosIO.unobserve(l[i]);}catch(e){}fotosEncolar(l[i]);}}
+});
+}
+/* ===== PASO 1c: fotos en datos incrustados (pósters SVG, editor) =====
+   Los pósters son cadenas SVG síncronas que deben llevar la foto incrustada (data URL) para poder imprimirse.
+   fotoDU(p) da la foto incrustada de una persona: la ya precargada (FOTOS_DU) o, si no, p.FOTO.
+   fotosConstruirSVG(fn) construye en dos pasadas: la primera anota qué fotos faltan, se precargan
+   desde el almacén/Drive y la segunda ya sale completa. */
+var FOTOS_DU={},FOTOS_DU_FALTAN=null;
+function fotoDU(p){
+if(!p)return '';
+var id=String(p.ID);
+if(FOTOS_DU[id])return FOTOS_DU[id];
+if(p.FOTO)return p.FOTO;
+if(p.TIENEFOTO==='Sí'&&FOTOS_DU_FALTAN){FOTOS_DU_FALTAN[id]=1;return FOTO_PIXEL;}
+return '';
+}
+function fotoComoDataURL(id){
+id=String(id);
+return fotoDe(id).then(function(b){
+if(!b)return '';
+return new Promise(function(res){var r=new FileReader();r.onload=function(){res(String(r.result||''));};r.onerror=function(){res('');};r.readAsDataURL(b);});
+}).catch(function(){return '';});
+}
+async function fotosPrecargarDU(ids){
+var i=0;
+async function trabajo(){
+while(i<ids.length){
+var id=ids[i++];
+var du=await fotoComoDataURL(id);
+if(du)FOTOS_DU[id]=du;
+}
+}
+var t=[];for(var k=0;k<4;k++)t.push(trabajo());
+await Promise.all(t);
+}
+async function fotosConstruirSVG(fn){
+FOTOS_DU={};
+FOTOS_DU_FALTAN={};
+try{fn();}catch(e){}
+var ids=Object.keys(FOTOS_DU_FALTAN);
+FOTOS_DU_FALTAN=null;
+try{if(ids.length)await fotosPrecargarDU(ids);}catch(e){}
+try{return fn();}
+finally{FOTOS_DU={};}
+}
+/* Tic periódico: copia desde fichas, refresca la lista de Drive, cruza y vacía la bandeja de salida. */
+async function fotosTic(forzarLista){
+if(fotosTicEnCurso)return;
+fotosTicEnCurso=true;
+try{
+await fotosMigrarDesdeFOTO();
+if(driveRootFolderId&&tokenDriveValido()){
+try{await fotosListaDrive(!!forzarLista);}catch(eL){console.warn('Almacén de fotos: no se pudo leer la lista de FOTO:',eL&&eL.message);}
+}
+await fotosRevisarContraLista();
+var r=await fotosProcesarSalida();
+if(r.subidas)console.log('Almacén de fotos: subidas '+r.subidas+' fotos pendientes.');
+if(!r.quedan)await fotosVaciarFichas();
+if(r.fallos&&r.quedan)toast('Quedan '+r.quedan+' foto'+(r.quedan===1?'':'s')+' pendiente'+(r.quedan===1?'':'s')+' de subir a Drive. Se volverá a intentar sola.',true);
+}catch(e){console.warn('Almacén de fotos:',e);}
+finally{fotosTicEnCurso=false;}
+}
+/* ===== FOTOS BAJO DEMANDA · PASO 1e: vaciar p.FOTO de las fichas =====
+   Quita la foto (texto base64) de las fichas de este dispositivo, en memoria y en IndexedDB, para que
+   deje de ocupar memoria. Solo se vacía una ficha si su foto está a salvo en los dos sitios: en la lista
+   de la carpeta FOTO de Drive y en el almacén GenealogiaFotos con el mismo contenido (o descargada de
+   Drive). Además, no se hace nada mientras haya fotos pendientes de subir. Las que no cumplen (p. ej. una
+   foto que solo está en este dispositivo) se quedan en la ficha como hasta ahora. */
+var fotosVaciando=false;
+async function fotosVaciarFichas(){
+if(fotosVaciando||typeof D==='undefined'||!D||!D.length||typeof db==='undefined'||!db)return 0;
+fotosVaciando=true;var hechas=0;
+try{
+var lista=await fotosCargarLista();if(!lista||!lista.archivos)return 0;
+var meta=await fotosCargarMeta();
+if(Object.keys(meta).some(function(k){return meta[k].pendiente;}))return 0; /* bandeja de salida con pendientes: no se vacía nada */
+var ids=[];
+for(var i=0;i<D.length;i++){var p=D[i];if(!p||!p.FOTO)continue;var id=String(p.ID),m=meta[id],a=lista.archivos[id];
+if(!m||m.pendiente||m.huerfana||!a||!(a.s>0))continue;
+if(!(m.lenDU===p.FOTO.length||m.origen==='drive'||m.origen==='nueva'))continue; /* la del almacén podría ser otra: se espera a la próxima copia */
+ids.push(id);}
+for(var j=0;j<ids.length;j+=200){
+var lote=ids.slice(j,j+200),antes={};
+lote.forEach(function(id){var pp=PI[id];if(pp){antes[id]=pp.FOTO;pp.TIENEFOTO='Sí';pp.FOTO='';}});
+try{await guardarPersonasSoloAlmacen(lote);hechas+=lote.length;}
+catch(eG){lote.forEach(function(id){var pp=PI[id];if(pp&&!pp.FOTO&&antes[id])pp.FOTO=antes[id];});throw eG;}
+await esperarMs(0);
+}
+if(hechas)console.log('Fotos bajo demanda: vaciada la foto de '+hechas+' fichas (siguen en Drive y en el almacén).');
+}catch(e){console.warn('Fotos bajo demanda: no se pudieron vaciar las fichas:',e);}
+finally{fotosVaciando=false;}
+return hechas;
+}
+/* Paso de una foto de una ficha a otra (fusiones): la lee de la ficha, del almacén o de Drive y la sube como ID destino. */
+async function fotosTraspasar(idOrigen,idDestino,duSync){
+var du=duSync||await fotoComoDataURL(idOrigen);
+if(!du)return false;
+var pD=PI[String(idDestino)];if(pD)pD.TIENEFOTO='Sí';
+return subirFotoPersonaADrive(idDestino,du);
+}
+var fotosIniciado=false;
+function fotosIniciar(){
+if(fotosIniciado)return;fotosIniciado=true;
+if(!window.indexedDB)return;
+try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(function(){});}catch(e){}
+fotosTic(false);
+fotosTicTimer=setInterval(function(){fotosTic(false);},5*60*1000);
+window.addEventListener('online',function(){setTimeout(function(){fotosTic(false);},3000);});
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')setTimeout(function(){fotosTic(false);},2000);});
+}
+/* Al conectar con Google: la configuración de la carpeta raíz llega un poco después; se espera a que esté. */
+function fotosAlConectar(intento){
+intento=intento||0;
+if(!driveRootFolderId&&intento<10){setTimeout(function(){fotosAlConectar(intento+1);},3000);return;}
+fotosTic(false);
+setTimeout(fotosReintentarVacias,5000);
+}
+/* ===== Detección de "solo las que han cambiado" =====
+   Compara la fecha de modificación del archivo de origen (fechaModMs, en
+   milisegundos: file.lastModified en carpeta local, o Date.parse(modifiedTime)
+   en Drive) con la fecha guardada de la última foto de esa persona
+   (persona.FOTO_FECHA). Si la persona todavía no tiene foto, o no hay fecha
+   fiable del archivo de origen, nunca se omite (se importa por seguridad). */
+function fotoDebeOmitirsePorNoCambiar(persona,fechaModMs){
+if(!persona||!persona.FOTO||!persona.FOTO_FECHA)return false;
+if(!fechaModMs||isNaN(fechaModMs))return false;
+var fechaGuardada=Date.parse(persona.FOTO_FECHA);
+if(isNaN(fechaGuardada))return false;
+return fechaModMs<=fechaGuardada;
+}
+async function listarTodosArchivosDrive(query,fields){
+var archivos=[],pageToken=null;
+do{
+var url='https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(query)+'&fields=nextPageToken,files('+fields+')&pageSize=1000&orderBy=name&spaces=drive'+(pageToken?'&pageToken='+encodeURIComponent(pageToken):'');
+var r=await fetch(url,{headers:{Authorization:'Bearer '+driveAccessToken}});
+if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+var d=await r.json();
+archivos=archivos.concat(d.files||[]);
+pageToken=d.nextPageToken||null;
+}while(pageToken);
+return archivos;
+}
+function asegurarTokenDriveImport(){
+var resto=driveTokenExpira?driveTokenExpira-Date.now():0;
+if(driveAccessToken&&resto>120000)return Promise.resolve(true);
+if(impFotosRenovando)return impFotosRenovando;
+if(Date.now()<impFotosNoReintentarHasta)return Promise.resolve(tokenDriveValido());
+impFotosRenovando=Promise.race([
+conectarGoogleDrive(true).then(function(){return true;}),
+new Promise(function(r){setTimeout(function(){r(false);},25000);})
+]).catch(function(){return false;}).then(function(renovado){
+impFotosRenovando=null;
+if(!renovado)impFotosNoReintentarHasta=Date.now()+60000;
+return tokenDriveValido();
+});
+return impFotosRenovando;
+}
+async function descargarFotoDriveRobusta(fileId){
+var url='https://www.googleapis.com/drive/v3/files/'+fileId+'?alt=media';
+var i401=0,iLimite=0,iRed=0;
+while(true){
+if(!(await asegurarTokenDriveImport()))throw{pausa:true};
+var r;
+try{r=await fetch(url,{headers:{Authorization:'Bearer '+driveAccessToken}});}
+catch(eNet){if(++iRed>=3)throw{red:true};await esperarMs(1000*iRed);continue;}
+if(r.status===401){driveTokenExpira=0;if(++i401>=2)throw{pausa:true};continue;}
+if(r.status===429||r.status===403||r.status>=500){
+var maxR=(r.status===403)?2:4;
+if(++iLimite>=maxR)throw{descarga:true};
+await esperarMs(1500*iLimite);continue;
+}
+if(!r.ok)throw{descarga:true};
+try{return await r.blob();}
+catch(eBody){if(++iRed>=3)throw{red:true};await esperarMs(1000*iRed);}
+}
+}
+/* Busca (sin descargar) el archivo de años calculados dentro de la carpeta Datos. */
+async function buscarArchivoAniosCalculadosDrive(){
+var carpeta=await obtenerCarpetaDatosId(true)||driveRootFolderId;
+if(!carpeta)return null;
+var q="'"+carpeta+"' in parents and name='"+ANOS_CALCULADOS_ARCHIVO+"' and trashed=false";
+var r=await fetch('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(q)+'&fields=files(id,name,modifiedTime)&spaces=drive',{headers:{Authorization:'Bearer '+driveAccessToken}});
+if(r.status===401){driveAccessToken=null;throw new Error('sesión de Google caducada');}
+if(!r.ok)throw new Error('Drive respondió '+r.status+' al buscar el archivo de años calculados');
+var d=await r.json();
+return(d.files&&d.files.length)?d.files[0]:null;
+}
+/* Sube (crea o sobrescribe, un único archivo) el JSON con los años calculados actuales.
+Se llama únicamente desde recalcularAnosEstimadosManual, justo después de que el recálculo
+local haya terminado y se haya guardado en el dispositivo. */
+async function guardarAniosCalculadosDrive(){
+if(!driveRootFolderId)throw new Error('No hay ninguna carpeta de Drive configurada');
+if(!tokenDriveValido())await conectarGoogleDrive();
+var carpeta=await obtenerCarpetaDatosId(true)||driveRootFolderId;
+var mapa=construirMapaAniosCalculados();
+var contenido=JSON.stringify({formato:'Libro de los Ancestros - años calculados',version:1,fecha:new Date().toISOString(),anios:mapa});
+var existente=await buscarArchivoAniosCalculadosDrive();
+var r=await subirArchivoDrive(ANOS_CALCULADOS_ARCHIVO,contenido,'application/json',carpeta,existente?existente.id:null);
+if(r.status===404&&existente){r=await subirArchivoDrive(ANOS_CALCULADOS_ARCHIVO,contenido,'application/json',carpeta,null);}
+if(!r.ok)throw new Error('Drive respondió '+r.status+' al guardar el archivo de años calculados');
+return true;
+}
+/* Descarga y parsea el archivo de años calculados desde la carpeta Datos. Se llama
+cada vez que se abre (o se refresca) el Gestor de datos: nunca se reutiliza en memoria de
+una apertura a otra, para que el Gestor refleje siempre el último recálculo confirmado. */
+async function cargarAniosCalculadosDrive(forzar){
+if(!tokenDriveValido()){
+/* Abrir el Gestor de datos NUNCA debe intentar conectar solo con Drive, ni
+   siquiera en silencio: ese intento en segundo plano era lo que hacía que la
+   pantalla se quedara "colgada" esperando una respuesta de red. Si no hay
+   conexión, se avisa al instante (sin ningún intento de red) y el resto de
+   la pantalla, que es 100% local, se ve con normalidad igualmente. Solo
+   cuando el propio usuario pulsa "Reintentar" (forzar=true) se conecta de
+   verdad, porque ahí sí es una decisión explícita suya. */
+if(forzar)await conectarGoogleDrive();
+else throw new Error('Sin conexión con Google Drive ahora mismo. No hace falta conectar solo para ver el Gestor de datos: pulsa "Reintentar" si quieres conectarte también para ver las comprobaciones de años calculados.');
+}
+var archivo=await buscarArchivoAniosCalculadosDrive();
+if(!archivo)throw new Error('Todavía no existe ningún año calculado guardado en Drive. Pulsa "Recalcular año calculado (ANOCALC)" en Herramientas al menos una vez.');
+var r=await fetch('https://www.googleapis.com/drive/v3/files/'+archivo.id+'?alt=media',{headers:{Authorization:'Bearer '+driveAccessToken}});
+if(r.status===401){driveAccessToken=null;throw new Error('sesión de Google caducada');}
+if(!r.ok)throw new Error('Drive respondió '+r.status+' al leer los años calculados');
+var texto=await r.text();
+var x;
+try{x=JSON.parse(texto);}catch(e){throw new Error('El archivo de años calculados de Drive está corrupto');}
+return{anios:(x&&x.anios)||{},fecha:(x&&x.fecha)||null};
+}
+async function buscarArchivoManualDrive(){
+  var q="'"+driveRootFolderId+"' in parents and name='"+MANUAL_DRIVE_FILENAME+"' and trashed=false";
+  var r=await fetch('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(q)+'&fields=files(id,name,modifiedTime)&spaces=drive',{headers:{Authorization:'Bearer '+driveAccessToken}});
+  if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+  var d=await r.json();
+  return(d.files&&d.files.length)?d.files[0]:null;
+}
+async function sincronizarManualHTMLADrive(){
+  if(!esAdministrador())return;
+  if(!driveRootFolderId||!tokenDriveValido())return;
+  var versionSubida=await leerValorCFG('manualVersionSubida');
+  if(versionSubida===APP_VERSION)return;
+  try{
+    await cargarGuias();
+    var html='<!DOCTYPE html><html lang="es"><head>'
+      +'<meta charset="UTF-8"><title>Guía de uso del Cronista — El Libro de los Ancestros</title>'
+      +'</head><body>'+generarManualHTML()+'</body></html>';
+    var existente;
+    try{existente=await buscarArchivoManualDrive();}catch(e){if(e.message==='sesion_caducada')return;throw e;}
+    await subirArchivoDrive(MANUAL_DRIVE_FILENAME,html,'text/html',driveRootFolderId,existente?existente.id:null);
+    await guardarValorCFG('manualVersionSubida',APP_VERSION);
+    toast('Manual HTML actualizado en Drive (v'+APP_VERSION+')');
+  }catch(err){
+    console.warn('No se pudo sincronizar el manual HTML (se reintentará):',err.message);
+  }
+}
+/* Sube un Blob sin concatenarlo en un multipart de texto: crea el archivo vacío (si no existe) y lo rellena
+   con PATCH. Si falla la subida de un archivo recién creado, lo manda a la papelera para no dejar uno vacío. */
+async function subirArchivoDriveBlob(nombre,blob,mime,folderId,fileId){var nuevo=false;if(!fileId){fileId=await crearArchivoDriveVacio(nombre,mime,folderId);nuevo=true;}
+function papelera(){if(nuevo)fetch('https://www.googleapis.com/drive/v3/files/'+fileId,{method:'PATCH',headers:{Authorization:'Bearer '+driveAccessToken,'Content-Type':'application/json'},body:JSON.stringify({trashed:true})}).catch(function(){});}
+var r;try{r=await fetch('https://www.googleapis.com/upload/drive/v3/files/'+fileId+'?uploadType=media',{method:'PATCH',headers:{Authorization:'Bearer '+driveAccessToken,'Content-Type':mime},body:blob});}catch(e){papelera();throw e;}
+if(!r.ok)papelera();return r;}
+/* ===== Copia local de backup-arbol.json en el disco (solo Archivero) =====
+   Escribe en una carpeta del ordenador el mismo contenido que se sube a Drive como backup-arbol.json
+   (todos los datos sin filtrar), sin pasar por Google Drive. La carpeta elegida se recuerda en CFG. */
+var CFG_BACKUP_LOCAL_HANDLE='backupArbolLocalDirHandle';
+var CFG_BACKUP_LOCAL_FECHA='backupArbolLocalUltimaFecha';
+function subirArchivoDrive(nombre,contenidoTexto,mimeType,folderId,fileIdExistente){
+if(fileIdExistente){
+return fetch('https://www.googleapis.com/upload/drive/v3/files/'+fileIdExistente+'?uploadType=media',{
+method:'PATCH',
+headers:{Authorization:'Bearer '+driveAccessToken,'Content-Type':mimeType},
+body:contenidoTexto
+});
+}
+var boundary='libroancestros_'+Date.now();
+var delimiter='\r\n--'+boundary+'\r\n';
+var closeDelim='\r\n--'+boundary+'--';
+var metadata={name:nombre,parents:[folderId],mimeType:mimeType};
+var multipartBody=delimiter+'Content-Type: application/json; charset=UTF-8\r\n\r\n'+JSON.stringify(metadata)+delimiter+'Content-Type: '+mimeType+'\r\n\r\n'+contenidoTexto+closeDelim;
+return fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart',{
+method:'POST',
+headers:{Authorization:'Bearer '+driveAccessToken,'Content-Type':'multipart/related; boundary="'+boundary+'"'},
+body:multipartBody
+});
+}
+async function buscarArchivoBackupDrive(){
+var folderId=await obtenerCarpetaArbolOficialId(true)||driveRootFolderId;var q="'"+folderId+"' in parents and name='"+DRIVE_BACKUP_FILENAME+"' and trashed=false";
+var r=await fetch('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(q)+'&fields=files(id,name,modifiedTime)&spaces=drive',{headers:{Authorization:'Bearer '+driveAccessToken}});
+if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+var d=await r.json();
+return (d.files&&d.files.length)?d.files[0]:null;
+}
+/* Lista SOLO los archivos de la carpeta ARBOL_OFICIAL cuyo nombre encaja exactamente con
+   backup-arbol-AAAA-MM-DD.json. El filtro "name contains" de la consulta a Drive es
+   solo una preselección para no traer archivos irrelevantes; la comprobación real
+   (punto 18/19/51 del informe) es la del regex ancla, aplicada aquí en JS. */
+async function listarBackupsHistoricosDrive(){
+var folderId=await obtenerCarpetaArbolOficialId(true);
+if(!folderId)return[];
+var q="'"+folderId+"' in parents and name contains '"+BACKUP_HISTORICO_PREFIJO+"' and trashed=false";
+var archivos=await listarTodosArchivosDrive(q,'id,name,mimeType,modifiedTime');
+return archivos.filter(function(f){return esNombreBackupHistorico(f.name);});
+}
+/* Elimina (a la papelera) un archivo de Drive. Se usa exclusivamente tras haber
+   verificado, con esNombreBackupHistorico(), que el archivo es realmente una copia
+   histórica del conjunto de backups — nunca se llama a ciegas sobre un fileId. */
+async function eliminarArchivoDriveTrash(fileId){
+var r=await fetch('https://www.googleapis.com/drive/v3/files/'+fileId,{method:'PATCH',headers:{Authorization:'Bearer '+driveAccessToken,'Content-Type':'application/json'},body:JSON.stringify({trashed:true})});
+if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+if(!r.ok)throw new Error('Drive respondio '+r.status+' al eliminar la copia antigua');
+return true;
+}
+/* ----- Lectura (Archivero) ----- */
+async function listarArchivosConexionesDrive(folderId){
+var out=[],pageToken='';
+do{
+var q="'"+folderId+"' in parents and trashed=false and mimeType!='application/vnd.google-apps.folder'";
+var url='https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(q)+'&fields=nextPageToken,files(id,name)&pageSize=1000&spaces=drive'+(pageToken?'&pageToken='+encodeURIComponent(pageToken):'');
+var r=await fetch(url,{headers:{Authorization:'Bearer '+driveAccessToken}});
+if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+if(!r.ok)throw new Error('Drive respondió '+r.status+' al listar CONEXIONES');
+var d=await r.json();
+(d.files||[]).forEach(function(f){out.push(f);});
+pageToken=d.nextPageToken||'';
+}while(pageToken);
+return out;
+}
+async function descargarConexionesAntiguasDrive(){
+var folderDatos=await obtenerCarpetaDatosId(false).catch(function(){return null;});
+if(!folderDatos)return [];
+var f=await obtenerArchivoEnDrivePorNombre(CONEXIONES_ARCHIVO_ANTIGUO,folderDatos);
+if(!f)return [];
+var r=await fetch('https://www.googleapis.com/drive/v3/files/'+f.id+'?alt=media',{headers:{Authorization:'Bearer '+driveAccessToken}});
+if(!r.ok)return [];
+var x=await r.json().catch(function(){return null;});
+return (x&&Array.isArray(x.conexiones))?x.conexiones:[];
+}
