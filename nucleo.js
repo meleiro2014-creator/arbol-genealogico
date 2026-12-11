@@ -3,7 +3,7 @@
    almacén de fotos bajo demanda y constructor del prompt de Gemini (GEM_*).
    Script CLÁSICO (no módulo): todo queda en el ámbito global, igual que cuando estaba en index.html.
    Se carga antes del script principal de index.html. Publicar siempre junto con index.html. */
-var NUCLEO_VERSION='2026.12.11.12';
+var NUCLEO_VERSION='2026.12.11.13';
 var DEFAULT_DRIVE_ROOT_FOLDER_ID='1PHLIt4B755m-r0XzEyAC-EU8h4bjSs_6';
 async function frasesCargarDrive(forzar){
 if(FRASES.cargando)return;
