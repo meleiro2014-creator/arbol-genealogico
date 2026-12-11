@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Control · El Libro de los Ancestros</title>
+<script>try{var lbT=localStorage.getItem("lb_tema");if(lbT==="muelle"||lbT==="relieve"){document.documentElement.setAttribute("data-tema",lbT);}}catch(e){}</script>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600&family=Lato:wght@400;700&display=swap" rel="stylesheet">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<style>
+:root{--bg:#FBF7F0;--card:#fff;--text:#3D2C1E;--muted:#7A6754;--accent:#C4653A;--green:#5A8A3C;--blue:#2C5F8A;--border:#E8DFD4;--gold:#B8892E;--red:#B5473A;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html[data-tema="muelle"]{color-scheme:dark;--bg:#0C2B3B;--card:#14465D;--text:#E4F2F5;--muted:#8FB8C7;--accent:#F2A71B;--green:#6FC2A5;--blue:#86CBE3;--border:#2C6A85;--gold:#F2C14E;--red:#F08A6E}
+html[data-tema="relieve"]{color-scheme:dark;--bg:#211B17;--card:#3A2B22;--text:#F1E6D2;--muted:#C2AB8C;--accent:#D6A957;--green:#A3B470;--blue:#A4B3BB;--border:#5E4636;--gold:#E3BE6E;--red:#D98A6A}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:'Lato',system-ui,sans-serif;line-height:1.45}
+.saltar{position:absolute;left:-999px}.saltar:focus{left:8px;top:8px;background:var(--card);padding:8px;z-index:20}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+header{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--card);border-bottom:1px solid var(--border);padding:10px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--card);z-index:10}
+h1{font-family:'Cinzel',Georgia,serif;font-size:1.15rem;margin:0;flex:1 1 auto}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);border-radius:99px;padding:4px 10px;font-size:.85rem;color:var(--muted)}
+.punto{width:9px;height:9px;border-radius:50%;background:var(--green)}
+button,select,input{font:inherit;color:inherit}
+.btn{background:var(--accent);color:#fff;border:0;border-radius:10px;padding:8px 14px;cursor:pointer;font-weight:700}
+html[data-tema="muelle"] .btn,html[data-tema="relieve"] .btn{color:#1a140f}
+.buscar{width:100%;max-width:620px;margin:18px auto 6px;display:block;padding:12px 16px;border-radius:14px;border:1px solid var(--border);background:var(--card);font-size:1.05rem}
+main{max-width:1100px;margin:0 auto;padding:0 16px 40px}
+.area{margin:22px 0 8px;font-size:.8rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.rejilla{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
+@media(max-width:560px){.rejilla{grid-template-columns:1fr 1fr;gap:10px}}
+.mos{position:relative;text-align:left;background:var(--card);border:1px solid var(--border);border-top:6px solid var(--c);border-radius:16px;padding:16px;cursor:pointer;min-height:140px;display:flex;flex-direction:column;gap:6px;transition:transform .15s}
+.mos:hover{transform:translateY(-3px)}
+.ico{font-size:2rem;line-height:1}
+.mos b{font-size:1.05rem}
+.mos small{color:var(--muted)}
+.cifra{margin-top:auto;font-family:'Cinzel',Georgia,serif;font-size:1.6rem;color:var(--c)}
+.sello{position:absolute;top:10px;right:10px;font-size:.7rem;border:1px solid var(--gold);color:var(--gold);border-radius:99px;padding:2px 8px}
+.semaforo{display:flex;gap:4px;margin-top:auto}.semaforo i{flex:1;height:8px;border-radius:4px}
+.salud{height:8px;border-radius:4px;background:var(--border);overflow:hidden}.salud i{display:block;height:100%;width:82%;background:var(--green)}
+.oculto,[hidden]{display:none!important}
+#vista{max-width:1100px;margin:0 auto;padding:16px}
+.migas{color:var(--muted);font-size:.9rem;margin-bottom:12px}.migas a{color:var(--accent);cursor:pointer}
+.hueco{border:2px dashed var(--border);border-radius:16px;padding:40px 20px;text-align:center;color:var(--muted)}
+.aviso{background:var(--accent);color:#fff;text-align:center;font-size:.8rem;padding:4px}
+@media(prefers-reduced-motion:reduce){.mos{transition:none}.mos:hover{transform:none}}
+
+.toast-c{position:fixed;top:calc(12px + env(safe-area-inset-top,0px));right:12px;z-index:9999}
+.toast{padding:10px 16px;border-radius:12px;background:var(--card);border:2px solid var(--green);color:var(--text);font-size:.85rem;font-weight:700;box-shadow:0 6px 18px rgba(0,0,0,.15);margin-bottom:6px}
+.toast.err{border-color:var(--red)}
+.chip.btnchip{cursor:pointer;background:var(--card)}
+.chip.ok{border-color:var(--green);color:var(--green)}
+.chip.mal{border-color:var(--red);color:var(--red)}
+.punto.apagado{background:var(--red)}
+.bloqueo{max-width:620px;margin:40px auto;text-align:center;border:2px dashed var(--border);border-radius:16px;padding:28px 20px;color:var(--muted)}
+.bloqueo h2{color:var(--text);margin-top:0}
+.diag{max-width:760px;margin:22px auto 0;background:var(--card);border:1px solid var(--border);border-radius:14px;padding:12px 16px}
+.diag summary{cursor:pointer;font-weight:700}
+.diag dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:10px 0;font-size:.9rem}
+.diag dt{color:var(--muted)}.diag dd{margin:0;overflow-wrap:anywhere}
+.diag .acc{display:flex;gap:8px;flex-wrap:wrap}
+.btn.sec{background:transparent;color:var(--text);border:1px solid var(--border)}
+#vista .btn.sec{margin-left:6px}
+</style>
+</head>
+<body>
+<a class="saltar" href="#panel">Saltar al panel</a>
+<header>
+  <h1>🐝 Control del Libro</h1>
+  <button type="button" class="chip btnchip" id="drivePill" onclick="conectarManual()" aria-label="Estado de la conexión con Google Drive"><span class="punto apagado" id="drivePunto"></span><span id="driveTxt">Sin conectar</span></button>
+  <span class="chip" id="perfilChip" hidden></span>
+  <label class="chip">Tema
+    <select id="tema" aria-label="Tema"><option value="clasico">Clásico</option><option value="muelle">Muelle</option><option value="relieve">Relieve</option></select></label>
+  <button class="btn" type="button" onclick="volverAlLibro()">← Volver al Libro</button>
+</header>
+
+<div id="bloqueo" class="bloqueo" hidden>
+  <h2 id="bloqueoTit">Comprobando tu perfil…</h2>
+  <p id="bloqueoTxt"></p>
+  <button class="btn" type="button" id="bloqueoBtn" onclick="conectarManual()" hidden>Conectar con Google</button>
+</div>
+
+<main id="panel" hidden>
+  <input class="buscar" id="q" type="search" placeholder="¿Qué quieres hacer?  (p. ej. «gedcom», «fotos», «duplicados»)" aria-label="Buscar herramienta">
+
+  <h2 class="area">Revisar</h2>
+  <div class="rejilla">
+    <button class="mos" style="--c:var(--accent)" data-k="registro cambios conformidad pendientes" data-fase="5c"><span class="ico">📜</span><b>Registro de cambios</b><small>Dar conformidad a lo propuesto</small></button>
+    <button class="mos" style="--c:var(--blue)" data-k="aportaciones guardian nuevas" data-fase="más adelante"><span class="ico">✉️</span><b>Aportaciones</b><small>Enviadas por los Guardianes</small></button>
+  </div>
+
+  <h2 class="area">Calidad del árbol</h2>
+  <div class="rejilla">
+    <button class="mos" style="--c:var(--green)" data-k="gestor datos duplicados fusiones falso borrar salud" data-fase="6"><span class="ico">🩺</span><b>Gestor de datos</b><small>Duplicados, fusiones en falso, fichas sin enlazar</small></button>
+    <button class="mos" style="--c:var(--blue)" data-k="fotos gestor biblioteca ia editar" data-fase="8"><span class="ico">🖼️</span><b>Gestor de fotos</b><small>Biblioteca, editar con IA, subir</small></button>
+  </div>
+
+  <h2 class="area">Obras</h2>
+  <div class="rejilla">
+    <button class="mos" style="--c:var(--gold)" data-k="informes posters pdf arbol" data-fase="5b"><span class="ico">🎨</span><b>Informes y pósters</b><small>Galería con miniaturas</small></button>
+    <button class="mos" style="--c:var(--accent)" data-k="investigacion fuentes" data-fase="más adelante"><span class="ico">🔎</span><b>Investigación</b><small>Fichas y fuentes</small></button>
+    <button class="mos" style="--c:var(--green)" data-k="etiquetas linajes reinos grupos" data-fase="más adelante"><span class="ico">🏷️</span><b>Etiquetas y linajes</b><small>Reinos, grupos y categorías</small></button>
+  </div>
+
+  <h2 class="area solo-admin" hidden>Archivero mayor</h2>
+  <div class="rejilla solo-admin" hidden>
+    <button class="mos" style="--c:var(--gold)" data-k="arbol oficial subir drive copia local publicar" data-fase="7"><span class="sello">Archivero</span><span class="ico">🏛️</span><b>Árbol oficial</b><small>Subir a Drive y copia local</small></button>
+    <button class="mos" style="--c:var(--blue)" data-k="exportar gedcom 7 gedzip csv" data-fase="7"><span class="sello">Archivero</span><span class="ico">📦</span><b>Exportar</b><small>GEDCOM 5.5.1 / 7 / GEDZIP, CSV</small></button>
+    <button class="mos" style="--c:var(--accent)" data-k="importar archivo cambios json" data-fase="7"><span class="sello">Archivero</span><span class="ico">📥</span><b>Importar cambios</b><small>cambios-arbol.json</small></button>
+    <button class="mos" style="--c:var(--green)" data-k="usuarios conexiones perfiles" data-fase="7"><span class="sello">Archivero</span><span class="ico">👥</span><b>Usuarios y conexiones</b><small>Perfiles y registro</small></button>
+    <button class="mos" style="--c:var(--gold)" data-k="motores anocalc lugarcalc" data-fase="7"><span class="sello">Archivero</span><span class="ico">⚙️</span><b>Motores</b><small>ANOCALC · LUGARCALC</small></button>
+    <button class="mos" style="--c:var(--blue)" data-k="frases" data-fase="7"><span class="sello">Archivero</span><span class="ico">💬</span><b>Frases</b><small>Frases del Libro</small></button>
+  </div>
+
+  <details class="diag" id="diag" open>
+    <summary>Estado de la sesión (prueba del paso 5a)</summary>
+    <dl>
+      <dt>Perfil</dt><dd id="dPerfil">—</dd>
+      <dt>Cuenta</dt><dd id="dCuenta">—</dd>
+      <dt>Sesión de Google</dt><dd id="dSesion">—</dd>
+      <dt>Reconexión al llegar</dt><dd id="dRecon">—</dd>
+      <dt>Base local (IndexedDB)</dt><dd id="dBase">—</dd>
+      <dt>Versiones</dt><dd id="dVer">—</dd>
+    </dl>
+    <div class="acc"><button class="btn sec" type="button" onclick="copiarInforme()">Copiar este informe</button></div>
+  </details>
+</main>
+
+<section id="vista" hidden aria-live="polite">
+  <nav class="migas"><a href="#" onclick="cerrar();return false">Control</a> › <span id="miga"></span></nav>
+  <div class="hueco"><div class="ico" id="vIco"></div><h2 id="vTit"></h2><p id="vTxt"></p><button class="btn" type="button" onclick="cerrar()">← Volver al panel</button><button class="btn sec" type="button" onclick="volverAlLibro()">Ir al Libro</button></div>
+</section>
+
+<div class="toast-c" id="toastC" role="status" aria-live="polite" aria-atomic="false"></div>
+
+<script src="nucleo.js?v=2026.12.11.8" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index_control.html y recarga la página.')"></script>
+<script>
+/* ===== index_control.html — paso 5a (v2026.12.11.8) =====
+   Panel de control para Cronista y Archivero. Comparte nucleo.js con index.html.
+   Esta página NO carga el árbol: solo comprueba el perfil y la sesión. */
+var APP_VERSION='2026.12.11.8';
+if(typeof NUCLEO_VERSION==='undefined'||NUCLEO_VERSION!==APP_VERSION)console.warn('nucleo.js no coincide con index_control.html:',typeof NUCLEO_VERSION==='undefined'?'(sin cargar)':NUCLEO_VERSION,'≠',APP_VERSION);
+
+/* Variables de datos que nucleo.js espera (en index.html están en la línea grande «var DB,ST,BK,CFG,…»). */
+var DB='Genealogia',ST='personas',BK='copias',CFG='configuracion',db=null,D=[],PI={},HD={},cid=null,editSec={};
+var pantallaBusquedaActiva=null;
+
+/* Ganchos de pantalla que nucleo.js llama al conectar: aquí son mínimos o nulos. */
+function refrescarGrupoAdminHerramientas(){}
+function avisarSiCuentaNoEsAdmin(){}
+function actualizarFechaArbolOficial(){}
+function refrescarFichaTrasConectar(){}
+function doSrch(){}
+function renderEventosFamiliares(){}
+/* Tareas de segundo plano que solo debe hacer index.html (fotos pendientes, guía HTML en Drive). */
+function fotosAlConectar(){}
+function procesarFotosPendientesBorrar(){}
+function sincronizarManualHTMLADrive(){}
+
+var $=function(s){return document.querySelector(s)};
+var T0=Date.now(),reconEstado='no intentada (página abierta directamente, no desde el Libro)',reconMs=null,llegoDesdeLibro=false;
+var NOMBRES_PERFIL={administrador:'Archivero',colaborador:'Cronista',amigo:'Allegado',lector:'Guardián'};
+
+function perfilActual(){var t=null;try{t=tipoUsuarioActual();}catch(e){}return t;}
+
+function evaluarPerfil(){
+  var t=perfilActual(),panel=$('#panel'),blq=$('#bloqueo'),chip=$('#perfilChip');
+  if(t==='administrador'||t==='colaborador'){
+    blq.hidden=true;panel.hidden=!$('#vista').hidden;
+    chip.hidden=false;chip.textContent='Perfil: '+NOMBRES_PERFIL[t];
+    var adm=t==='administrador';
+    document.querySelectorAll('.solo-admin').forEach(function(e){e.hidden=!adm;});
+  }else if(t==='lector'||t==='amigo'){
+    /* Este panel es solo de trabajo: el resto vuelve al Libro. */
+    location.replace('index.html');return;
+  }else{
+    panel.hidden=true;blq.hidden=false;chip.hidden=true;
+    var conectado=tokenDriveValido();
+    $('#bloqueoTit').textContent=conectado?'Comprobando tu perfil…':'Falta saber quién eres';
+    $('#bloqueoTxt').textContent=conectado?'Un momento, se está confirmando tu cuenta de Google.':'Este panel es para Cronistas y Archiveros. Conecta con Google para comprobar tu perfil.';
+    $('#bloqueoBtn').hidden=conectado;
+  }
+  pintarDiagnostico();
+}
+
+/* La pastilla de estado la llama nucleo.js tras conectar, y también la reevaluamos nosotros. */
+function actualizarDriveStatusPill(){
+  var ok=tokenDriveValido();
+  $('#drivePunto').classList.toggle('apagado',!ok);
+  $('#drivePill').classList.toggle('ok',ok);
+  $('#driveTxt').textContent=ok?'Drive conectado':(driveModoManual?'Desconectado (manual)':'Sin conectar — toca para conectar');
+  evaluarPerfil();
+}
+
+function pintarDiagnostico(){
+  var t=perfilActual(),id=(typeof googleIdentidad!=='undefined'&&googleIdentidad)||null;
+  $('#dPerfil').textContent=t?(NOMBRES_PERFIL[t]||t)+' ('+t+')':'sin identificar';
+  $('#dCuenta').textContent=id&&id.email?id.email:'sin identificar';
+  var vivo=tokenDriveValido();
+  $('#dSesion').textContent=vivo?'viva, caduca en '+Math.max(0,Math.round((driveTokenExpira-Date.now())/60000))+' min':'no conectada';
+  $('#dRecon').textContent=reconEstado+(reconMs!=null?' ('+reconMs+' ms)':'');
+  $('#dVer').textContent='control '+APP_VERSION+' · núcleo '+(typeof NUCLEO_VERSION!=='undefined'?NUCLEO_VERSION:'sin cargar');
+}
+function copiarInforme(){
+  pintarDiagnostico();
+  var txt='Informe de sesión (index_control '+APP_VERSION+')\n'+
+    'Perfil: '+$('#dPerfil').textContent+'\nCuenta: '+$('#dCuenta').textContent+'\nSesión de Google: '+$('#dSesion').textContent+
+    '\nReconexión al llegar: '+$('#dRecon').textContent+'\nBase local: '+$('#dBase').textContent+'\nNavegador: '+navigator.userAgent;
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(txt).then(function(){toast('Informe copiado');},function(){toast('No se pudo copiar',true);});
+  else toast('Tu navegador no permite copiar desde aquí',true);
+}
+
+/* Conexión pedida por la persona (gesto de usuario). */
+function conectarManual(){
+  if(tokenDriveValido())return;
+  try{desactivarModoManualDrive();}catch(e){}
+  $('#driveTxt').textContent='Conectando…';
+  conectarGoogleDrive().then(function(){actualizarDriveStatusPill();}).catch(function(err){
+    toast('No se pudo conectar: '+(err&&err.message?err.message:err),true);actualizarDriveStatusPill();});
+}
+
+/* Reconexión silenciosa al llegar desde el Libro (opción a de §3.2.1): solo si la persona venía de pulsar «Control». */
+function reconexionSilenciosa(){
+  var t1=Date.now();reconEstado='intentando…';pintarDiagnostico();
+  var espera=setInterval(function(){
+    if(window.google&&google.accounts&&google.accounts.oauth2){
+      clearInterval(espera);
+      conectarGoogleDrive(true).then(function(){
+        reconMs=Date.now()-t1;reconEstado='✅ conseguida sin ventana';actualizarDriveStatusPill();
+      }).catch(function(err){
+        reconMs=Date.now()-t1;reconEstado='❌ no se pudo: '+(err&&err.message?err.message:err)+'. Usa «Conectar con Google».';actualizarDriveStatusPill();
+      });
+    }else if(Date.now()-t1>8000){
+      clearInterval(espera);reconMs=Date.now()-t1;reconEstado='❌ Google Identity Services no cargó (¿sin conexión?)';pintarDiagnostico();
+    }
+  },200);
+}
+
+function volverAlLibro(){location.href='index.html';}
+
+/* Mosaicos: de momento muestran una pantalla de aviso con migas; cada herramienta llegará en su fase. */
+var mos=[].slice.call(document.querySelectorAll('.mos'));
+mos.forEach(function(m){m.onclick=function(){
+  var t=m.querySelector('b').textContent;
+  $('#panel').hidden=true;$('#vista').hidden=false;
+  $('#miga').textContent=t;$('#vTit').textContent=t;$('#vIco').textContent=m.querySelector('.ico').textContent;
+  var f=m.getAttribute('data-fase');
+  $('#vTxt').textContent='Esta herramienta aún se abre desde el Libro (Herramientas). Pasará a este panel en '+(/^\d/.test(f)?'el paso '+f:'una fase posterior')+' del plan.';
+  scrollTo(0,0);};});
+function cerrar(){$('#vista').hidden=true;evaluarPerfil();}
+$('#q').oninput=function(){var q=this.value.toLowerCase().trim();mos.forEach(function(m){m.classList.toggle('oculto',!!q&&(m.getAttribute('data-k')+' '+m.textContent).toLowerCase().indexOf(q)<0);});};
+$('#tema').value=(document.documentElement.getAttribute('data-tema')||'clasico');
+$('#tema').onchange=function(){var n=this.value;if(n==='clasico')document.documentElement.removeAttribute('data-tema');else document.documentElement.setAttribute('data-tema',n);try{localStorage.setItem('lb_tema',n);}catch(e){}};
+
+/* ===== Arranque ===== */
+(function arrancar(){
+  /* Igual que index.html: nunca se reutiliza un token guardado de otra vez; sí se recuerdan identidad y perfil. */
+  borrarSoloTokenDrive();
+  ['pagehide','beforeunload'].forEach(function(ev){window.addEventListener(ev,function(){borrarSoloTokenDrive();});});
+  restaurarIdentidadRecordada();restaurarUsuariosCacheLocal();
+  try{
+    var f=sessionStorage.getItem('libro_irControl');sessionStorage.removeItem('libro_irControl');
+    llegoDesdeLibro=!!f&&(Date.now()-parseInt(f,10))<120000;
+  }catch(e){}
+  evaluarPerfil();actualizarDriveStatusPill();
+  /* Base local: se abre solo para comprobar que se ve la misma que usa el Libro. */
+  oDB().then(function(){
+    var n=db.objectStoreNames.length;
+    $('#dBase').textContent='accesible ('+n+' almacenes: '+[].slice.call(db.objectStoreNames).join(', ')+')';
+    if(!esAdministrador())return;
+    return leerValorCFG('driveRootFolderId').then(function(v){if(v)driveRootFolderId=v;});
+  }).catch(function(e){$('#dBase').textContent='no accesible: '+(e&&e.message?e.message:e);});
+  if(llegoDesdeLibro)reconexionSilenciosa();
+  setInterval(function(){if(!$('#panel').hidden)pintarDiagnostico();},30000);
+})();
+</script>
+</body>
+</html>
