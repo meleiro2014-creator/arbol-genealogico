@@ -4,7 +4,7 @@
    Necesita cambios.js (barra de progreso, cuadro de confirmación, registro de cambios): index_control.html carga los dos.
    Lo que en el Libro abre otras pantallas (ficha, panel dividido, búsqueda, estadísticas) lo define index_control.html
    con su propia versión. Se carga solo al abrir el mosaico. Script clásico, no módulo. */
-var GESTOR_VERSION='2026.12.11.13';
+var GESTOR_VERSION='2026.12.11.21';
 /* Gestor de datos: el Archivero ve todas sus categorias; el Cronista solo las dos de
    escritura no homogenea (apellidos y lugares) y, en solo lectura, cónyuges con nombres parecidos; el amigo (o quien no haya conectado) no accede. */
 function puedeUsarGestorDatos(){return esAdministrador()||esColaborador();}
