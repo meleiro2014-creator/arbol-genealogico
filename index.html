@@ -1612,7 +1612,7 @@ body.perfil-cronista .solo-cronista,body.perfil-admin .solo-cronista{display:fle
 </div>
 </main>
 <div class="print-area" id="printArea"></div>
-<script src="nucleo.js?v=2026.12.11.13" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index.html y recarga la página.')"></script>
+<script src="nucleo.js?v=2026.12.11.21" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index.html y recarga la página.')"></script>
 <script>
 var DB='Genealogia',ST='personas',BK='copias',CFG='configuracion',db=null,D=[],PI={},HD={},cid=null,editSec={},fotoPendiente=undefined,treeDepth=4,treeZoom=1,treePanX=0,treePanY=0,treeViewMode='pedigree',__treeJustDragged=false;
 /* Se pone a true en cuanto la base de datos LOCAL (IndexedDB, sin internet)
@@ -2150,7 +2150,7 @@ setTimeout(function(){URL.revokeObjectURL(u);},4000);
 }
 
 /* ===== VERSION Y REGISTRO DE CAMBIOS (punto 15) ===== */
-var APP_VERSION = '2026.12.11.13';
+var APP_VERSION = '2026.12.11.21';
 /* PASO 4: el código común está en nucleo.js (cargado justo antes de este script, con ?v= igual a APP_VERSION). */
 if(typeof NUCLEO_VERSION==='undefined'||NUCLEO_VERSION!==APP_VERSION)console.warn('nucleo.js no coincide con index.html:',typeof NUCLEO_VERSION==='undefined'?'(sin cargar)':NUCLEO_VERSION,'≠',APP_VERSION);
 var APP_CHANGELOG = null; /* PASO 3: el registro de novedades está en novedades.js (cargarNovedades()) */
@@ -2198,25 +2198,10 @@ var DRIVE_BACKUP_FOTOS_FILENAME='backup-fotos.json';
    copia queda a nombre del Archivero) y después retirar el original de APORTACIONES:
    si Drive no deja retirarlo (es de quien lo envió), el .json se marca como «pasada» y
    desaparece de la bandeja igualmente. */
-var DRIVE_APORTACIONES_FOLDER_NOMBRE='APORTACIONES';
+/* DRIVE_APORTACIONES_FOLDER_NOMBRE: movida a nucleo.js (paso 7f) */
 
 var APORT_MAX_BYTES=25*1024*1024;
-async function obtenerCarpetaAportacionesId(crear){
-if(driveAportacionesFolderId)return driveAportacionesFolderId;
-if(!driveRootFolderId)return null;
-var q="'"+driveRootFolderId+"' in parents and name='"+DRIVE_APORTACIONES_FOLDER_NOMBRE+"' and mimeType='application/vnd.google-apps.folder' and trashed=false";
-var r=await fetch('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(q)+'&fields=files(id,name)&spaces=drive',{headers:{Authorization:'Bearer '+driveAccessToken}});
-if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
-var d=await r.json();
-if(d.files&&d.files.length){driveAportacionesFolderId=d.files[0].id;return driveAportacionesFolderId;}
-if(!crear)return null;
-var rc=await fetch('https://www.googleapis.com/drive/v3/files',{method:'POST',headers:{Authorization:'Bearer '+driveAccessToken,'Content-Type':'application/json'},body:JSON.stringify({name:DRIVE_APORTACIONES_FOLDER_NOMBRE,parents:[driveRootFolderId],mimeType:'application/vnd.google-apps.folder'})});
-if(rc.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
-if(!rc.ok)throw new Error('Drive respondió '+rc.status+' al crear la carpeta '+DRIVE_APORTACIONES_FOLDER_NOMBRE);
-var dc=await rc.json();
-driveAportacionesFolderId=dc.id;
-return driveAportacionesFolderId;
-}
+/* obtenerCarpetaAportacionesId: movida a nucleo.js (paso 7f) */
 /* ----- Envío (todos los perfiles) ----- */
 var aportElegidos=[];
 function abrirAportar(){
@@ -3762,21 +3747,7 @@ try{await guardarCarpetaDocumentos();await guardarConfigRaizDrive();toast('Carpe
 /* obtenerCarpetaDocumentosId(crear): localiza la carpeta "DOCUMENTOS" dentro de la
 carpeta raíz configurada. Si crear=true y no existe, la crea (necesario para poder
 subir el primer documento de toda la base sin tener que crearla a mano en Drive). */
-async function obtenerCarpetaDocumentosId(crear){
-if(driveDocumentosFolderId)return driveDocumentosFolderId;
-var q="'"+driveRootFolderId+"' in parents and name='DOCUMENTOS' and mimeType='application/vnd.google-apps.folder' and trashed=false";
-var r=await fetch('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(q)+'&fields=files(id,name)&spaces=drive',{headers:{Authorization:'Bearer '+driveAccessToken}});
-if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
-var d=await r.json();
-if(d.files&&d.files.length){driveDocumentosFolderId=d.files[0].id;return driveDocumentosFolderId;}
-if(!crear)return null;
-var rc=await fetch('https://www.googleapis.com/drive/v3/files',{method:'POST',headers:{Authorization:'Bearer '+driveAccessToken,'Content-Type':'application/json'},body:JSON.stringify({name:'DOCUMENTOS',parents:[driveRootFolderId],mimeType:'application/vnd.google-apps.folder'})});
-if(rc.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
-if(!rc.ok)throw new Error('Drive respondió '+rc.status+' al crear la carpeta DOCUMENTOS');
-var dc=await rc.json();
-driveDocumentosFolderId=dc.id;
-return driveDocumentosFolderId;
-}
+/* obtenerCarpetaDocumentosId: movida a nucleo.js (paso 7f) */
 /* ===== "Papelera del libro": una única carpeta BASURA, dentro de DOCUMENTOS =====
    Google Drive solo deja borrar (o mandar a SU papelera) un archivo a quien
    es su DUEÑO: un Cronista con permiso de editor puede subir, renombrar y
@@ -10642,21 +10613,7 @@ if(btn)btn.remove();
    esta configurado o la sesión ha caducado, no bloquea ni interrumpe el guardado
    local, igual que el resto de sincronizaciones en segundo plano de la aplicación. */
 /* dataURLABlob: pasa a nucleo.js (paso 5c) */
-async function obtenerCarpetaFotoId(crearSiNoExiste){
-if(driveFotoFolderId)return driveFotoFolderId;
-var q="'"+driveRootFolderId+"' in parents and name='FOTO' and mimeType='application/vnd.google-apps.folder' and trashed=false";
-var r=await fetch('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(q)+'&fields=files(id,name)&spaces=drive',{headers:{Authorization:'Bearer '+driveAccessToken}});
-if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
-var d=await r.json();
-if(d.files&&d.files.length){driveFotoFolderId=d.files[0].id;return driveFotoFolderId;}
-if(!crearSiNoExiste)return null;
-var rc=await fetch('https://www.googleapis.com/drive/v3/files',{method:'POST',headers:{Authorization:'Bearer '+driveAccessToken,'Content-Type':'application/json'},body:JSON.stringify({name:'FOTO',parents:[driveRootFolderId],mimeType:'application/vnd.google-apps.folder'})});
-if(rc.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
-if(!rc.ok)throw new Error('Drive respondio '+rc.status+' al crear la carpeta FOTO');
-var dc=await rc.json();
-driveFotoFolderId=dc.id;
-return driveFotoFolderId;
-}
+/* obtenerCarpetaFotoId: movida a nucleo.js (paso 7f) */
 
 
 
@@ -19854,24 +19811,9 @@ toast('Copia restaurada: '+D.length+' personas');
    tinta negra con fondo transparente. En el tema oscuro se pinta en blanco invirtiendo el color
    con CSS, así que no hace falta guardar dos versiones. Solo se muestra en personas fallecidas
    que tengan firma. Añadir/reemplazar: Cronista y Archivero. Quitar: solo Archivero. */
-var FIRMAS_IDX=null,FIRMAS_IDX_T=0,FIRMAS_CARGANDO=null,driveFirmasFolderId=null,FIRMAS_URL={},FIRMAS_ANIMADAS={},FIRMA_ED=null;
+var FIRMAS_IDX=null,FIRMAS_IDX_T=0,FIRMAS_CARGANDO=null,FIRMAS_URL={},FIRMAS_ANIMADAS={},FIRMA_ED=null; /* driveFirmasFolderId: movida a nucleo.js (paso 7f) */
 function firmaPuedeSubir(){return esAdministrador()||esColaborador();}
-async function obtenerCarpetaFirmasId(crear){
-if(driveFirmasFolderId)return driveFirmasFolderId;
-var q="'"+driveRootFolderId+"' in parents and name='FIRMAS' and mimeType='application/vnd.google-apps.folder' and trashed=false";
-var r=await fetch('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(q)+'&fields=files(id,name)&spaces=drive',{headers:{Authorization:'Bearer '+driveAccessToken}});
-if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
-if(!r.ok)throw new Error('Drive respondió '+r.status);
-var d=await r.json();
-if(d.files&&d.files.length){driveFirmasFolderId=d.files[0].id;return driveFirmasFolderId;}
-if(!crear)return null;
-var rc=await fetch('https://www.googleapis.com/drive/v3/files',{method:'POST',headers:{Authorization:'Bearer '+driveAccessToken,'Content-Type':'application/json'},body:JSON.stringify({name:'FIRMAS',parents:[driveRootFolderId],mimeType:'application/vnd.google-apps.folder'})});
-if(rc.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
-if(!rc.ok)throw new Error('Drive respondió '+rc.status+' al crear la carpeta FIRMAS');
-var dc=await rc.json();
-driveFirmasFolderId=dc.id;
-return driveFirmasFolderId;
-}
+/* obtenerCarpetaFirmasId: movida a nucleo.js (paso 7f) */
 function firmaCargarIndice(forzar){
 if(!(driveRootFolderId&&tokenDriveValido()))return Promise.resolve(null);
 if(!forzar&&FIRMAS_IDX&&Date.now()-FIRMAS_IDX_T<300000)return Promise.resolve(FIRMAS_IDX);
@@ -20554,7 +20496,7 @@ finally{memMigaFin();subiendoCopiaDrive=false;ocultarProgresoDrive(contenedorId)
      se ignora en silencio, sin avisar ni bloquear el acceso. "Una conexión" = una sesión de
      pestaña/navegador en la que se confirma la cuenta de Google (no cada reconexión
      silenciosa al tocar la pantalla). */
-var CONEXIONES_ARCHIVO_ANTIGUO='conexiones.json';
+/* CONEXIONES_ARCHIVO_ANTIGUO: movida a nucleo.js (paso 7f) */
 
 var conexionesVista={filas:[],orden:'ultima',dir:-1};
 
