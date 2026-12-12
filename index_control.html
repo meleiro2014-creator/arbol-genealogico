@@ -94,10 +94,30 @@ html[data-tema="relieve"] .ef-btn.save{color:#1E2410}
 html[data-tema="muelle"]{--dead:#6F95A6;--alive:#86CBE3}
 html[data-tema="relieve"]{--dead:#9C8C7C;--alive:#A4B3BB}
 /* index.html pone margin:0 y padding:0 a todo; aquí solo dentro de Informes, sin especificidad (:where) para no pisar ninguna clase. */
-:where(#vistaInf,#printArea,#pdfArea,.modal-inf,#vistaCam,#vistaGes,#modalPromptLimpiezaIA,#progresoAccionWrap,#modalConfirmApp) *{margin:0;padding:0}
-:where(#vistaInf) h1,:where(#vistaInf) h2,:where(#vistaInf) h3,:where(.modal-inf) h2{font-family:'Cinzel',serif}
+:where(#vistaInf,#vistaInv,#printArea,#pdfArea,.modal-inf,#vistaCam,#vistaGes,#modalPromptLimpiezaIA,#progresoAccionWrap,#modalConfirmApp) *{margin:0;padding:0}
+:where(#vistaInf,#vistaInv) h1,:where(#vistaInf,#vistaInv) h2,:where(#vistaInf,#vistaInv) h3,:where(.modal-inf) h2{font-family:'Cinzel',serif}
 #vistaInf{max-width:1100px;margin:0 auto;padding:16px}
 #vistaInf .migas{margin-bottom:0}
+#vistaFot{max-width:1100px;margin:0 auto;padding:16px}
+#fotEditor{text-align:center}#fotGrande{max-width:min(100%,420px);max-height:60vh;border-radius:8px;border:1px solid var(--accent)}
+#fotPrompt{text-align:left}#fotPrompt .ef-input,#fotPrompt .ef-btn{font:inherit;padding:7px 10px;border:1px solid var(--accent);border-radius:8px;background:transparent;color:inherit}#fotPrompt .ef-btn{cursor:pointer}
+#fotCont [aria-pressed="true"].btn{outline:2px solid var(--accent)}
+.fot-rejilla figure[role="button"]{cursor:pointer}
+.fot-soltar{border:2px dashed var(--accent);border-radius:10px;padding:8px}
+.fot-comparar{display:flex;gap:10px;justify-content:center}.fot-comparar figure{margin:8px 0;flex:1;max-width:300px}.fot-comparar img{width:100%;border-radius:6px}
+#fotCont [hidden]{display:none!important}
+#fotImportar,#fotDiag{text-align:center}
+.fot-barra{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;margin:12px 0}
+.fot-barra input,.fot-barra select{font:inherit;padding:8px;flex:1 1 200px;min-width:0}
+.fot-rejilla{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px;margin-top:8px}
+.fot-rejilla figure{margin:0;text-align:center;overflow-wrap:anywhere}
+.fot-rejilla img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:6px;border:1px solid var(--accent)}
+.fot-rejilla b,.fot-rejilla small{display:block}
+#vistaInv{max-width:1100px;margin:0 auto;padding:16px}
+#vistaInv .migas{margin-bottom:0}
+/* Paso 7k: arrastrar y soltar una foto (copiado de index.html) */
+.ef-foto-drop{transition:outline .15s,background .15s;outline:2px dashed transparent;outline-offset:3px;cursor:pointer}
+.ef-foto-drop.drag{outline-color:var(--accent);background:rgba(196,101,58,.10)}
 .arb-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;max-width:980px;margin:0 auto 14px}
 .arb-card{background:var(--card);border:1px solid var(--border);border-top:6px solid var(--gold);border-radius:16px;padding:16px}
 .arb-card.local{border-top-color:var(--blue)}
@@ -344,6 +364,38 @@ html[data-tema="relieve"] .ef-btn.ghost:hover{color:var(--accent)}
 #vistaMot .mot-card p{font-size:12px;color:var(--muted);margin:0 0 12px;line-height:1.5}
 #vistaMot .mot-aviso{font-size:12px;margin:0 0 10px;padding:8px 10px;border-radius:10px;background:var(--bg);border:1px dashed var(--border)}
 </style>
+<style id="estilosEtiquetas">
+/* Gestor de etiquetas (paso 7j): reglas copiadas de index.html */
+.etqg-tabs{display:flex;gap:6px;margin:8px 0 10px}
+.etqg-tab{flex:1;font-family:'Lato',sans-serif;font-size:13px;font-weight:700;padding:9px 10px;min-height:40px;border-radius:10px;cursor:pointer;border:2px solid var(--border);background:transparent;color:var(--muted)}
+.etqg-tab.on{border-color:var(--accent);background:var(--accent);color:#fff}
+.etqg-ayuda{font-size:12px;color:var(--muted);line-height:1.45;margin:0 0 8px}
+.etqg-grupo{border:1px solid var(--border);border-radius:12px;padding:10px;margin-top:10px;background:var(--bg)}
+.etqg-grupo.sin{border-style:dashed}
+.etqg-gh{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+.etqg-gn{font-family:'Cinzel',serif;font-size:14px;color:var(--text);overflow-wrap:anywhere}
+.etqg-cnt{font-size:11px;color:var(--muted);white-space:nowrap}
+.etqg-acc{margin-left:auto;display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.etqg-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:5px 0;border-top:1px solid var(--border)}
+.etqg-nombre{font-size:14px;font-weight:700;overflow-wrap:anywhere;min-width:0}
+.etqg-badge{font-size:10px;font-weight:700;color:var(--accent);border:1px solid var(--accent);border-radius:999px;padding:1px 7px;margin-left:4px;white-space:nowrap}
+.etqg-add{display:flex;gap:6px;align-items:center;margin-top:8px}
+.etqg-inp{flex:1;min-width:0;font:inherit;font-size:14px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--text)}
+.etqg-sel{font:inherit;font-size:12px;padding:6px 6px;min-height:34px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--text);max-width:150px}
+.etqg-ib{min-width:34px;height:34px;padding:0 8px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--muted);font-size:12px;font-weight:800;cursor:pointer;font-family:'Lato',sans-serif}
+.etqg-ib:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+.etqg-ib:disabled{opacity:.35;cursor:not-allowed}
+.etq-chip{display:inline-flex;align-items:center;gap:5px;background:rgba(196,101,58,.1);color:var(--accent);border-radius:999px;padding:4px 10px 4px 12px;font-size:11px;font-weight:700;margin:2px 5px 2px 0;cursor:pointer;border:1px solid rgba(196,101,58,.2)}
+.etq-chip:hover{background:rgba(196,101,58,.18)}
+.etq-chip button{background:none;border:none;color:var(--accent);cursor:pointer;font-weight:700;font-size:13px;line-height:1;padding:0}
+.etq-add-row{display:flex;gap:6px;align-items:center;margin-top:8px}
+.etq-add-row input{flex:1}
+.etq-add-row select{flex:1;min-width:0}
+.etq-cat{margin-top:12px;padding:10px 12px;border:1px solid var(--border);border-radius:10px}
+.etq-cat-t{font-size:12px;font-weight:800;color:var(--muted);margin-bottom:2px}
+.etq-ayuda{font-size:11px;color:var(--muted);margin-top:6px;line-height:1.4}
+#etqGestorAviso{display:none;font-size:12px;color:#C4653A;margin:6px 0}
+</style>
 <style id="estilosArchivero">
 /* Frases (paso 7h): reglas copiadas de index.html */
 .frase-item{border:1px solid var(--border);border-radius:12px;padding:10px;margin-bottom:8px;display:flex;flex-direction:column;gap:6px;background:var(--bg)}
@@ -383,14 +435,14 @@ html[data-tema="relieve"] .ef-btn.ghost:hover{color:var(--accent)}
   <h2 class="area">Calidad del árbol</h2>
   <div class="rejilla">
     <button class="mos" style="--c:var(--green)" data-k="gestor datos duplicados fusiones falso borrar salud inconsistencias lugares apellidos" data-abre="gestor"><span class="ico">🩺</span><b>Gestor de datos</b><small>Duplicados, fusiones en falso, fichas sin enlazar</small></button>
-    <button class="mos" style="--c:var(--blue)" data-k="fotos gestor biblioteca ia editar" data-fase="8"><span class="ico">🖼️</span><b>Gestor de fotos</b><small>Biblioteca, editar con IA, subir</small></button>
+    <button class="mos" style="--c:var(--blue)" data-k="fotos gestor biblioteca ia editar" data-abre="fotos"><span class="ico">🖼️</span><b>Gestor de fotos</b><small>Biblioteca, editar con IA, subir</small></button>
   </div>
 
   <h2 class="area">Obras</h2>
   <div class="rejilla">
     <button class="mos" style="--c:var(--gold)" data-k="informes posters pdf arbol ascendente descendente rama cronologico apellido familia" data-abre="informes"><span class="ico">🎨</span><b>Informes y pósters</b><small>Galería con miniaturas</small></button>
-    <button class="mos" style="--c:var(--accent)" data-k="investigacion fuentes" data-fase="más adelante"><span class="ico">🔎</span><b>Investigación</b><small>Fichas y fuentes</small></button>
-    <button class="mos" style="--c:var(--green)" data-k="etiquetas linajes reinos grupos" data-fase="más adelante"><span class="ico">🏷️</span><b>Etiquetas y linajes</b><small>Reinos, grupos y categorías</small></button>
+    <button class="mos" style="--c:var(--accent)" data-k="investigacion fuentes wikidata archivos hemerotecas pares familysearch foto parientes ia" data-abre="investigacion"><span class="ico">🔎</span><b>Investigación</b><small>Archivos, Wikidata, foto y parientes de una persona</small></button>
+    <button class="mos" style="--c:var(--green)" data-k="etiquetas linajes reinos grupos categorias personajes" data-abre="etiquetas"><span class="ico">🏷️</span><b>Etiquetas y linajes</b><small>Reinos, grupos y categorías</small></button>
   </div>
 
   <h2 class="area solo-admin" hidden>Archivero mayor</h2>
@@ -422,6 +474,9 @@ html[data-tema="relieve"] .ef-btn.ghost:hover{color:var(--accent)}
       <dt>Motores</dt><dd id="dMot">no cargado (se carga al abrir su mosaico)</dd>
       <dt>Frases y carpeta raíz</dt><dd id="dArc">no cargado (se carga al abrir su mosaico)</dd>
       <dt>Aportaciones</dt><dd id="dApo">no cargado (se carga al abrir su mosaico)</dd>
+      <dt>Etiquetas</dt><dd id="dEtq">no cargado (se carga al abrir su mosaico)</dd>
+      <dt>Gestor de fotos</dt><dd id="dFot">no cargado (se carga al abrir su mosaico)</dd>
+      <dt>Investigación</dt><dd id="dInv">no cargado (se carga al abrir su mosaico)</dd>
       <dt>Versiones</dt><dd id="dVer">—</dd>
     </dl>
     <div class="acc"><button class="btn sec" type="button" id="btnArbol" onclick="cargarArbolControl(true)">Probar: cargar el árbol</button><button class="btn sec" type="button" onclick="copiarInforme()">Copiar este informe</button></div>
@@ -614,6 +669,143 @@ html[data-tema="relieve"] .ef-btn.ghost:hover{color:var(--accent)}
     </div>
   </div>
 </section>
+<section id="vistaFot" hidden>
+  <nav class="migas"><a href="#" onclick="cerrar();return false">Control</a> › <span>Gestor de fotos</span></nav>
+  <div class="inf-estado" id="fotEstado" role="status" aria-live="polite" hidden></div>
+  <div id="fotCont" hidden>
+    <div class="fot-barra"><button type="button" class="btn" id="fotTabBib" aria-pressed="true" onclick="fotPestana(false)">Biblioteca</button><button type="button" class="btn" id="fotTabEd" aria-pressed="false" onclick="fotPestana(true)">Editar con IA</button><button type="button" class="btn" id="fotTabImp" aria-pressed="false" onclick="fotPestana('imp')" hidden>Importar / actualizar</button><button type="button" class="btn" id="fotTabDiag" aria-pressed="false" onclick="fotPestana('diag')">Sin persona y diagnóstico</button></div>
+    <div id="fotBiblio">
+    <div class="fot-barra"><input type="search" id="fotBuscar" placeholder="Buscar por nombre o ID" aria-label="Buscar foto" oninput="fotPag=0;fotPintar()">
+    <select id="fotFiltro" aria-label="Filtrar fotos" onchange="fotPag=0;fotPintar()"><option value="todas" data-t="Todas">Todas</option><option value="sinmarca" data-t="Ficha sin marcar «Tiene foto»">Ficha sin marcar «Tiene foto»</option><option value="recon" data-t="Reconstruidas">Reconstruidas</option><option value="pesada" data-t="Pesadas (más de 250 KB)">Pesadas (más de 250 KB)</option><option value="huerfana" data-t="Sin persona">Sin persona</option></select>
+    <button type="button" class="btn" onclick="fotCargar(true)">Actualizar lista</button></div>
+    <p id="fotAviso" role="status"></p>
+    <div id="fotRejilla" class="fot-rejilla"></div>
+    <div class="fot-barra"><button type="button" class="btn" id="fotAnt" onclick="fotPag--;fotPintar();scrollTo(0,0)">Anterior</button><span id="fotPagina"></span><button type="button" class="btn" id="fotSig" onclick="fotPag++;fotPintar();scrollTo(0,0)">Siguiente</button></div>
+    </div>
+    <div id="fotImportar" hidden>
+      <h2>Subir fotos desde el ordenador</h2>
+      <p>Cada archivo debe llamarse como el ID de la persona (por ejemplo, 1234.jpg). La foto que se sustituya se guarda en FOTO-BORRADAS.</p>
+      <div class="fot-barra"><select id="fotModo" aria-label="Qué subir"><option value="cambiadas">Solo las que han cambiado</option><option value="todas">Todas</option></select>
+      <label class="btn">Elegir carpeta<input type="file" webkitdirectory multiple hidden onchange="fotElegir(this)"></label>
+      <label class="btn">Elegir archivos<input type="file" accept="image/*" multiple hidden onchange="fotElegir(this)"></label></div>
+      <p id="fotImpInfo" role="status"></p>
+      <div class="fot-barra"><button type="button" class="btn" id="fotImpSubir" onclick="fotSubirLote()" hidden>Subir</button><button type="button" class="btn" id="fotImpCancelar" onclick="fotCancelar=true" hidden>Cancelar</button></div>
+      <p id="fotImpProg" role="status" aria-live="polite"></p>
+      <h2>Copia de seguridad de la carpeta FOTO</h2>
+      <p id="fotCopiaFecha"></p>
+      <div class="fot-barra"><select id="fotCopiaModo" aria-label="Qué copiar en la carpeta"><option value="cambiadas">Solo las nuevas o cambiadas</option><option value="todas">Todas</option></select>
+      <button type="button" class="btn" onclick="fotCopia(false)">Copiar a una carpeta</button>
+      <button type="button" class="btn" onclick="fotCopia(true)">Descargar en ZIP (todas)</button>
+      <button type="button" class="btn" id="fotCopiaCancelar" onclick="fotCopiaCancelar=true" hidden>Cancelar</button></div>
+      <p id="fotCopiaProg" role="status" aria-live="polite"></p>
+    </div>
+    <div id="fotDiag" hidden><div id="fotDiagEstado" role="status"></div><div id="fotDiagMarcas"></div><div class="fot-barra"><button type="button" class="btn" id="fotReducirBtn" onclick="fotReducirPesadas()" hidden>Reducir fotos de más de 250 KB</button>
+      <button type="button" class="btn" onclick="fotSinConexion()">Descargar para usar sin conexión</button>
+      <button type="button" class="btn" id="fotTareaCancelar" onclick="fotCopiaCancelar=true" hidden>Cancelar</button></div>
+      <p id="fotTareaProg" role="status" aria-live="polite"></p>
+      <div id="fotDiagSin"></div></div>
+    <div id="fotEditor" hidden>
+      <p id="fotSinElegir">Elige en la Biblioteca la foto de una persona para editarla.</p>
+      <div id="fotFicha" hidden>
+        <h2 id="fotNombre"></h2>
+        <img id="fotGrande" alt="">
+        <div class="fot-barra"><button type="button" class="btn" id="fotCopiar" onclick="fotCopiarFoto()">Copiar foto</button><button type="button" class="btn" id="fotBajar" onclick="fotDescargar()">Descargar</button></div>
+        <div id="fotPrompt"></div>
+        <h3>Foto editada</h3>
+        <div class="fot-soltar" ondragover="event.preventDefault()" ondrop="event.preventDefault();fotProponer(event.dataTransfer.files[0],true)">
+          <p>Pégala con Ctrl+V o arrástrala aquí.</p>
+          <div class="fot-barra"><button type="button" class="btn" onclick="fotPegar()">Pegar del portapapeles</button>
+          <label class="btn">Elegir archivo<input type="file" accept="image/*" hidden onchange="fotProponer(this.files[0],true);this.value=''"></label>
+          <button type="button" class="btn" onclick="fotRestaurar()">Restaurar original</button></div>
+        </div>
+        <div id="fotPrevia" hidden>
+          <div class="fot-comparar"><figure><img id="fotAntes" alt="Foto actual"><figcaption>Antes</figcaption></figure><figure><img id="fotDespues" alt="Foto nueva"><figcaption>Después</figcaption></figure></div>
+          <label><input type="checkbox" id="fotRecon"> Imagen reconstruida</label>
+          <div class="fot-barra"><input type="search" id="fotBase" aria-label="Foto basada en" placeholder="Foto basada en… (nombre, opcional)" oninput="fotBuscarBase()"></div>
+          <div class="fot-barra" id="fotBaseRes"></div>
+          <div class="fot-barra"><button type="button" class="btn" id="fotSustituirBtn" onclick="fotSustituir()">Sustituir</button><button type="button" class="btn" onclick="fotDescartar()">Descartar</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+<section id="vistaInv" hidden>
+  <nav class="migas"><a href="#" onclick="cerrar();return false">Control</a> › <span>Investigación</span></nav>
+  <div class="inf-estado" id="invEstado" role="status" aria-live="polite" hidden></div>
+<div id="invCont" hidden>
+<!-- ===== Copiado de index.html (vista vInv), paso 7k; solo cambian el enlace al Gestor y el buscador de persona ===== -->
+<div class="view active" id="vInv">
+<div class="hero">
+<h1>Investigación</h1>
+<p>Búsqueda externa de registros históricos para ampliar tu árbol</p>
+<p style="font-size:12px;margin-top:8px">El mantenimiento de los datos (inconsistencias, duplicados, años estimados, lugares...) está en el <a href="#" onclick="abrirGestor();return false" style="color:var(--accent);cursor:pointer;font-weight:700">Gestor de datos</a>.</p>
+<div class="search-box"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><label for="siInv" class="sr-only">Buscar la persona a investigar</label><input type="text" id="siInv" placeholder="Buscar por nombre o apellido..." autocomplete="off"></div>
+</div>
+<div class="inf-sel">
+<div id="invSelBox" class="inf-sel-box empty">Ninguna persona seleccionada</div>
+<div id="rlInv"></div>
+</div>
+<div class="inf-sel" style="max-width:640px">
+<div class="inf-card">
+<h3><i class="fa-solid fa-magnifying-glass-chart"></i> Investigación externa (gratuita)</h3>
+<p>Genera una consulta con los datos de la persona activa para pedir ayuda a una IA gratuita, o busca directamente en archivos históricos y hemerotecas digitales.</p>
+<div id="invExtSinPersona" style="font-size:12px;color:var(--muted)">Selecciona primero una persona (en Buscar o en el Árbol) para activar estas herramientas.</div>
+<div id="invExtConPersona" style="display:none">
+<div class="ef-label" style="margin-bottom:6px">Preguntar a una IA (copia el prompt y ábrela)</div>
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
+<button class="ef-btn ghost" onclick="investigarConIA('https://chatgpt.com/')"><i class="fa-solid fa-robot"></i> ChatGPT</button>
+<button class="ef-btn ghost" onclick="investigarConIA('https://claude.ai/new')"><i class="fa-solid fa-robot"></i> Claude</button>
+<button class="ef-btn ghost" onclick="investigarConIA('https://gemini.google.com/app')"><i class="fa-solid fa-robot"></i> Gemini</button>
+</div>
+<div class="ef-label" style="margin-bottom:6px">Buscar en archivos y hemerotecas</div>
+<div style="display:flex;gap:8px;flex-wrap:wrap">
+<button class="ef-btn ghost" onclick="buscarEnArchivos('pares')"><i class="fa-solid fa-landmark"></i> PARES (archivos ES)</button>
+<button class="ef-btn ghost" onclick="buscarEnArchivos('familysearch')"><i class="fa-solid fa-people-roof"></i> FamilySearch</button>
+<button class="ef-btn ghost" onclick="buscarEnArchivos('google_pdfs')"><i class="fa-solid fa-file-pdf"></i> Google (PDFs/libros)</button>
+</div>
+</div>
+</div>
+<div class="inf-card" id="invFotoCard" style="display:none;margin-top:14px">
+<h3><i class="fa-solid fa-image"></i> Foto encontrada (persona activa)</h3>
+<p>Busca a la persona en Google Imágenes; cuando encuentres una foto, cópiala (clic derecho → Copiar imagen, o la herramienta Recortes) y pulsa «Pegar foto». Al guardarla, pasa a ser la foto oficial de la persona (se guarda en el dispositivo y, si hay conexión con Drive, también en FOTO).</p>
+<div style="margin-bottom:14px"><button class="ef-btn ghost" onclick="buscarFotoGoogleImagenesInv()"><i class="fa-solid fa-magnifying-glass"></i> Buscar en Google Imágenes</button></div>
+<div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start">
+<div>
+<div class="ef-label" style="margin-bottom:6px">Foto actual</div>
+<div id="invFotoActualBox" class="ef-foto-drop" style="width:130px;height:130px;border-radius:16px;overflow:hidden;background:var(--border);display:flex;align-items:center;justify-content:center"></div>
+</div>
+<div>
+<div class="ef-label" style="margin-bottom:6px">Foto copiada</div>
+<div id="invFotoPegarBox" class="ef-foto-drop" style="width:130px;height:130px;border-radius:16px;overflow:hidden;background:var(--border);display:flex;align-items:center;justify-content:center;text-align:center;font-size:10px;color:var(--muted);padding:8px">Sin foto pegada</div>
+<div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
+<button type="button" class="ef-btn ghost" onclick="pegarFotoDesdePortapapelesInv()"><i class="fa-solid fa-paste"></i> Pegar foto</button>
+<button type="button" class="ef-btn save" id="invFotoGuardarBtn" style="display:none" onclick="guardarFotoOficialInv()"><i class="fa-solid fa-check"></i> Guardar como foto oficial</button>
+</div>
+</div>
+</div>
+</div>
+<div class="inf-card" id="invWikidataCard" style="margin-top:14px">
+<h3><i class="fa-solid fa-database"></i> Wikidata y más: personas, lugares, familias, parejas, acontecimientos</h3>
+<p>Wikidata cubre bien realeza, nobleza y lugares; apenas familias corrientes ni aldeas. Solo muestra y copia: no modifica nada salvo «Añadir a Observaciones», con confirmación. Cuidado con los homónimos.</p>
+<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
+<button type="button" id="wdT_p" class="ef-btn" onclick="wdTab('p')">Persona</button><button type="button" id="wdT_l" class="ef-btn ghost" onclick="wdTab('l')">Lugar</button><button type="button" id="wdT_f" class="ef-btn ghost" onclick="wdTab('f')">Familia / linaje</button><button type="button" id="wdT_c" class="ef-btn ghost" onclick="wdTab('c')">Pareja</button><button type="button" id="wdT_a" class="ef-btn ghost" onclick="wdTab('a')">Acontecimientos</button></div>
+<div id="wdP_p"><div style="display:flex;gap:8px;flex-wrap:wrap"><input type="text" id="wdPersonaQ" class="ef-input" style="flex:1;min-width:150px" autocomplete="off" onkeydown="if(event.key==='Enter')wdBuscarPersona()"><button type="button" class="ef-btn" onclick="wdBuscarPersona()"><i class="fa-solid fa-magnifying-glass"></i> Buscar persona</button></div><div id="wdPersonasRes"></div></div>
+<div id="wdP_l" style="display:none"><div style="display:flex;gap:8px;flex-wrap:wrap"><input type="text" id="wdLugarQ" class="ef-input" style="flex:1;min-width:150px" autocomplete="off" onkeydown="if(event.key==='Enter')wdBuscarLugar()"><button type="button" class="ef-btn" onclick="wdBuscarLugar()"><i class="fa-solid fa-location-dot"></i> Buscar lugar</button></div>
+<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button type="button" class="ef-btn ghost" onclick="wdLugarDesde('nac')">Nacimiento de la ficha</button><button type="button" class="ef-btn ghost" onclick="wdLugarDesde('def')">Defunción de la ficha</button><button type="button" class="ef-btn ghost" onclick="wdLugarExterno('pares')">PARES</button><button type="button" class="ef-btn ghost" onclick="wdLugarExterno('osm')">Mapa</button><button type="button" class="ef-btn ghost" onclick="wdLugarExterno('wiki')">Wikipedia</button></div><div id="wdLugaresRes"></div></div>
+<div id="wdP_f" style="display:none"><div style="display:flex;gap:8px;flex-wrap:wrap"><input type="text" id="wdFamQ" class="ef-input" style="flex:1;min-width:150px" autocomplete="off" placeholder="Apellido o «Casa de …»" onkeydown="if(event.key==='Enter')wdFamBuscar()"><button type="button" class="ef-btn" onclick="wdFamBuscar()"><i class="fa-solid fa-people-roof"></i> Buscar casa o familia</button><button type="button" class="ef-btn ghost" onclick="wdFamPrompt()"><i class="fa-solid fa-robot"></i> Copiar prompt para IA</button></div><div id="wdFamLocal"></div><div id="wdFamRes"></div></div>
+<div id="wdP_c" style="display:none"><select id="wdParejaSel" class="ef-input" style="width:100%"></select>
+<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button type="button" class="ef-btn ghost" onclick="wdParejaEnlaces('fs')">FamilySearch</button><button type="button" class="ef-btn ghost" onclick="wdParejaEnlaces('google')">Google</button><button type="button" class="ef-btn ghost" onclick="wdParejaEnlaces('ia')"><i class="fa-solid fa-robot"></i> Copiar prompt para IA</button></div><p style="font-size:11px;color:var(--muted)">Usa los cónyuges y el lugar y fecha del matrimonio de la persona activa.</p></div>
+<div id="wdP_a" style="display:none"><div style="display:flex;gap:8px;flex-wrap:wrap"><input type="text" id="wdEvLugar" class="ef-input" style="flex:1;min-width:150px" placeholder="Lugar"><input type="number" id="wdEvDesde" class="ef-input" style="width:90px" placeholder="Desde"><input type="number" id="wdEvHasta" class="ef-input" style="width:90px" placeholder="Hasta"><button type="button" class="ef-btn" onclick="wdEvBuscar()"><i class="fa-solid fa-landmark-flag"></i> Buscar acontecimientos</button></div><div id="wdEvRes"></div></div>
+</div>
+<div class="inf-card" id="invParientesCard" style="display:none;margin-top:14px">
+<h3><i class="fa-solid fa-people-group"></i> Parientes cercanos (hasta 3.º grado)</h3>
+<p>Pulsa sobre un familiar para convertirlo en la persona activa y buscarle su foto más arriba. El icono indica si ya tiene foto guardada.</p>
+<div id="invParientesLista"></div>
+</div>
+</div>
+</div>
+</div>
+</section>
 <section id="vistaInf" hidden>
   <nav class="migas"><a href="#" onclick="cerrar();return false">Control</a> › <span>Informes y pósters</span></nav>
   <div class="inf-estado" id="infEstado" role="status" aria-live="polite" hidden></div>
@@ -773,6 +965,19 @@ html[data-tema="relieve"] .ef-btn.ghost:hover{color:var(--accent)}
 </div>
 </div>
 
+<!-- Paso 7j: copiado tal cual de index.html -->
+<div id="modalEtqGestor" role="dialog" aria-modal="true" aria-labelledby="modalEtqGestorTitulo" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:226;align-items:center;justify-content:center;padding:12px;" onclick="if(event.target===this)etqGestorCerrar()">
+<div style="background:var(--card);border:2px solid var(--border);border-radius:18px;padding:18px;max-width:620px;width:100%;max-height:92vh;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,0.2);">
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+<h2 id="modalEtqGestorTitulo" style="font-family:'Cinzel',serif;font-size:17px"><i class="fa-solid fa-tags" aria-hidden="true" style="color:var(--accent)"></i> Gestor de etiquetas</h2>
+<button class="ef-nbtn" aria-label="Cerrar" onclick="etqGestorCerrar()">×</button>
+</div>
+<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="font-size:12px;color:var(--muted)">Los cambios se guardan solos en <b>Datos/etiquetas-config.json</b>.</span><span id="etqGestorEstado" role="status" aria-live="polite" style="margin-left:auto;font-size:12px;color:var(--muted)"></span></div>
+<div id="etqGestorAviso" role="alert"></div>
+<div class="etqg-tabs" role="tablist"><button type="button" role="tab" class="etqg-tab on" id="etqTabReinos" onclick="etqGestorPestana('reinos')"><i class="fa-solid fa-crown" aria-hidden="true"></i> Territorios y grupos</button><button type="button" role="tab" class="etqg-tab" id="etqTabCats" onclick="etqGestorPestana('cats')"><i class="fa-solid fa-star" aria-hidden="true"></i> Personajes relevantes</button></div>
+<div id="etqGestorCuerpo" style="overflow-y:auto;-webkit-overflow-scrolling:touch;padding-right:2px"></div>
+</div>
+</div>
 <!-- Paso 7i: copiado tal cual de index.html -->
 <div id="modalAportaciones" role="dialog" aria-modal="true" aria-labelledby="modalAportacionesTitulo" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:235;align-items:center;justify-content:center;padding:20px;">
 <div style="background:var(--card);border:2px solid var(--border);border-radius:18px;padding:22px;max-width:640px;width:100%;max-height:86vh;overflow:auto;box-shadow:0 10px 40px rgba(0,0,0,0.2);">
@@ -845,12 +1050,12 @@ html[data-tema="relieve"] .ef-btn.ghost:hover{color:var(--accent)}
 
 <div class="toast-c" id="toastC" role="status" aria-live="polite" aria-atomic="false"></div>
 
-<script src="nucleo.js?v=2026.12.11.21" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index_control.html y recarga la página.')"></script>
+<script src="nucleo.js?v=2026.12.12.11" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index_control.html y recarga la página.')"></script>
 <script>
 /* ===== index_control.html — paso 5c (v2026.12.11.11) =====
    Panel de control para Cronista y Archivero. Comparte nucleo.js con index.html.
    El árbol solo se carga cuando una herramienta lo necesita (cargarArbolControl). Informes y pósters: informes.js, al abrir su mosaico. Registro de cambios: cambios.js, al abrir el suyo. */
-var APP_VERSION='2026.12.11.21';
+var APP_VERSION='2026.12.12.11';
 if(typeof NUCLEO_VERSION==='undefined'||NUCLEO_VERSION!==APP_VERSION)console.warn('nucleo.js no coincide con index_control.html:',typeof NUCLEO_VERSION==='undefined'?'(sin cargar)':NUCLEO_VERSION,'≠',APP_VERSION);
 
 /* Variables de datos que nucleo.js espera (en index.html están en la línea grande «var DB,ST,BK,CFG,…»). */
@@ -879,7 +1084,7 @@ function perfilActual(){var t=null;try{t=tipoUsuarioActual();}catch(e){}return t
 function evaluarPerfil(){
   var t=perfilActual(),panel=$('#panel'),blq=$('#bloqueo'),chip=$('#perfilChip');
   if(t==='administrador'||t==='colaborador'){
-    blq.hidden=true;panel.hidden=!($('#vista').hidden&&$('#vistaInf').hidden&&$('#vistaCam').hidden&&$('#vistaGes').hidden&&$('#vistaArb').hidden&&$('#vistaExp').hidden&&$('#vistaUsu').hidden&&$('#vistaMot').hidden);
+    blq.hidden=true;panel.hidden=!($('#vista').hidden&&$('#vistaInf').hidden&&$('#vistaCam').hidden&&$('#vistaGes').hidden&&$('#vistaArb').hidden&&$('#vistaExp').hidden&&$('#vistaUsu').hidden&&$('#vistaMot').hidden&&$('#vistaInv').hidden&&$('#vistaFot').hidden);
     chip.hidden=false;chip.textContent='Perfil: '+NOMBRES_PERFIL[t];
     var adm=t==='administrador';
     document.querySelectorAll('.solo-admin').forEach(function(e){e.hidden=!adm;});
@@ -920,13 +1125,16 @@ function pintarDiagnostico(){
   $('#dMot').textContent=typeof MOTORES_VERSION!=='undefined'?('motores.js '+MOTORES_VERSION):(motCargando?'cargando…':'no cargado (se carga al abrir su mosaico)');
   $('#dArc').textContent=typeof ARCHIVERO_VERSION!=='undefined'?('archivero.js '+ARCHIVERO_VERSION+(typeof FRASES!=='undefined'?' · '+FRASES.lista.length+' frases en memoria':'')):(arcCargando?'cargando…':'no cargado (se carga al abrir su mosaico)');
   $('#dApo').textContent=typeof APORTACIONES_VERSION!=='undefined'?('aportaciones.js '+APORTACIONES_VERSION+(typeof aportItems!=='undefined'&&aportItems?' · '+aportItems.length+' pendientes leídas':'')):(aporCargando?'cargando…':'no cargado (se carga al abrir su mosaico)');
+  $('#dEtq').textContent=typeof ETIQUETAS_VERSION!=='undefined'?('etiquetas.js '+ETIQUETAS_VERSION+(typeof ETQ_CFG!=='undefined'&&ETQ_CFG.leidoOk?' · configuración leída ('+etqCfgGrupos().length+' grupos, '+etqCfgCategorias().length+' categorías)':' · configuración sin leer de Drive')):(etqCargando?'cargando…':'no cargado (se carga al abrir su mosaico)');
+  if(typeof FOTOS_VERSION!=='undefined')$('#dFot').textContent='fotos.js '+FOTOS_VERSION;
+  $('#dInv').textContent=typeof INVESTIGACION_VERSION!=='undefined'?('investigacion.js '+INVESTIGACION_VERSION+(cid&&PI[cid]?' · persona activa: '+fn(PI[cid]).trim():' · sin persona activa')):(invCargando?'cargando…':'no cargado (se carga al abrir su mosaico)');
   $('#dVer').textContent='control '+APP_VERSION+' · núcleo '+(typeof NUCLEO_VERSION!=='undefined'?NUCLEO_VERSION:'sin cargar');
 }
 function copiarInforme(){
   pintarDiagnostico();
   var txt='Informe de sesión (index_control '+APP_VERSION+')\n'+
     'Perfil: '+$('#dPerfil').textContent+'\nCuenta: '+$('#dCuenta').textContent+'\nSesión de Google: '+$('#dSesion').textContent+
-    '\nReconexión al llegar: '+$('#dRecon').textContent+'\nBase local: '+$('#dBase').textContent+'\nÁrbol en memoria: '+$('#dArbol').textContent+'\nVisibles con tu perfil: '+$('#dVisibles').textContent+'\nInformes: '+$('#dInf').textContent+'\nRegistro de cambios: '+$('#dCam').textContent+'\nGestor de datos: '+$('#dGes').textContent+'\nUsuarios y conexiones: '+$('#dUsu').textContent+'\nMotores: '+$('#dMot').textContent+'\nFrases y carpeta raíz: '+$('#dArc').textContent+'\nAportaciones: '+$('#dApo').textContent+'\nMemoria de la pestaña: '+$('#dMem').textContent+'\nNavegador: '+navigator.userAgent;
+    '\nReconexión al llegar: '+$('#dRecon').textContent+'\nBase local: '+$('#dBase').textContent+'\nÁrbol en memoria: '+$('#dArbol').textContent+'\nVisibles con tu perfil: '+$('#dVisibles').textContent+'\nGestor de fotos: '+$('#dFot').textContent+'\nInformes: '+$('#dInf').textContent+'\nRegistro de cambios: '+$('#dCam').textContent+'\nGestor de datos: '+$('#dGes').textContent+'\nUsuarios y conexiones: '+$('#dUsu').textContent+'\nMotores: '+$('#dMot').textContent+'\nFrases y carpeta raíz: '+$('#dArc').textContent+'\nAportaciones: '+$('#dApo').textContent+'\nEtiquetas: '+$('#dEtq').textContent+'\nInvestigación: '+$('#dInv').textContent+'\nMemoria de la pestaña: '+$('#dMem').textContent+'\nNavegador: '+navigator.userAgent;
   if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(txt).then(function(){toast('Informe copiado');},function(){toast('No se pudo copiar',true);});
   else toast('Tu navegador no permite copiar desde aquí',true);
 }
@@ -1007,7 +1215,7 @@ function cargarScriptControl(src){
   return CARGAS_CONTROL[src];
 }
 function abrirInformes(){
-  $('#panel').hidden=true;$('#vista').hidden=true;$('#vistaCam').hidden=true;$('#vCam').classList.remove('active');$('#vistaGes').hidden=true;$('#vGes').classList.remove('active');$('#vistaArb').hidden=true;$('#vistaUsu').hidden=true;$('#vistaMot').hidden=true;$('#vistaExp').hidden=true;$('#vistaInf').hidden=false;scrollTo(0,0);
+  $('#panel').hidden=true;$('#vista').hidden=true;$('#vistaCam').hidden=true;$('#vCam').classList.remove('active');$('#vistaGes').hidden=true;$('#vGes').classList.remove('active');$('#vistaArb').hidden=true;$('#vistaUsu').hidden=true;$('#vistaMot').hidden=true;$('#vistaInv').hidden=true;$('#vistaFot').hidden=true;$('#vistaExp').hidden=true;$('#vistaInf').hidden=false;scrollTo(0,0);
   var est=$('#infEstado');
   if(informesListo){est.hidden=true;$('#vInf').hidden=false;initInformes();return;}
   if(informesCargando)return;
@@ -1063,7 +1271,7 @@ function leerCifraCambios(){
   });
 }
 function abrirCambios(){
-  $('#panel').hidden=true;$('#vista').hidden=true;$('#vistaInf').hidden=true;$('#vistaGes').hidden=true;$('#vGes').classList.remove('active');$('#vistaArb').hidden=true;$('#vistaUsu').hidden=true;$('#vistaMot').hidden=true;$('#vistaExp').hidden=true;$('#vistaCam').hidden=false;scrollTo(0,0);
+  $('#panel').hidden=true;$('#vista').hidden=true;$('#vistaInf').hidden=true;$('#vistaGes').hidden=true;$('#vGes').classList.remove('active');$('#vistaArb').hidden=true;$('#vistaUsu').hidden=true;$('#vistaMot').hidden=true;$('#vistaInv').hidden=true;$('#vistaFot').hidden=true;$('#vistaExp').hidden=true;$('#vistaCam').hidden=false;scrollTo(0,0);
   var est=$('#camEstado'),v=$('#vCam');
   if(camListo){est.hidden=true;v.classList.add('active');initCambios();return;}
   if(camCargando)return;
@@ -1171,7 +1379,7 @@ function pintarArbol(){
 }
 function abrirArbol(){
   if(!esAdministrador()){toast('Solo el Archivero puede gestionar el árbol oficial',true);return;}
-  $('#panel').hidden=true;$('#vista').hidden=true;$('#vistaInf').hidden=true;$('#vistaCam').hidden=true;$('#vCam').classList.remove('active');$('#vistaGes').hidden=true;$('#vGes').classList.remove('active');$('#vistaExp').hidden=true;$('#vistaUsu').hidden=true;$('#vistaMot').hidden=true;$('#vistaArb').hidden=false;scrollTo(0,0);
+  $('#panel').hidden=true;$('#vista').hidden=true;$('#vistaInf').hidden=true;$('#vistaCam').hidden=true;$('#vCam').classList.remove('active');$('#vistaGes').hidden=true;$('#vGes').classList.remove('active');$('#vistaExp').hidden=true;$('#vistaUsu').hidden=true;$('#vistaMot').hidden=true;$('#vistaInv').hidden=true;$('#vistaFot').hidden=true;$('#vistaArb').hidden=false;scrollTo(0,0);
   var est=$('#arbEstado'),c=$('#arbCont');
   if(arbListo){est.hidden=true;c.hidden=false;pintarArbol();leerCifraArbol(true);return;}
   if(arbCargando)return;
@@ -1252,7 +1460,7 @@ function expBuscar(q){
 }
 function abrirExportar(){
   if(!esAdministrador()){toast('Solo el Archivero puede exportar GEDCOM',true);return;}
-  $('#panel').hidden=true;$('#vista').hidden=true;$('#vistaInf').hidden=true;$('#vistaCam').hidden=true;$('#vCam').classList.remove('active');$('#vistaGes').hidden=true;$('#vGes').classList.remove('active');$('#vistaArb').hidden=true;$('#vistaUsu').hidden=true;$('#vistaMot').hidden=true;$('#vistaExp').hidden=false;scrollTo(0,0);
+  $('#panel').hidden=true;$('#vista').hidden=true;$('#vistaInf').hidden=true;$('#vistaCam').hidden=true;$('#vCam').classList.remove('active');$('#vistaGes').hidden=true;$('#vGes').classList.remove('active');$('#vistaArb').hidden=true;$('#vistaUsu').hidden=true;$('#vistaMot').hidden=true;$('#vistaInv').hidden=true;$('#vistaFot').hidden=true;$('#vistaExp').hidden=false;scrollTo(0,0);
   var est=$('#expEstado'),c=$('#expCont');
   if(expListo){est.hidden=true;c.hidden=false;return;}
   if(expCargando)return;
@@ -1362,7 +1570,7 @@ function gesAlCambiarDatos(info){
   if(gesListo&&!$('#vistaGes').hidden&&$('#vGes').classList.contains('active')&&typeof GES_CACHE!=='undefined'&&GES_CACHE)rGesLigero();
 }
 function abrirGestor(){
-  $('#panel').hidden=true;$('#vista').hidden=true;$('#vistaInf').hidden=true;$('#vistaCam').hidden=true;$('#vCam').classList.remove('active');$('#vistaArb').hidden=true;$('#vistaUsu').hidden=true;$('#vistaMot').hidden=true;$('#vistaExp').hidden=true;$('#vistaGes').hidden=false;scrollTo(0,0);
+  $('#panel').hidden=true;$('#vista').hidden=true;$('#vistaInf').hidden=true;$('#vistaCam').hidden=true;$('#vCam').classList.remove('active');$('#vistaArb').hidden=true;$('#vistaUsu').hidden=true;$('#vistaMot').hidden=true;$('#vistaInv').hidden=true;$('#vistaFot').hidden=true;$('#vistaExp').hidden=true;$('#vistaGes').hidden=false;scrollTo(0,0);
   var est=$('#gesEstado'),v=$('#vGes');
   if(gesListo){
     if(!puedeUsarGestorDatos()){est.hidden=false;est.textContent='El Gestor de datos no está disponible para tu perfil.';v.classList.remove('active');return;}
@@ -1426,7 +1634,7 @@ async function usuLeerConexiones(){
 }
 function abrirUsuarios(){
   if(!esAdministrador()){toast('Solo el Archivero puede gestionar los usuarios',true);return;}
-  $('#panel').hidden=true;$('#vista').hidden=true;$('#vistaInf').hidden=true;$('#vistaCam').hidden=true;$('#vCam').classList.remove('active');$('#vistaGes').hidden=true;$('#vGes').classList.remove('active');$('#vistaArb').hidden=true;$('#vistaExp').hidden=true;$('#vistaMot').hidden=true;$('#vistaUsu').hidden=false;scrollTo(0,0);
+  $('#panel').hidden=true;$('#vista').hidden=true;$('#vistaInf').hidden=true;$('#vistaCam').hidden=true;$('#vCam').classList.remove('active');$('#vistaGes').hidden=true;$('#vGes').classList.remove('active');$('#vistaArb').hidden=true;$('#vistaExp').hidden=true;$('#vistaMot').hidden=true;$('#vistaInv').hidden=true;$('#vistaFot').hidden=true;$('#vistaUsu').hidden=false;scrollTo(0,0);
   var est=$('#usuEstado'),c=$('#usuCont');
   if(usuListo){est.hidden=true;c.hidden=false;usuRefrescar();if(!$('#usuPanelC').hidden)usuLeerConexiones();return;}
   if(usuCargando)return;
@@ -1460,7 +1668,7 @@ function motRefrescar(){
 }
 function abrirMotores(){
   if(!esAdministrador()){toast('Solo el Archivero puede usar los motores de estimación',true);return;}
-  $('#panel').hidden=true;$('#vista').hidden=true;$('#vistaInf').hidden=true;$('#vistaCam').hidden=true;$('#vCam').classList.remove('active');$('#vistaGes').hidden=true;$('#vGes').classList.remove('active');$('#vistaArb').hidden=true;$('#vistaExp').hidden=true;$('#vistaUsu').hidden=true;$('#vistaMot').hidden=false;scrollTo(0,0);
+  $('#panel').hidden=true;$('#vista').hidden=true;$('#vistaInf').hidden=true;$('#vistaCam').hidden=true;$('#vCam').classList.remove('active');$('#vistaGes').hidden=true;$('#vGes').classList.remove('active');$('#vistaArb').hidden=true;$('#vistaExp').hidden=true;$('#vistaUsu').hidden=true;$('#vistaMot').hidden=false;$('#vistaInv').hidden=true;$('#vistaFot').hidden=true;scrollTo(0,0);
   var est=$('#motEstado'),c=$('#motCont');
   if(motListo){est.hidden=true;c.hidden=false;motRefrescar();return;}
   if(motCargando)return;
@@ -1520,6 +1728,101 @@ function abrirAportacionesControl(){
   }).catch(function(e){aporCargando=false;pintarDiagnostico();toast('No se han podido cargar las aportaciones: '+(e&&e.message?e.message:e)+'. Comprueba que aportaciones.js, usuarios.js y cambios.js están publicados junto a index_control.html.',true);});
 }
 
+/* ===== Etiquetas y linajes (paso 7j) ===== */
+/* En Control no hay ficha abierta ni datalist de etiquetas: las dos llamadas que hace etiquetas.js (dentro de try) quedan vacías. */
+function haySeccionEditando(){return false;}
+function actualizarDatalistEtiquetas(){}
+var etqListo=false,etqCargando=false;
+function abrirEtiquetasControl(){
+  if(!(esAdministrador()||esColaborador())){toast('Solo el Archivero o un Cronista puede gestionar las etiquetas',true);return;}
+  if(etqCargando)return;
+  var ir=function(){etqGestorAbrir();};
+  if(etqListo){ir();return;}
+  etqCargando=true;pintarDiagnostico();toast('Preparando el Gestor de etiquetas…');
+  Promise.all([cargarScriptControl('cambios.js?v='+APP_VERSION),cargarScriptControl('etiquetas.js?v='+APP_VERSION),cargarArbolControl()]).then(function(){
+    etqCargando=false;
+    if(typeof ETIQUETAS_VERSION==='undefined'||ETIQUETAS_VERSION!==APP_VERSION)console.warn('etiquetas.js no coincide con index_control.html:',typeof ETIQUETAS_VERSION==='undefined'?'(sin versión)':ETIQUETAS_VERSION,'≠',APP_VERSION);
+    if(!camListo){camListo=true;engancharConfirmApp();}
+    try{etqCfgLeerCache();}catch(e){}
+    etqListo=true;pintarDiagnostico();ir();
+  }).catch(function(e){etqCargando=false;pintarDiagnostico();toast('No se ha podido cargar el Gestor de etiquetas: '+(e&&e.message?e.message:e)+'. Comprueba que etiquetas.js y cambios.js están publicados junto a index_control.html.',true);});
+}
+
+/* ===== Investigación (paso 7k) ===== */
+/* Código de la pantalla: investigacion.js (copiado de index.html). Aquí solo van el buscador de la persona (en el Libro la persona
+   activa viene de Buscar, del Árbol o de la ficha) y la carga. Necesita cambios.js y gestor.js (para «Añadir a Observaciones»). */
+var invListo=false,invCargando=false;
+/* En el Libro refresca la barra de la persona activa; aquí actualiza el recuadro del buscador. investigacion.js la llama al elegir un pariente. */
+function actualizarBarraActiva(){
+  var box=$('#invSelBox');if(!box)return;
+  if(cid&&PI[cid]){box.textContent=fn(PI[cid]);box.classList.remove('empty');}
+  else{box.textContent='Ninguna persona seleccionada';box.classList.add('empty');}
+}
+function invBuscar(q){
+  q=(q||'').toLowerCase().trim();
+  var lista=$('#rlInv');
+  if(!q){lista.innerHTML='';return;}
+  var f=D.filter(function(p){return puedeVerPersona(p.ID)&&coincideBusqueda(sn(p)+' '+fn(p),q);});
+  f.sort(function(a,b){return sn(a).localeCompare(sn(b));});
+  f=f.slice(0,40);
+  var h='';
+  f.forEach(function(p){h+='<div class="ri" onclick="invElegir(\''+safeId(p.ID)+'\')">'+avatarHTML(p)+'<div><div class="rn">'+esc(fn(p))+'</div><div class="ry">'+esc(String(pdAnioTexto(p)))+'</div></div></div>';});
+  lista.innerHTML=h||'<p style="text-align:center;color:var(--muted);padding:14px">Sin resultados</p>';
+}
+function invElegir(id){
+  if(!PI[id]||!puedeVerPersona(id)){toast('No tienes acceso a esa ficha',true);return;}
+  cid=id;actualizarBarraActiva();
+  $('#rlInv').innerHTML='';$('#siInv').value='';
+  actualizarInvExtPersonaActiva();
+}
+function abrirInvestigacion(){
+  if(!(esAdministrador()||esColaborador())){toast('Solo el Archivero o un Cronista puede usar Investigación',true);return;}
+  $('#panel').hidden=true;$('#vista').hidden=true;$('#vistaInf').hidden=true;$('#vistaCam').hidden=true;$('#vCam').classList.remove('active');$('#vistaGes').hidden=true;$('#vGes').classList.remove('active');$('#vistaArb').hidden=true;$('#vistaExp').hidden=true;$('#vistaUsu').hidden=true;$('#vistaMot').hidden=true;$('#vistaFot').hidden=true;$('#vistaInv').hidden=false;scrollTo(0,0);
+  var est=$('#invEstado'),c=$('#invCont');
+  if(invListo){est.hidden=true;c.hidden=false;actualizarBarraActiva();initInvestigacion();return;}
+  if(invCargando)return;
+  invCargando=true;c.hidden=true;est.hidden=false;
+  est.textContent='Preparando Investigación: cargando el árbol y las herramientas…';
+  pintarDiagnostico();
+  Promise.all([cargarScriptControl('cambios.js?v='+APP_VERSION),cargarScriptControl('gestor.js?v='+APP_VERSION),cargarScriptControl('investigacion.js?v='+APP_VERSION),cargarArbolControl()]).then(function(){
+    invCargando=false;
+    if(typeof INVESTIGACION_VERSION==='undefined'||INVESTIGACION_VERSION!==APP_VERSION)console.warn('investigacion.js no coincide con index_control.html:',typeof INVESTIGACION_VERSION==='undefined'?'(sin versión)':INVESTIGACION_VERSION,'≠',APP_VERSION);
+    if(!camListo){camListo=true;engancharConfirmApp();}
+    if(!invListo){
+      invListo=true;
+      var tInv=null;
+      $('#siInv').addEventListener('input',function(){var val=this.value;clearTimeout(tInv);tInv=setTimeout(function(){invBuscar(val);},150);});
+      try{fotosObservar();}catch(e){}
+    }
+    if(personaDelLibro&&PI[personaDelLibro]&&!cid)cid=personaDelLibro;
+    pintarDiagnostico();
+    if($('#vistaInv').hidden)return;/* se volvió al panel mientras cargaba */
+    est.hidden=true;c.hidden=false;actualizarBarraActiva();initInvestigacion();
+  }).catch(function(e){
+    invCargando=false;pintarDiagnostico();
+    est.textContent='No se ha podido preparar Investigación: '+(e&&e.message?e.message:e)+'. Comprueba la conexión (y que investigacion.js, gestor.js y cambios.js están publicados junto a index_control.html).';
+    var b=document.createElement('button');b.type='button';b.className='btn';b.textContent='Reintentar';b.onclick=abrirInvestigacion;
+    est.appendChild(document.createElement('br'));est.appendChild(b);
+  });
+}
+
+var fotListo=false,fotCargando=false;
+function abrirFotos(){
+  if(!(esAdministrador()||esColaborador())){toast('Solo el Archivero o un Cronista puede usar el Gestor de fotos',true);return;}
+  cerrar();$('#panel').hidden=true;$('#vistaFot').hidden=false;
+  var est=$('#fotEstado'),c=$('#fotCont');
+  if(fotListo){est.hidden=true;c.hidden=false;fotCargar(false);return;}
+  if(fotCargando)return;
+  fotCargando=true;c.hidden=true;est.hidden=false;est.textContent='Preparando el Gestor de fotos…';
+  Promise.all([cargarScriptControl('cambios.js?v='+APP_VERSION),cargarScriptControl('fotos.js?v='+APP_VERSION),cargarArbolControl()]).then(function(){
+    fotCargando=false;fotListo=true;if(!camListo){camListo=true;engancharConfirmApp();}pintarDiagnostico();
+    if($('#vistaFot').hidden)return;
+    est.hidden=true;c.hidden=false;fotCargar(false);
+  }).catch(function(e){
+    fotCargando=false;est.textContent='No se ha podido preparar el Gestor de fotos: '+(e&&e.message?e.message:e)+'. Comprueba la conexión (y que fotos.js está publicado) y vuelve a abrir el mosaico.';
+  });
+}
+
 /* Mosaicos: de momento muestran una pantalla de aviso con migas; cada herramienta llegará en su fase. */
 var mos=[].slice.call(document.querySelectorAll('.mos'));
 mos.forEach(function(m){m.onclick=function(){
@@ -1534,13 +1837,16 @@ mos.forEach(function(m){m.onclick=function(){
   if(m.getAttribute('data-abre')==='frases'){abrirFrases();return;}
   if(m.getAttribute('data-abre')==='aportaciones'){abrirAportacionesControl();return;}
   if(m.getAttribute('data-abre')==='carpeta'){abrirCarpeta();return;}
+  if(m.getAttribute('data-abre')==='etiquetas'){abrirEtiquetasControl();return;}
+  if(m.getAttribute('data-abre')==='fotos'){abrirFotos();return;}
+  if(m.getAttribute('data-abre')==='investigacion'){abrirInvestigacion();return;}
   var t=m.querySelector('b').textContent;
   $('#panel').hidden=true;$('#vista').hidden=false;
   $('#miga').textContent=t;$('#vTit').textContent=t;$('#vIco').textContent=m.querySelector('.ico').textContent;
   var f=m.getAttribute('data-fase');
   $('#vTxt').textContent='Esta herramienta aún se abre desde el Libro (Herramientas). Pasará a este panel en '+(/^\d/.test(f)?'el paso '+f:'una fase posterior')+' del plan.';
   scrollTo(0,0);};});
-function cerrar(){$('#vista').hidden=true;$('#vistaInf').hidden=true;$('#vistaCam').hidden=true;$('#vCam').classList.remove('active');$('#vistaGes').hidden=true;$('#vGes').classList.remove('active');$('#vistaArb').hidden=true;$('#vistaUsu').hidden=true;$('#vistaMot').hidden=true;$('#vistaExp').hidden=true;evaluarPerfil();scrollTo(0,0);}
+function cerrar(){$('#vista').hidden=true;$('#vistaInf').hidden=true;$('#vistaCam').hidden=true;$('#vCam').classList.remove('active');$('#vistaGes').hidden=true;$('#vGes').classList.remove('active');$('#vistaArb').hidden=true;$('#vistaUsu').hidden=true;$('#vistaMot').hidden=true;$('#vistaInv').hidden=true;$('#vistaFot').hidden=true;$('#vistaExp').hidden=true;evaluarPerfil();scrollTo(0,0);}
 $('#q').oninput=function(){var q=this.value.toLowerCase().trim();mos.forEach(function(m){m.classList.toggle('oculto',!!q&&(m.getAttribute('data-k')+' '+m.textContent).toLowerCase().indexOf(q)<0);});};
 $('#tema').value=(document.documentElement.getAttribute('data-tema')||'clasico');
 $('#tema').onchange=function(){var n=this.value;if(n==='clasico')document.documentElement.removeAttribute('data-tema');else document.documentElement.setAttribute('data-tema',n);try{localStorage.setItem('lb_tema',n);}catch(e){}};
