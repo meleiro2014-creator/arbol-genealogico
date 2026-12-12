@@ -62,6 +62,24 @@ main{max-width:1100px;margin:0 auto;padding:0 16px 40px}
 .diag .acc{display:flex;gap:8px;flex-wrap:wrap}
 .btn.sec{background:transparent;color:var(--text);border:1px solid var(--border)}
 #vista .btn.sec{margin-left:6px}
+/* Importar GEDCOM (fase 10a) */
+.ig-wrap{max-width:1000px;margin:0 auto 20px;padding:0 10px}
+.ig-cifras{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:10px 0}
+.ig-cifras div{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:10px;text-align:center}
+.ig-cifras b{display:block;font-size:1.5rem}.ig-cifras span{color:var(--muted);font-size:.85rem}
+.ig-res{background:var(--card);border:1px solid var(--border);border-left:6px solid var(--accent);border-radius:12px;padding:10px 14px;margin:10px 0}
+.ig-av{color:var(--muted)}.ig-mal{margin-top:6px;color:#b3261e;font-weight:700}
+.ig-barra{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.ig-barra .btn.sec.on{border-color:var(--accent);font-weight:700}
+.ig-barra input[type=search]{flex:1;min-width:180px;padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:var(--card);color:var(--text);font:inherit}
+.ig-scroll{overflow-x:auto}
+.ig-tab{width:100%;border-collapse:collapse;font-size:.9rem}
+.ig-tab th{text-align:left;padding:6px 8px;border-bottom:2px solid var(--border);white-space:nowrap}
+.ig-tab td{padding:6px 8px;border-bottom:1px solid var(--border);vertical-align:top}
+.ig-tab select{max-width:230px;font:inherit;padding:5px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text)}
+.ig-cand{margin-bottom:3px}.ig-tab small{color:var(--muted)}
+.ig-crear td:last-child{color:#2e7d32;font-weight:700}.ig-vinc td:last-child{color:var(--accent);font-weight:700}.ig-dudosa td:last-child,.ig-aislada td:last-child{color:#b26a00;font-weight:700}
+.ig-pie{text-align:center;color:var(--muted)}
 </style>
 <style id="estilosCambios">
 /* Paso 5c: reglas de index.html que usa el Registro de cambios y que no estaban ya aquí */
@@ -414,6 +432,7 @@ html[data-tema="relieve"] .ef-btn.ghost:hover{color:var(--accent)}
   <span class="chip" id="perfilChip" hidden></span>
   <label class="chip">Tema
     <select id="tema" aria-label="Tema"><option value="clasico">Clásico</option><option value="muelle">Muelle</option><option value="relieve">Relieve</option></select></label>
+  <button class="btn" type="button" id="btnAlPanel" onclick="cerrar()" hidden>← Volver al panel</button>
   <button class="btn" type="button" onclick="volverAlLibro()">← Volver al Libro</button>
 </header>
 
@@ -450,6 +469,7 @@ html[data-tema="relieve"] .ef-btn.ghost:hover{color:var(--accent)}
     <button class="mos" style="--c:var(--gold)" data-k="arbol oficial subir drive copia local publicar" data-abre="arbol"><span class="sello">Archivero</span><span class="ico">🏛️</span><b>Árbol oficial</b><small>Subir a Drive y copia local</small><span class="cifra" id="cmdArbol" title="Última publicación del árbol oficial en Drive (se lee al conectar)">—</span></button>
     <button class="mos" style="--c:var(--blue)" data-k="exportar gedcom 7 gedzip rama antepasados descendientes ged" data-abre="exportar"><span class="sello">Archivero</span><span class="ico">📦</span><b>Exportar</b><small>GEDCOM 5.5.1 y 7.0: todo, rama, antepasados, descendientes</small></button>
     <button class="mos" style="--c:var(--accent)" data-k="importar archivo cambios json" data-abre="importar"><span class="sello">Archivero</span><span class="ico">📥</span><b>Importar cambios</b><small>cambios-arbol.json</small></button>
+    <button class="mos" style="--c:var(--accent)" data-k="importar gedcom ged rootsmagic myheritage unir árbol ajeno" data-abre="importged"><span class="sello">Archivero</span><span class="ico">🧬</span><b>Importar GEDCOM</b><small>Un .ged → archivo de cambios, sin duplicar</small></button>
     <button class="mos" style="--c:var(--green)" data-k="usuarios conexiones perfiles accesos allegado cronista guardian ficha vinculada registro" data-abre="usuarios"><span class="sello">Archivero</span><span class="ico">👥</span><b>Usuarios y conexiones</b><small>Quién entra y cuándo se conectó</small></button>
     <button class="mos" style="--c:var(--gold)" data-k="motores anocalc lugarcalc" data-abre="motores"><span class="sello">Archivero</span><span class="ico">⚙️</span><b>Motores</b><small>Recalcular años y lugares estimados (ANOCALC · LUGARCALC)</small></button>
     <button class="mos" style="--c:var(--blue)" data-k="frases portada citas" data-abre="frases"><span class="sello">Archivero</span><span class="ico">💬</span><b>Frases</b><small>Frases que rotan en la portada del Libro</small></button>
@@ -607,6 +627,12 @@ html[data-tema="relieve"] .ef-btn.ghost:hover{color:var(--accent)}
     </form>
   </div>
   <p style="text-align:center;margin:10px 0 30px"><button class="btn sec" type="button" onclick="cerrar()">← Volver al panel</button></p>
+</section>
+
+<section id="vistaIge" hidden>
+  <nav class="migas"><a href="#" onclick="cerrar();return false">Control</a> › <span>Importar GEDCOM</span></nav>
+  <div class="inf-estado" id="igEstado" role="status" aria-live="polite" hidden></div>
+  <div id="igCont" hidden></div>
 </section>
 
 <section id="vistaUsu" hidden>
@@ -950,6 +976,7 @@ html[data-tema="relieve"] .ef-btn.ghost:hover{color:var(--accent)}
 
 <!-- ===== Copiados tal cual de index.html (paso 5c): barra de progreso de acciones largas y cuadro de confirmación ===== -->
 <input type="file" id="inpImportarCambios" accept=".json,application/json" style="display:none" onchange="importarCambiosControl(this)">
+<input type="file" id="inpImportarGed" accept=".ged,.gedcom,.txt,text/plain" style="display:none" onchange="importarGedControl(this)">
 <div id="progresoAccionWrap" role="status" aria-live="polite" style="display:none;position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:10000;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:10px 16px;box-shadow:0 6px 24px rgba(0,0,0,.25);min-width:240px;max-width:90vw;box-sizing:border-box">
 <div class="pb" style="margin:0 0 6px;display:block"><div class="pf indet"></div></div>
 <div class="progreso-drive-texto" style="font-size:11px;color:var(--muted);text-align:center">Trabajando...</div>
@@ -1050,12 +1077,12 @@ html[data-tema="relieve"] .ef-btn.ghost:hover{color:var(--accent)}
 
 <div class="toast-c" id="toastC" role="status" aria-live="polite" aria-atomic="false"></div>
 
-<script src="nucleo.js?v=2026.12.12.16" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index_control.html y recarga la página.')"></script>
+<script src="nucleo.js?v=2026.12.12.22" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index_control.html y recarga la página.')"></script>
 <script>
 /* ===== index_control.html — paso 5c (v2026.12.11.11) =====
    Panel de control para Cronista y Archivero. Comparte nucleo.js con index.html.
    El árbol solo se carga cuando una herramienta lo necesita (cargarArbolControl). Informes y pósters: informes.js, al abrir su mosaico. Registro de cambios: cambios.js, al abrir el suyo. */
-var APP_VERSION='2026.12.12.16';
+var APP_VERSION='2026.12.12.22';
 if(typeof NUCLEO_VERSION==='undefined'||NUCLEO_VERSION!==APP_VERSION)console.warn('nucleo.js no coincide con index_control.html:',typeof NUCLEO_VERSION==='undefined'?'(sin cargar)':NUCLEO_VERSION,'≠',APP_VERSION);
 
 /* Variables de datos que nucleo.js espera (en index.html están en la línea grande «var DB,ST,BK,CFG,…»). */
@@ -1084,7 +1111,7 @@ function perfilActual(){var t=null;try{t=tipoUsuarioActual();}catch(e){}return t
 function evaluarPerfil(){
   var t=perfilActual(),panel=$('#panel'),blq=$('#bloqueo'),chip=$('#perfilChip');
   if(t==='administrador'||t==='colaborador'){
-    blq.hidden=true;panel.hidden=!($('#vista').hidden&&$('#vistaInf').hidden&&$('#vistaCam').hidden&&$('#vistaGes').hidden&&$('#vistaArb').hidden&&$('#vistaExp').hidden&&$('#vistaUsu').hidden&&$('#vistaMot').hidden&&$('#vistaInv').hidden&&$('#vistaFot').hidden);
+    blq.hidden=true;panel.hidden=!($('#vista').hidden&&$('#vistaInf').hidden&&$('#vistaCam').hidden&&$('#vistaGes').hidden&&$('#vistaArb').hidden&&$('#vistaExp').hidden&&$('#vistaIge').hidden&&$('#vistaUsu').hidden&&$('#vistaMot').hidden&&$('#vistaInv').hidden&&$('#vistaFot').hidden);
     chip.hidden=false;chip.textContent='Perfil: '+NOMBRES_PERFIL[t];
     var adm=t==='administrador';
     document.querySelectorAll('.solo-admin').forEach(function(e){e.hidden=!adm;});
@@ -1333,6 +1360,39 @@ async function importarCambiosControl(inp){
   }finally{impCargando=false;}
   await importarCambiosArchivero({files:[f],value:''});
   try{actualizarContadorCambios();}catch(e){}
+}
+
+/* ===== Importar GEDCOM (fase 10a, solo Archivero) =====
+   El mosaico abre el selector de archivos en el mismo clic (si no, el navegador lo bloquea). Elegido el .ged se carga,
+   una sola vez por visita, importged.js y el árbol de este dispositivo; el archivo se lee, se compara con el árbol y se
+   muestra la pantalla de revisión (#vistaIge). De ahí sale un cambios-arbol.json que se aplica con «Importar cambios».
+   No modifica el árbol ni Drive. */
+var igListo=false,igCargando=false;
+function abrirImportGed(){
+  if(!esAdministrador()){toast('Solo el Archivero puede importar un GEDCOM',true);return;}
+  if(igCargando){toast('Todavía se está preparando la importación…');return;}
+  $('#inpImportarGed').click();
+}
+async function importarGedControl(inp){
+  var f=inp&&inp.files&&inp.files[0];if(inp)inp.value='';if(!f)return;
+  if(!esAdministrador()){toast('Solo el Archivero puede importar un GEDCOM',true);return;}
+  if(igCargando)return;
+  $('#panel').hidden=true;$('#vista').hidden=true;$('#vistaInf').hidden=true;$('#vistaCam').hidden=true;$('#vCam').classList.remove('active');$('#vistaGes').hidden=true;$('#vGes').classList.remove('active');$('#vistaArb').hidden=true;$('#vistaUsu').hidden=true;$('#vistaMot').hidden=true;$('#vistaInv').hidden=true;$('#vistaFot').hidden=true;$('#vistaExp').hidden=true;$('#vistaIge').hidden=false;scrollTo(0,0);
+  var est=$('#igEstado'),cont=$('#igCont');cont.hidden=true;est.hidden=false;
+  est.textContent='Preparando la importación: cargando el árbol y las herramientas…';
+  try{
+    igCargando=true;
+    await Promise.all([cargarScriptControl('importged.js?v='+APP_VERSION),cargarArbolControl()]);
+    if(typeof IMPGED_VERSION==='undefined'||IMPGED_VERSION!==APP_VERSION)console.warn('importged.js no coincide con index_control.html:',typeof IMPGED_VERSION==='undefined'?'(sin versión)':IMPGED_VERSION,'≠',APP_VERSION);
+    igListo=true;
+    est.textContent='Leyendo «'+f.name+'» y comparándolo con '+(typeof D!=='undefined'?D.length.toLocaleString('es-ES'):'')+' fichas del árbol…';
+    await igCargarArchivo(f);
+  }catch(e){
+    est.hidden=false;cont.hidden=true;
+    est.textContent='No se ha podido importar el GEDCOM: '+(e&&e.message?e.message:e)+'. Comprueba la conexión (y que importged.js está publicado junto a index_control.html).';
+    var b=document.createElement('button');b.type='button';b.className='btn';b.textContent='← Volver al panel';b.onclick=cerrar;
+    est.appendChild(document.createElement('br'));est.appendChild(b);
+  }finally{igCargando=false;}
 }
 
 /* ===== Árbol oficial (paso 7b, solo Archivero) =====
@@ -1830,6 +1890,7 @@ mos.forEach(function(m){m.onclick=function(){
   if(m.getAttribute('data-abre')==='cambios'){abrirCambios();return;}
   if(m.getAttribute('data-abre')==='gestor'){abrirGestor();return;}
   if(m.getAttribute('data-abre')==='importar'){abrirImportar();return;}
+  if(m.getAttribute('data-abre')==='importged'){abrirImportGed();return;}
   if(m.getAttribute('data-abre')==='arbol'){abrirArbol();return;}
   if(m.getAttribute('data-abre')==='exportar'){abrirExportar();return;}
   if(m.getAttribute('data-abre')==='usuarios'){abrirUsuarios();return;}
@@ -1846,16 +1907,23 @@ mos.forEach(function(m){m.onclick=function(){
   var f=m.getAttribute('data-fase');
   $('#vTxt').textContent='Esta herramienta aún se abre desde el Libro (Herramientas). Pasará a este panel en '+(/^\d/.test(f)?'el paso '+f:'una fase posterior')+' del plan.';
   scrollTo(0,0);};});
-function cerrar(){$('#vista').hidden=true;$('#vistaInf').hidden=true;$('#vistaCam').hidden=true;$('#vCam').classList.remove('active');$('#vistaGes').hidden=true;$('#vGes').classList.remove('active');$('#vistaArb').hidden=true;$('#vistaUsu').hidden=true;$('#vistaMot').hidden=true;$('#vistaInv').hidden=true;$('#vistaFot').hidden=true;$('#vistaExp').hidden=true;evaluarPerfil();scrollTo(0,0);}
+function cerrar(){$('#vista').hidden=true;$('#vistaInf').hidden=true;$('#vistaCam').hidden=true;$('#vCam').classList.remove('active');$('#vistaGes').hidden=true;$('#vGes').classList.remove('active');$('#vistaArb').hidden=true;$('#vistaUsu').hidden=true;$('#vistaMot').hidden=true;$('#vistaInv').hidden=true;$('#vistaFot').hidden=true;$('#vistaExp').hidden=true;$('#vistaIge').hidden=true;evaluarPerfil();scrollTo(0,0);}
 $('#q').oninput=function(){var q=this.value.toLowerCase().trim();mos.forEach(function(m){m.classList.toggle('oculto',!!q&&(m.getAttribute('data-k')+' '+m.textContent).toLowerCase().indexOf(q)<0);});};
 $('#tema').value=(document.documentElement.getAttribute('data-tema')||'clasico');
 $('#tema').onchange=function(){var n=this.value;if(n==='clasico')document.documentElement.removeAttribute('data-tema');else document.documentElement.setAttribute('data-tema',n);try{localStorage.setItem('lb_tema',n);}catch(e){}};
+
+/* «Volver al panel» arriba mientras haya un apartado abierto. */
+(function(){
+  var v=[].slice.call(document.querySelectorAll('[id^="vista"]'));
+  function pintar(){$('#btnAlPanel').hidden=v.every(function(e){return e.hidden;});}
+  var o=new MutationObserver(pintar);v.forEach(function(e){o.observe(e,{attributes:true,attributeFilter:['hidden']});});pintar();
+})();
 
 /* ===== Arranque ===== */
 (function arrancar(){
   /* Igual que index.html: nunca se reutiliza un token guardado de otra vez; sí se recuerdan identidad y perfil. */
   borrarSoloTokenDrive();
-  ['pagehide','beforeunload'].forEach(function(ev){window.addEventListener(ev,function(){borrarSoloTokenDrive();});});
+  ['pagehide','beforeunload'].forEach(function(ev){window.addEventListener(ev,function(){try{if(tokenDriveValido())sessionStorage.setItem('libro_volverConectado',String(Date.now()));}catch(e){}borrarSoloTokenDrive();});});
   restaurarIdentidadRecordada();restaurarUsuariosCacheLocal();
   try{
     var f=sessionStorage.getItem('libro_irControl');sessionStorage.removeItem('libro_irControl');
