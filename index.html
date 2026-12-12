@@ -1512,7 +1512,21 @@ body.perfil-cronista .solo-cronista,body.perfil-admin .solo-cronista{display:fle
 </div>
 </main>
 <div class="print-area" id="printArea"></div>
-<script src="nucleo.js?v=2026.12.12.11" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index.html y recarga la página.')"></script>
+<script>
+/* Vigilante de arranque: si la barra de la abeja sigue a los 20 s, dice en pantalla en qué paso está y qué ha fallado. */
+(function(){
+var errores=[];window.__etapa='abriendo la base de datos';
+window.addEventListener('error',function(e){if(e.message)errores.push(e.message+' (línea '+e.lineno+')');});
+window.addEventListener('unhandledrejection',function(e){errores.push(String(e.reason&&e.reason.message||e.reason));});
+setTimeout(function(){
+var b=document.getElementById('pbInicio');if(!b||b.style.display==='none')return;
+var d=document.createElement('div');d.setAttribute('role','alert');d.style.cssText='max-width:460px;margin:10px auto;padding:12px;border:2px solid var(--accent);border-radius:10px;font-size:13px;text-align:center';
+d.textContent='La carga tarda demasiado. Paso: '+window.__etapa+'. '+(errores.length?'Error: '+errores.slice(0,3).join(' | '):'Sin errores registrados.')+' Cierra todas las pestañas y ventanas de la aplicación (también Control) y abre solo el Libro.';
+b.parentNode.insertBefore(d,b);
+},20000);
+})();
+</script>
+<script src="nucleo.js?v=2026.12.12.12" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index.html y recarga la página.')"></script>
 <script>
 var DB='Genealogia',ST='personas',BK='copias',CFG='configuracion',db=null,D=[],PI={},HD={},cid=null,editSec={},fotoPendiente=undefined,treeDepth=4,treeZoom=1,treePanX=0,treePanY=0,treeViewMode='pedigree',__treeJustDragged=false;
 /* Se pone a true en cuanto la base de datos LOCAL (IndexedDB, sin internet)
@@ -2050,7 +2064,7 @@ setTimeout(function(){URL.revokeObjectURL(u);},4000);
 }
 
 /* ===== VERSION Y REGISTRO DE CAMBIOS (punto 15) ===== */
-var APP_VERSION = '2026.12.12.11';
+var APP_VERSION = '2026.12.12.12';
 /* PASO 4: el código común está en nucleo.js (cargado justo antes de este script, con ?v= igual a APP_VERSION). */
 if(typeof NUCLEO_VERSION==='undefined'||NUCLEO_VERSION!==APP_VERSION)console.warn('nucleo.js no coincide con index.html:',typeof NUCLEO_VERSION==='undefined'?'(sin cargar)':NUCLEO_VERSION,'≠',APP_VERSION);
 var APP_CHANGELOG = null; /* PASO 3: el registro de novedades está en novedades.js (cargarNovedades()) */
@@ -18251,7 +18265,7 @@ function continuar(){init();try{abrirFichaDesdeUrlInicial();}catch(e){console.wa
    pero el cálculo en sí solo se dispara pulsando ese botón. */
 cargarMediasManualesANOCALC().then(continuar).catch(function(err){console.error('Error cargando configuración de medias ANOCALC:',err);continuar();});
 }
-oDB().then(function(){return lAll();}).then(cargarInicial).catch(function(err){console.error("Error al iniciar:", err);toast('Cargando base de datos...',true);setTimeout(function(){oDB().then(function(){return lAll();}).then(cargarInicial).catch(function(err2){console.error("Error al reintentar el arranque:",err2);toast('No se pudo cargar la base de datos: '+err2.message+'. Prueba a cerrar otras pestañas de la app y recarga.',true);});},500);});
+oDB().then(function(){window.__etapa='leyendo las fichas';return lAll();}).then(function(d){window.__etapa='preparando las fichas';cargarInicial(d);}).catch(function(err){console.error("Error al iniciar:", err);toast('Cargando base de datos...',true);setTimeout(function(){oDB().then(function(){window.__etapa='leyendo las fichas';return lAll();}).then(function(d){window.__etapa='preparando las fichas';cargarInicial(d);}).catch(function(err2){console.error("Error al reintentar el arranque:",err2);toast('No se pudo cargar la base de datos: '+err2.message+'. Prueba a cerrar otras pestañas de la app y recarga.',true);});},500);});
 /* ===== MEJORA: ya NO se intenta reconectar con Google en el primer clic/tecla/
    toque en cualquier parte de la página. Aunque se pedía en modo "silencioso"
    (sin pantalla de consentimiento), Google sigue abriendo una ventana/pestaña
