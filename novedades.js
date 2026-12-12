@@ -2,6 +2,10 @@
    Se carga solo al abrirlo desde index.html (cargarNovedades()). Script clásico, no módulo.
    Publicar siempre junto con index.html. */
 var APP_CHANGELOG = [
+  { version:'2026.12.12.12', fecha:'2026-12-12', cambios:[
+    'Si el Libro se queda cargando, ahora dice en pantalla en qué paso está y qué ha fallado.',
+    'Una pestaña abierta ya no impide que otra vuelva a abrir la base de datos.'
+  ]},
   { version:'2026.12.12.11', fecha:'2026-12-12', cambios:[
     'El Registro de cambios está ahora solo en Control (Archivero y Cronista): en el Libro, «Más → Registro de cambios» te lleva allí y el número de pendientes se sigue viendo en el botón Control.',
     'Limpieza interna: retirada la pantalla de cambios y las funciones que solo usaba ella.'
