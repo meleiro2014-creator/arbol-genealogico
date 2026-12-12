@@ -3,7 +3,7 @@
    Copiado tal cual de index.html (panel de Usuarios y Registro de conexiones de Herramientas), salvo las cuatro
    funciones que abrían y cerraban las ventanas emergentes (abrirGestionUsuarios, cerrarGestionUsuarios,
    abrirRegistroConexiones, cerrarRegistroConexiones): aquí son pantallas de index_control.html. */
-var USUARIOS_VERSION='2026.12.11.21';
+var USUARIOS_VERSION='2026.12.12.11';
 
 function emailVinculadoDeFicha(personaId){
 if(!personaId||!usuariosCache)return null;

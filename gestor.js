@@ -4,7 +4,7 @@
    Necesita cambios.js (barra de progreso, cuadro de confirmación, registro de cambios): index_control.html carga los dos.
    Lo que en el Libro abre otras pantallas (ficha, panel dividido, búsqueda, estadísticas) lo define index_control.html
    con su propia versión. Se carga solo al abrir el mosaico. Script clásico, no módulo. */
-var GESTOR_VERSION='2026.12.11.21';
+var GESTOR_VERSION='2026.12.12.11';
 /* Gestor de datos: el Archivero ve todas sus categorias; el Cronista solo las dos de
    escritura no homogenea (apellidos y lugares) y, en solo lectura, cónyuges con nombres parecidos; el amigo (o quien no haya conectado) no accede. */
 function puedeUsarGestorDatos(){return esAdministrador()||esColaborador();}
@@ -31,7 +31,7 @@ function construirDescripcion(usuario,tipo,p,campos){var nombre=nombrePersonaSna
 async function registrarCambiosDesdeSnapshots(antes,despues,tipo){if(esAdministrador())return 0;var usuario=usuarioActualParaCambios();var esAdmin=esAdministrador();var ahora=new Date().toISOString();var ma=mapaPersonas(Array.isArray(antes)?antes:Object.keys(antes||{}).map(function(k){return antes[k];})),mb=mapaPersonas(Array.isArray(despues)?despues:Object.keys(despues||{}).map(function(k){return despues[k];}));var ids={},registros=[];Object.keys(ma).forEach(function(id){ids[id]=1;});Object.keys(mb).forEach(function(id){ids[id]=1;});Object.keys(ids).forEach(function(id){var a=ma[id],b=mb[id],campos=camposDiferentes(a,b);if(!campos.length)return;var persona=b||a;var subtipo=(!a&&b)?'crear':(!b&&a)?'eliminar':tipo;var reg={id:crypto.randomUUID?crypto.randomUUID():('c-'+Date.now()+'-'+Math.random().toString(36).slice(2)),fecha:ahora,usuario:usuario,tipo:subtipo,personaId:id,personaNombre:nombrePersonaSnapshot(persona),campos:campos,descripcion:construirDescripcion(usuario,subtipo,persona,campos),estado:esAdmin?'conforme':CAMBIOS_ESTADO,actualizadoEn:ahora};if(esAdmin){reg.resueltoPor=usuario;reg.resueltoEn=ahora;}registros.push(reg);});if(!registros.length)return 0;try{var actuales=await refrescarCambiosDesdeDrive();await guardarCambiosArbolCompleto(actuales.concat(registros));}catch(err){toast('No se pudo guardar el cambio en Drive: '+err.message,true);return 0;}actualizarContadorCambios();if(document.getElementById('vCam').classList.contains('active'))mostrarCambios('pendientes');return registros.length;}
 /* ===== ETIQUETAS/NOTAS POR PERSONA ===== Se guardan en el campo ETIQUETAS como texto
 separado por "|" (evita conflictos con comas en nombres de etiqueta). */
-function etiquetasArray(p){return String((p&&p.ETIQUETAS)||'').split(/[|;]/).map(function(s){return s.trim();}).filter(Boolean);}
+/* etiquetasArray: movida a nucleo.js en el paso 7j */
 var __splitGes=false,__splitFirma='',__splitTmr=null;
 async function marcarFallecidosMayores100(){
 /* Solo se llama desde la accionMasiva de la categoría 'fallecidos_100' del Gestor de datos:

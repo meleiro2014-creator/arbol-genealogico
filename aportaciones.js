@@ -2,7 +2,7 @@
    Se carga solo al abrir el mosaico «Aportaciones». Script clásico, no módulo.
    Declaraciones copiadas tal cual de index.html. Usa de cambios.js confirmarApp y de usuarios.js reforzarAccesosDriveUI.
    Publicar siempre junto con index_control.html. */
-var APORTACIONES_VERSION='2026.12.11.21';
+var APORTACIONES_VERSION='2026.12.12.11';
 
 var aportItems=[];
 function puedeRevisarAportaciones(){return esAdministrador()||esColaborador();}

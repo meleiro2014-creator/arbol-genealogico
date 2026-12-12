@@ -4,7 +4,7 @@
    recopilarDescendientesConParejas, fDateGed, conyugesDe); formato GEDCOM 5.5.1 sin cambios. Paso 7d: construirGedcom7Texto (GEDCOM 7.0). Paso 7e: GEDZIP (exportarGdzControl, gdzNuevoZip). Lo nuevo es
    exportarGedControl(), que une los tres «Exportar GEDCOM…» del Libro (todo, rama, descendientes) más «solo antepasados
    directos» en una sola función sin ventanas prompt: recibe alcance, persona y nivel desde la pantalla. */
-var EXPORTAR_VERSION='2026.12.11.21';
+var EXPORTAR_VERSION='2026.12.12.11';
 function fDateGed(d,m,a){if(!a)return'';if(!d||!m)return a;var ms=['','JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];return d+' '+ms[parseInt(m)||0]+' '+a;}
 function conyugesDe(id){var p=PI[id];if(!p)return[];return CAMPOS_CONYUGE.map(function(c){return p[c];}).filter(function(x){return x&&PI[x];});}
 function gLine(s){return String(s||'').replace(/\r\n|\r|\n/g,' ').trim();}

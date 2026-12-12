@@ -2,6 +2,48 @@
    Se carga solo al abrirlo desde index.html (cargarNovedades()). Script clásico, no módulo.
    Publicar siempre junto con index.html. */
 var APP_CHANGELOG = [
+  { version:'2026.12.12.11', fecha:'2026-12-12', cambios:[
+    'El Registro de cambios está ahora solo en Control (Archivero y Cronista): en el Libro, «Más → Registro de cambios» te lleva allí y el número de pendientes se sigue viendo en el botón Control.',
+    'Limpieza interna: retirada la pantalla de cambios y las funciones que solo usaba ella.'
+  ]},
+  { version:'2026.12.12.10', fecha:'2026-12-12', cambios:[
+    'Informes y pósters están ahora solo en Control (Archivero y Cronista): se han quitado del Libro para aligerarlo.'
+  ]},
+  { version:'2026.12.12.9', fecha:'2026-12-12', cambios:[
+    'Guías: la importación de fotos se explica ahora en Control → Gestor de fotos.',
+    'Limpieza interna: retirado código que ya no se usaba.'
+  ]},
+  { version:'2026.12.12.8', fecha:'2026-12-12', cambios:[
+    'Herramientas: las utilidades de fotos (subir desde una carpeta y comprobar «Tiene foto») están ahora solo en Control → Gestor de fotos.'
+  ]},
+  { version:'2026.12.12.7', fecha:'2026-12-12', cambios:[
+    'Gestor de fotos: descargar fotos para usarlas sin conexión y (Archivero) reducir en Drive las de más de 250 KB, guardando los originales.'
+  ]},
+  { version:'2026.12.12.6', fecha:'2026-12-12', cambios:[
+    'Gestor de fotos (Archivero): copia de seguridad de la carpeta FOTO de Drive, a una carpeta del ordenador o en ZIP por partes.'
+  ]},
+  { version:'2026.12.12.5', fecha:'2026-12-12', cambios:[
+    'Gestor de fotos: pestaña «Sin persona y diagnóstico» (pendientes de subir y borrar, espacio usado, marcas «Tiene foto» y fotos sin ficha).'
+  ]},
+  { version:'2026.12.12.4', fecha:'2026-12-12', cambios:[
+    'Gestor de fotos (Archivero): pestaña «Importar / actualizar» para subir a Drive fotos del ordenador, todas o solo las que han cambiado.'
+  ]},
+  { version:'2026.12.12.3', fecha:'2026-12-12', cambios:[
+    'Gestor de fotos: ya se puede sustituir la foto (pegar, arrastrar o elegir archivo), comparar antes y después, marcarla como reconstruida y recuperar la anterior.'
+  ]},
+  { version:'2026.12.12.2', fecha:'2026-12-12', cambios:[
+    'Gestor de fotos: nueva pestaña «Editar con IA». Pulsa una foto de la Biblioteca para verla grande, copiarla o descargarla y preparar el prompt con los datos de su ficha. Todavía no sustituye la foto.'
+  ]},
+  { version:'2026.12.12.1', fecha:'2026-12-12', cambios:[
+    'La página de control estrena el mosaico «Gestor de fotos» (Archivero y Cronista) con la Biblioteca: miniaturas de las fotos de Drive, buscador y filtros (sin marcar «Tiene foto», reconstruidas, pesadas y sin persona). Solo consulta.'
+  ]},
+  { version:'2026.12.11.23', fecha:'2026-12-11', cambios:[
+    'La página de control (Archivero y Cronista) estrena el mosaico «Investigación», con lo mismo que Herramientas → Investigación del Libro: preguntar a una IA (ChatGPT, Claude o Gemini) con un prompt ya preparado con los datos de la persona, buscar en PARES, FamilySearch y Google (PDFs y libros), buscar y guardar una foto encontrada, ver los parientes cercanos hasta el 3.º grado y consultar Wikidata (personas, lugares, casas o familias, parejas y acontecimientos), con «Añadir a Observaciones» y confirmación previa.',
+    'Como en Control no hay ficha abierta, la pantalla trae su propio buscador para elegir la persona (si vienes desde una ficha del Libro, esa persona ya sale elegida). El Libro no cambia: sigue teniendo su Investigación.'
+  ]},
+  { version:'2026.12.11.22', fecha:'2026-12-11', cambios:[
+    'La página de control (Archivero y Cronista) estrena el mosaico «Etiquetas y linajes»: el Gestor de etiquetas, para ordenar los territorios en grupos y gestionar las categorías de «Personaje relevante» (añadir, renombrar, mover, fusionar o borrar; si el cambio afecta a fichas, se actualizan). Es la misma ventana de Herramientas del Libro, que sigue allí. Los cambios se guardan en Datos/etiquetas-config.json de Drive. Arreglo interno: una función de etiquetas que usaba el núcleo ya no falta en la página de control.'
+  ]},
   { version:'2026.12.11.21', fecha:'2026-12-11', cambios:[
     'La página de control (Archivero y Cronista) estrena el mosaico «Aportaciones»: las fotos y documentos que envían los Guardianes y los Allegados, para verlos, buscar a qué persona corresponden, pasarlos a su ficha (con el nombre y la carpeta de siempre) o descartarlos. Es la misma ventana «Aportaciones recibidas» de Herramientas en el Libro, que sigue allí.'
   ]},

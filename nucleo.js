@@ -3,7 +3,7 @@
    almacén de fotos bajo demanda y constructor del prompt de Gemini (GEM_*).
    Script CLÁSICO (no módulo): todo queda en el ámbito global, igual que cuando estaba en index.html.
    Se carga antes del script principal de index.html. Publicar siempre junto con index.html. */
-var NUCLEO_VERSION='2026.12.11.21';
+var NUCLEO_VERSION='2026.12.12.11';
 var DEFAULT_DRIVE_ROOT_FOLDER_ID='1PHLIt4B755m-r0XzEyAC-EU8h4bjSs_6';
 async function frasesCargarDrive(forzar){
 if(FRASES.cargando)return;
@@ -376,7 +376,7 @@ return cambiosDriveSyncEnCurso;
 async function sincronizarCambiosDriveInterno(forzar,mostrarProgreso){if(!driveRootFolderId||!tokenDriveValido()){
 if(forzar)toast('Conecta primero Google Drive para sincronizar cambios',true);return;}
 if(mostrarProgreso)mostrarProgresoDrive('Comprobando cambios pendientes en Drive...','camSyncProgresoWrap');
-try{await refrescarCambiosDesdeDrive();var e=document.getElementById('cambiosEstadoSync');if(e)e.textContent='Sincronizado con Google Drive · '+new Date().toLocaleTimeString('es-ES');actualizarContadorCambios();registrarSincronizacionDrive();if(document.getElementById('vCam').classList.contains('active'))mostrarCambios('pendientes');if(mostrarProgreso)ocultarProgresoDrive('camSyncProgresoWrap');if(forzar)toast('Cambios sincronizados con Google Drive');}catch(err){if(mostrarProgreso)ocultarProgresoDrive('camSyncProgresoWrap');var e=document.getElementById('cambiosEstadoSync');if(e)e.textContent='Pendiente de sincronizar con Drive';if(forzar)toast('No se pudieron sincronizar los cambios: '+err.message,true);}}
+try{await refrescarCambiosDesdeDrive();var e=document.getElementById('cambiosEstadoSync');if(e)e.textContent='Sincronizado con Google Drive · '+new Date().toLocaleTimeString('es-ES');actualizarContadorCambios();registrarSincronizacionDrive();var vcm=document.getElementById('vCam');if(vcm&&vcm.classList.contains('active')&&typeof mostrarCambios==='function')mostrarCambios('pendientes');if(mostrarProgreso)ocultarProgresoDrive('camSyncProgresoWrap');if(forzar)toast('Cambios sincronizados con Google Drive');}catch(err){if(mostrarProgreso)ocultarProgresoDrive('camSyncProgresoWrap');var e=document.getElementById('cambiosEstadoSync');if(e)e.textContent='Pendiente de sincronizar con Drive';if(forzar)toast('No se pudieron sincronizar los cambios: '+err.message,true);}}
 function lAll(){return new Promise(function(res,rej){var r=db.transaction(ST,'readonly').objectStore(ST).getAll();r.onsuccess=function(){var limpia = r.result.map(function(p) {['ID','APROX','MotivoAprox','NoVISIBLE','APELLIDO1','APELLIDO2','NOMBRE','PADRE','MADRE','LUGARNAC','LUGARDEF','OBSERVACIONES','SEXO','FechaEdicion','M1','MF1','ML1','M2','MF2','ML2','M3','MF3','ML3','M4','MF4','ML4','M5','MF5','ML5','M6','MF6','ML6','FALLECIDO','FOTO','TIENEFOTO','FOTO_FECHA','FOTO_RECON','FOTO_BASE','ANOCALC','ANOCALC_MOTIVO','ANOCALC_DISTANCIA','ETIQUETAS','LUGARCALC','LUGARCALC_CONFIANZA','LUGARCALC_MOTIVO','BORRAR','REVISADA'].forEach(function(k) {if(p[k] === null || p[k] === undefined) p[k] = '';if(typeof p[k] !== 'string') p[k] = String(p[k]);});return p;});res(limpia);};r.onerror=function(){rej(r.error);};});}
 /* ===== CONFIGURACIÓN COMÚN DE LA RAÍZ DE DOCUMENTOS =====
    El archivo vive en la carpeta ancla (la raíz predeterminada) y contiene la
@@ -1072,6 +1072,11 @@ return false;
    masiva desde Drive IGNORA su archivo, para que la foto no «resucite» en otra ficha que reutilice ese ID. */
 var CFG_FOTOS_PEND_BORRAR='fotosPendientesBorrarDrive';
 var fotosPendBorrar=null;
+/* PASO 7k: las tres funciones de la cola de borrados pendientes pasan aquí desde index.html (tal cual). Las usa subirFotoPersonaADriveBase
+   (al subir una foto se quita su borrado pendiente, para que el Libro no la archive después) y ahora también la Investigación de Control. */
+async function cargarFotosPendBorrar(){if(fotosPendBorrar)return fotosPendBorrar;var v=await leerValorCFG(CFG_FOTOS_PEND_BORRAR);fotosPendBorrar=Array.isArray(v)?v.map(String):[];return fotosPendBorrar;}
+async function anotarFotoPendBorrar(id){var l=await cargarFotosPendBorrar();id=String(id);if(l.indexOf(id)<0){l.push(id);await guardarValorCFG(CFG_FOTOS_PEND_BORRAR,l);}}
+async function quitarFotoPendBorrar(id){var l=await cargarFotosPendBorrar();id=String(id);var i=l.indexOf(id);if(i>=0){l.splice(i,1);await guardarValorCFG(CFG_FOTOS_PEND_BORRAR,l);}}
 /* ===== FOTO-BORRADAS: ninguna foto se manda ya a la papelera de Drive =====
    Mandar a la papelera exige ser DUEÑO del archivo y la papelera se vacía sola a los 30 días; por eso alguna
    foto se había esfumado sin dejar rastro. Ahora el ORIGINAL (el mismo archivo, no una copia) se MUEVE a la
@@ -2703,4 +2708,39 @@ if(!rc.ok)throw new Error('Drive respondió '+rc.status+' al crear la carpeta FI
 var dc=await rc.json();
 driveFirmasFolderId=dc.id;
 return driveFirmasFolderId;
+}
+
+/* ===== PASO 7j · movida tal cual desde index.html y gestor.js (la usan nucleo.js, gestor.js y etiquetas.js) ===== */
+function etiquetasArray(p){return String((p&&p.ETIQUETAS)||'').split(/[|;]/).map(function(s){return s.trim();}).filter(Boolean);}
+/* ===== PASO 8c: movido desde index.html ===== */
+async function obtenerCarpetaFotoBorradas(crearSiNoExiste){
+if(driveFotoBorradasFolderId)return driveFotoBorradasFolderId;
+var q="'"+driveRootFolderId+"' in parents and name='"+FOTO_BORRADAS_NOMBRE+"' and mimeType='application/vnd.google-apps.folder' and trashed=false";
+var r=await fetch('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(q)+'&fields=files(id,name)&spaces=drive',{headers:{Authorization:'Bearer '+driveAccessToken}});
+if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+if(!r.ok)throw new Error('Drive respondió '+r.status+' al buscar la carpeta '+FOTO_BORRADAS_NOMBRE);
+var d=await r.json();
+if(d.files&&d.files.length){driveFotoBorradasFolderId=d.files[0].id;return driveFotoBorradasFolderId;}
+if(!crearSiNoExiste)return null;
+var rc=await fetch('https://www.googleapis.com/drive/v3/files',{method:'POST',headers:{Authorization:'Bearer '+driveAccessToken,'Content-Type':'application/json'},body:JSON.stringify({name:FOTO_BORRADAS_NOMBRE,parents:[driveRootFolderId],mimeType:'application/vnd.google-apps.folder'})});
+if(rc.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+if(!rc.ok)throw new Error('Drive respondió '+rc.status+' al crear la carpeta '+FOTO_BORRADAS_NOMBRE);
+driveFotoBorradasFolderId=(await rc.json()).id;
+return driveFotoBorradasFolderId;
+}
+async function archivarFotoEnBorradas(fileId,personaId,folderOrigenId,nombreOriginal){
+if(!folderOrigenId)throw new Error('no se encontró la carpeta FOTO');
+var destino=await obtenerCarpetaFotoBorradas(true);
+if(!destino)throw new Error('no se encontró la carpeta '+FOTO_BORRADAS_NOMBRE);
+var hoy=new Date(),pad=function(n){return(n<10?'0':'')+n;};
+var fecha=hoy.getFullYear()+'-'+pad(hoy.getMonth()+1)+'-'+pad(hoy.getDate());
+var ext=(String(nombreOriginal||'').match(/\.[a-z0-9]+$/i)||['.jpg'])[0].toLowerCase();
+var quien='';try{quien=(googleIdentidad&&(googleIdentidad.email||googleIdentidad.name))||'';}catch(e){}
+var props={origenPersonaId:String(personaId),borradaEl:hoy.toISOString(),borradaPor:String(quien).slice(0,100),nombreOriginal:String(nombreOriginal||'')};
+var r=await fetch('https://www.googleapis.com/drive/v3/files/'+fileId+'?addParents='+encodeURIComponent(destino)+'&removeParents='+encodeURIComponent(folderOrigenId)+'&fields=id,parents',{method:'PATCH',headers:{Authorization:'Bearer '+driveAccessToken,'Content-Type':'application/json'},body:JSON.stringify({name:fecha+'_'+String(personaId)+ext,properties:props})});
+if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+if(!r.ok)throw new Error('Drive respondió '+r.status+' al mover la foto a '+FOTO_BORRADAS_NOMBRE);
+var d=await r.json();
+if(!d.parents||d.parents.indexOf(destino)<0)throw new Error('la foto no aparece en '+FOTO_BORRADAS_NOMBRE+' tras moverla');
+return d.id;
 }

@@ -3,7 +3,7 @@
    Declaraciones copiadas tal cual de index.html: recalcular año y lugar estimados, configurar medias de ANOCALC.
    Usa de gestor.js el motor ANOCALC (ejecutarFasesAnosEstimados, calcularEstadisticasArbol, ANOCALC_MEDIAS_MANUAL…)
    y de cambios.js confirmarApp. Publicar siempre junto con index_control.html. */
-var MOTORES_VERSION='2026.12.11.21';
+var MOTORES_VERSION='2026.12.12.11';
 
 var ANOCALC_CFG_KEY='anocalcMediasManual';
 function guardarMediasManualesANOCALC(){

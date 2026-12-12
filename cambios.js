@@ -3,7 +3,7 @@
    en el mismo orden. index.html conserva su copia hasta que se confirme que aquí funciona (fase 9).
    Lo que en el Libro abre otras pantallas (ficha, fichas A | B, repintar el árbol, estadísticas de Inicio) lo define
    index_control.html con su propia versión. Se carga solo al abrir el mosaico. Script clásico, no módulo. */
-var CAMBIOS_VERSION='2026.12.11.21';
+var CAMBIOS_VERSION='2026.12.12.11';
 var DRIVE_BACKUP_FILENAME='backup-arbol.json';
 var BACKUP_HISTORICO_PREFIJO='backup-arbol-';
 var BACKUP_HISTORICO_MAX=5;

@@ -2,7 +2,7 @@
    Frases de la portada (editor) y carpeta raíz de Drive. Se carga solo al abrir esos mosaicos. Script clásico, no módulo.
    Declaraciones copiadas tal cual de index.html. En Control no hay portada: frasesPintar() queda vacía
    (la abeja y la portada siguen solo en el Libro). Publicar siempre junto con index_control.html. */
-var ARCHIVERO_VERSION='2026.12.11.21';
+var ARCHIVERO_VERSION='2026.12.12.11';
 function frasesPintar(){}
 
 var FRASES_ARCHIVO='frases.json',FRASES_CACHE_KEY='lb_frases_cache',FRASES_MIN_DEF=10;

@@ -4,7 +4,7 @@
    ofrecerPublicarArbolOficial) y con el árbol ya cargado. Usa de nucleo.js: impCambiosLeerDrive,
    leerIdsReservadosDrive, guardarIdsReservadosDrive, normalizarArchivoCambios, sAll y los getters de Drive.
    Solo declaraciones: nada se ejecuta al cargarlo. */
-var IMPORTAR_VERSION='2026.12.11.21';
+var IMPORTAR_VERSION='2026.12.12.11';
 var IDS_RESERVADOS_MAX_REINTENTOS=8;
 /* Por si cambios.js no los trae (en index.html están junto a aplicarCambioALaBase). */
 if(typeof loteCambiosNuevo!=='function'){window.loteCambiosNuevo=function(){return {elim:{},n:0};};}
