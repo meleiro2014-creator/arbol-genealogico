@@ -3,7 +3,7 @@
    almacén de fotos bajo demanda y constructor del prompt de Gemini (GEM_*).
    Script CLÁSICO (no módulo): todo queda en el ámbito global, igual que cuando estaba en index.html.
    Se carga antes del script principal de index.html. Publicar siempre junto con index.html. */
-var NUCLEO_VERSION='2026.12.12.16';
+var NUCLEO_VERSION='2026.12.12.22';
 var DEFAULT_DRIVE_ROOT_FOLDER_ID='1PHLIt4B755m-r0XzEyAC-EU8h4bjSs_6';
 async function frasesCargarDrive(forzar){
 if(FRASES.cargando)return;
@@ -1855,7 +1855,7 @@ if(!googleIdentidad)googleIdentidad=s.identidad; /* si ya hay una identidad fres
 return true;
 }catch(e){return false;}
 }
-var ADMIN_EMAIL='meleiro2014@gmail.com';
+var ADMIN_EMAIL=atob('bWVsZWlybzIwMTRAZ21haWwuY29t'); /* codificado para que no lo recojan los rastreadores */
 /* ===== PRUEBA TEMPORAL DE DIAGNÓSTICO (quitar cuando se confirme la causa) =====
    Con esto en true, obtenerIdentidadGoogle() YA NO expulsa ni revoca el
    token a una cuenta de Google válida solo porque no aparezca (todavía)
@@ -1895,7 +1895,7 @@ var MODO_PRUEBA_ACCESO=false;
 var USUARIOS_ARCHIVO='usuarios.json';
 var USUARIOS_AUTORIZADOS_ARCHIVO_LEGADO='usuarios-autorizados.json';
 var VINCULO_FICHAS_ARCHIVO_LEGADO='vinculo-fichas.json';
-var USUARIOS_AUTORIZADOS_DEFECTO=['meleiro2014@gmail.com','belzuneguipilar@gmail.com','jcmeleiro@gmail.com','jeduardomoreda@gmail.com'];
+var USUARIOS_AUTORIZADOS_DEFECTO=[ADMIN_EMAIL]; /* el resto de cuentas vive solo en usuarios.json (Drive) */
 var usuariosCache=null;
 /* array de {email,tipo,fichaId} o null si aún no se ha cargado */
 /* ===== MEJORA: perfil (tipo+fichaId) recordado en el dispositivo, para poder

@@ -2,6 +2,28 @@
    Se carga solo al abrirlo desde index.html (cargarNovedades()). Script clásico, no módulo.
    Publicar siempre junto con index.html. */
 var APP_CHANGELOG = [
+  { version:'2026.12.12.22', fecha:'2026-12-12', cambios:[
+    'Las estimaciones de años y lugares se recalculan ya solo en Control (Motores).'
+  ]},
+  { version:'2026.12.12.21', fecha:'2026-12-12', cambios:[
+    'Investigación y el Gestor de etiquetas están ya solo en Control.'
+  ]},
+  { version:'2026.12.12.20', fecha:'2026-12-12', cambios:[
+    'Exportar GEDCOM e Importar archivo de cambios están ya solo en Control.'
+  ]},
+  { version:'2026.12.12.19', fecha:'2026-12-12', cambios:[
+    'Los consejos de la abeja vuelven cada vez que se abre el Libro.',
+    'Usuarios y Registro de conexiones se gestionan ya solo en Control.'
+  ]},
+  { version:'2026.12.12.18', fecha:'2026-12-12', cambios:[
+    'Aportaciones recibidas y Frases de la portada se gestionan ya solo en Control.'
+  ]},
+  { version:'2026.12.12.17', fecha:'2026-12-12', cambios:[
+    'La abeja guía aconseja también a Cronista y Archivero.',
+    'Control: botón «Volver al panel» en la cabecera.',
+    'Al volver de Control al Libro se reconecta sola con Drive.',
+    'Retirados del código los correos de la familia.'
+  ]},
   { version:'2026.12.12.16', fecha:'2026-12-12', cambios:[
     'Guías actualizadas: el Gestor de datos está en Control.'
   ]},
