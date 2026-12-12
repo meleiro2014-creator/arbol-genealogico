@@ -2,6 +2,18 @@
    Se carga solo al abrirlo desde index.html (cargarNovedades()). Script clásico, no módulo.
    Publicar siempre junto con index.html. */
 var APP_CHANGELOG = [
+  { version:'2026.12.12.16', fecha:'2026-12-12', cambios:[
+    'Guías actualizadas: el Gestor de datos está en Control.'
+  ]},
+  { version:'2026.12.12.15', fecha:'2026-12-12', cambios:[
+    'Limpieza interna: retirada del Libro la pantalla oculta del Gestor de datos.'
+  ]},
+  { version:'2026.12.12.14', fecha:'2026-12-12', cambios:[
+    'Limpieza interna: el Libro ya no lleva el código del Gestor de datos, que está en Control.'
+  ]},
+  { version:'2026.12.12.13', fecha:'2026-12-12', cambios:[
+    'El «Gestor de datos» del Libro lleva ahora a Control: pulsa allí su mosaico.'
+  ]},
   { version:'2026.12.12.12', fecha:'2026-12-12', cambios:[
     'Si el Libro se queda cargando, ahora dice en pantalla en qué paso está y qué ha fallado.',
     'Una pestaña abierta ya no impide que otra vuelva a abrir la base de datos.'
