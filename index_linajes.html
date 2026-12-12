@@ -118,6 +118,14 @@ nav button{padding:8px 14px}
 @keyframes guiaFlota{0%,100%{transform:translate(0,0) rotate(-3deg)}50%{transform:translate(5px,-8px) rotate(3deg)}}
 @keyframes guiaZumba{0%{transform:translate(0,0) rotate(0)}30%{transform:translate(14px,-14px) rotate(20deg)}60%{transform:translate(-10px,-6px) rotate(-18deg)}100%{transform:translate(0,0) rotate(0)}}
 @media(max-width:640px){.guia{flex-direction:column;gap:8px}.guia-globo{text-align:center}.guia-globo::before{left:50%;top:-7px;transform:translateX(-50%) rotate(135deg)}}
+/* El panal espera al ilustre del día para aparecer después de él */
+html.esperando-dia #personajesCont,html.esperando-dia #reyesCont{display:none}
+.dia.espera>.lam-wrap{width:100%}
+/* Cerrar / volver a mostrar la abeja guía */
+.guia-x{flex:none;align-self:flex-start;width:32px;height:32px;margin-left:-4px;border-radius:50%;border:1.5px solid var(--border);background:var(--card);color:var(--text);font-size:18px;line-height:1;cursor:pointer;padding:0}
+.guia-ver{display:none;border:0;background:none;color:var(--muted);font:inherit;font-size:13px;text-decoration:underline;cursor:pointer;min-height:36px}
+.guia.cerrada>.guia-abeja,.guia.cerrada>.guia-globo,.guia.cerrada>.guia-x{display:none}
+.guia.cerrada>.guia-ver{display:inline-block}
 /* ===== Panal de categorías ===== */
 .panal{--w:148px;--g:8px;display:flex;flex-direction:column;align-items:center;padding:8px 0 4px}
 @media(max-width:640px){.panal{--w:128px}}
@@ -441,7 +449,7 @@ button,.pill,.retrato,.cel,.dia{touch-action:manipulation;-webkit-tap-highlight-
       <h1>Galería de Ilustres</h1>
       <p>Figuras de la historia, monarcas y jefes ligados a tu árbol</p>
       <div class="dia" id="heroDia" hidden></div>
-      <div class="guia"><button type="button" class="guia-abeja" id="guiaBee" aria-label="Tócame y te cuento algo de tus ancestros"></button><div class="guia-globo" id="guiaTxt" role="status"></div></div>
+      <div class="guia"><button type="button" class="guia-abeja" id="guiaBee" aria-label="Tócame y te cuento algo de tus ancestros"></button><div class="guia-globo" id="guiaTxt" role="status"></div><button type="button" class="guia-x" id="guiaCerrar" aria-label="Cerrar la abeja guía y su mensaje" title="Cerrar">×</button><button type="button" class="guia-ver" id="guiaVer">Mostrar la abeja guía</button></div>
     </div>
     <details class="bio-herr" id="bioHerr" hidden>
       <summary><i class="fa-solid fa-book" aria-hidden="true"></i> Biografías en bloque</summary>
@@ -794,6 +802,15 @@ return s;
   }
   iniciarGuia();
 
+  /* Cerrar la abeja y su mensaje; se recuerda en este dispositivo */
+  function cerrarGuia(cerrada){
+    var g=document.querySelector('.guia');if(g)g.classList.toggle('cerrada',cerrada);
+    try{localStorage.setItem('lb_gal_abeja_cerrada',cerrada?'1':'0');}catch(e){}
+  }
+  $('guiaCerrar').addEventListener('click',function(){cerrarGuia(true);});
+  $('guiaVer').addEventListener('click',function(){cerrarGuia(false);});
+  try{if(localStorage.getItem('lb_gal_abeja_cerrada')==='1')cerrarGuia(true);}catch(e){}
+
   /* ===== Navegación por enlaces (#reyes · #reino/castilla · #personajes · #personajes/santo) ===== */
   function irHash(h){if(location.hash==='#'+h)render();else location.hash=h;}
   function activarTab(id){
@@ -1102,10 +1119,13 @@ return s;
     if(dentro!==undefined||!tab){DIA_DENTRO=!!dentro&&!!tab;DIA_SEL=null;var gu=document.querySelector('.guia');if(gu)gu.style.display=DIA_DENTRO?'none':'';}   /* dentro de una categoría o un territorio no sale la abeja */   /* navegación nueva: se olvida la persona elegida */
     DIA_TAB=tab||null;
     var e=null,sel=false;
+    var espera=!!(tab&&!DIA_SEL&&!DIA_DENTRO&&esperaBios());
+    document.documentElement.classList.toggle('esperando-dia',espera);
+    if(espera){DIA_REC=null;b.className='dia espera';b.innerHTML=cargandoHTML('Preparando el ilustre del día…');b.hidden=false;return;}
     if(tab&&DIA_SEL){
       var g=poolDia(tab).vistos[DIA_SEL.id];
       e=g||{rec:DIA_SEL,reinados:(DIA_SEL.reino?[DIA_SEL]:[])};sel=true;
-    }else if(tab&&!DIA_DENTRO&&!esperaBios())e=personajeDelDia(tab);
+    }else if(tab&&!DIA_DENTRO)e=personajeDelDia(tab);
     if(!e){b.hidden=true;DIA_REC=null;b.className='dia';return;}
     var r=e.rec,abre=false;DIA_REC=r;
     var sub=tab==='reyes'

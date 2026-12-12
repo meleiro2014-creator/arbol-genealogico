@@ -46,10 +46,11 @@ for(var i=0;i<6;i++)obrero();
 var fotId=null;
 function fotPestana(v){
 fotUltimaCopiaTexto();
-var ed=v===true,imp=v==='imp'&&esAdministrador(),dg=v==='diag';
+var ed=v===true,imp=v==='imp'&&esAdministrador(),dg=v==='diag',cal=v==='cal';
+$('#fotCal').hidden=!cal;$('#fotTabCal').setAttribute('aria-pressed',cal);if(cal)fotCalAbrir();
 $('#fotDiag').hidden=!dg;$('#fotTabDiag').setAttribute('aria-pressed',dg);if(dg){$('#fotReducirBtn').hidden=!esAdministrador();fotDiagnostico();}
-$('#fotBiblio').hidden=ed||imp||dg;$('#fotEditor').hidden=!ed;$('#fotImportar').hidden=!imp;
-$('#fotTabBib').setAttribute('aria-pressed',!ed&&!imp&&!dg);$('#fotTabEd').setAttribute('aria-pressed',ed);$('#fotTabImp').setAttribute('aria-pressed',imp);
+$('#fotBiblio').hidden=ed||imp||dg||cal;$('#fotEditor').hidden=!ed;$('#fotImportar').hidden=!imp;
+$('#fotTabBib').setAttribute('aria-pressed',!ed&&!imp&&!dg&&!cal);$('#fotTabEd').setAttribute('aria-pressed',ed);$('#fotTabImp').setAttribute('aria-pressed',imp);
 }
 async function fotEditar(id){
 var p=PI[id];if(!p)return;
@@ -385,4 +386,177 @@ if(b){nuevas++;n++;bytes+=b.size;}else fallos++;
 inf.textContent='Descargadas ahora: '+nuevas+(fallos?' · fallidas: '+fallos:'')+(i<ids.length?' · quedan sin descargar: '+(ids.length-i)+(lleno()?' (límite de 2.000 fotos o 150 MB)':''):' · están todas en este equipo');
 }catch(e){inf.textContent='No se ha podido descargar: '+(e&&e.message?e.message:e);}
 finally{fotFinTarea();}
+}
+/* ===== Calidad de las fotos: mismos criterios para todas, y limpieza de fotos sin personas ===== */
+var FOT_CRIT={version:1,
+lado:512,          /* todas se analizan reducidas a este lado mayor */
+cuadrada:0.02,     /* diferencia máxima entre ancho y alto */
+margen:0.08,       /* aire mínimo arriba y a los lados de la cabeza */
+cabezaMax:0.65,    /* altura máxima de la cabeza respecto a la foto */
+pelo:0.35,barbilla:0.05,oreja:0.10, /* el detector da la cara: se amplía hasta la cabeza */
+rostro:0.5,indicio:0.3,  /* seguridad del rostro: para medir / para no dar la foto por vacía */
+persona:0.03,      /* menos superficie de persona que esto (y sin rostro) = sin persona */
+fondoDesv:40,fondoGrad:12};
+var FOT_MP='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14',
+FOT_MODELOS='https://storage.googleapis.com/mediapipe-models/';
+var FOT_MOTIVOS={cuadrada:'No es cuadrada',cortado:'Rostro cortado',borde:'Rostro pegado al borde',ampliado:'Rostro demasiado ampliado',fondo:'Fondo no homogéneo',dudosa:'Sin rostro claro',sinpersona:'Sin personas'};
+var fotCalRes={},fotCalSel={},fotCalPag=0,fotCalTurno=0,fotCalActivo=false,fotCalParar=false,fotDetector=null;
+
+/* Función pura: medidas -> motivos. */
+function fotEvaluar(w,h,caras,fondo,persona){
+var C=FOT_CRIT,m=[];
+if(Math.abs(w-h)/Math.max(w,h)>C.cuadrada)m.push('cuadrada');
+var claras=caras.filter(function(c){return c.s>=C.rostro;});
+var hayIndicio=caras.some(function(c){return c.s>=C.indicio;});
+if(!claras.length){
+if(!hayIndicio&&persona<C.persona)return ['sinpersona'].concat(m);
+m.push('dudosa');
+}else{
+var mayor=Math.max.apply(null,claras.map(function(c){return c.h;})),cortado=false,borde=false;
+claras.filter(function(c){return c.h>=mayor*0.4;}).forEach(function(c){
+var x0=(c.x-c.w*C.oreja)/w,x1=(c.x+c.w*(1+C.oreja))/w,y0=(c.y-c.h*C.pelo)/h,y1=(c.y+c.h*(1+C.barbilla))/h;
+if(x0<-0.01||x1>1.01||y0<-0.01||y1>1.01)cortado=true;
+else if(x0<C.margen||1-x1<C.margen||y0<C.margen)borde=true;
+});
+if(cortado)m.push('cortado');else if(borde)m.push('borde');
+if(mayor*(1+C.pelo+C.barbilla)/h>C.cabezaMax)m.push('ampliado');
+}
+if(fondo&&(fondo.desv>C.fondoDesv||fondo.grad>C.fondoGrad))m.push('fondo');
+return m;
+}
+/* rgba y máscara (probabilidad de persona) del mismo tamaño */
+function fotMedirFondo(px,mask,w,h){
+var n=0,s=[0,0,0],q=[0,0,0],g=0,ng=0,i,k,x,y;
+var lum=function(i){return 0.299*px[i*4]+0.587*px[i*4+1]+0.114*px[i*4+2];};
+for(y=0;y<h;y++)for(x=0;x<w;x++){i=y*w+x;if(mask[i]>=0.2)continue;n++;
+for(k=0;k<3;k++){var v=px[i*4+k];s[k]+=v;q[k]+=v*v;}
+if(x+1<w&&mask[i+1]<0.2){g+=Math.abs(lum(i)-lum(i+1));ng++;}
+if(y+1<h&&mask[i+w]<0.2){g+=Math.abs(lum(i)-lum(i+w));ng++;}}
+if(n<w*h*0.05)return null;
+var va=0;for(k=0;k<3;k++)va+=Math.max(0,q[k]/n-(s[k]/n)*(s[k]/n));
+return {desv:Math.sqrt(va/3),grad:ng?g/ng:0};
+}
+async function fotCargarDetector(){
+if(fotDetector)return fotDetector;
+var mp=await import(FOT_MP+'/vision_bundle.mjs'),vs=await mp.FilesetResolver.forVisionTasks(FOT_MP+'/wasm');
+var cara=await mp.FaceDetector.createFromOptions(vs,{baseOptions:{modelAssetPath:FOT_MODELOS+'face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite'},runningMode:'IMAGE',minDetectionConfidence:FOT_CRIT.indicio});
+var seg=await mp.ImageSegmenter.createFromOptions(vs,{baseOptions:{modelAssetPath:FOT_MODELOS+'image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite'},runningMode:'IMAGE',outputConfidenceMasks:true,outputCategoryMask:false});
+fotDetector={cara:cara,seg:seg};return fotDetector;
+}
+async function fotAnalizar(blob){
+var det=await fotCargarDetector(),bm=await createImageBitmap(blob),W=bm.width,H=bm.height;
+var k=Math.min(1,FOT_CRIT.lado/Math.max(W,H)),c=document.createElement('canvas');
+c.width=Math.max(1,Math.round(W*k));c.height=Math.max(1,Math.round(H*k));
+var x=c.getContext('2d',{willReadFrequently:true});x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(bm,0,0,c.width,c.height);bm.close();
+var caras=det.cara.detect(c).detections.map(function(d){var b=d.boundingBox;return {x:b.originX,y:b.originY,w:b.width,h:b.height,s:d.categories[0].score};});
+var r=det.seg.segment(c),ms=r.confidenceMasks,m=ms[ms.length-1],mask=Float32Array.from(m.getAsFloat32Array()),mw=m.width,mh=m.height;
+r.close();
+/* si en el centro de una cara clara la máscara dice «no persona», viene invertida */
+var cl=caras.filter(function(f){return f.s>=FOT_CRIT.rostro;})[0];
+if(cl){var cx=Math.min(mw-1,Math.max(0,Math.round((cl.x+cl.w/2)*mw/c.width))),cy=Math.min(mh-1,Math.max(0,Math.round((cl.y+cl.h/2)*mh/c.height)));
+if(mask[cy*mw+cx]<0.5)for(var i=0;i<mask.length;i++)mask[i]=1-mask[i];}
+var t=document.createElement('canvas');t.width=mw;t.height=mh;var tx=t.getContext('2d',{willReadFrequently:true});tx.drawImage(c,0,0,mw,mh);
+var persona=0;for(var j=0;j<mask.length;j++)if(mask[j]>=0.5)persona++;
+return fotEvaluar(c.width,c.height,caras,fotMedirFondo(tx.getImageData(0,0,mw,mh).data,mask,mw,mh),persona/mask.length);
+}
+function fotCalLeer(){try{var o=JSON.parse(localStorage.getItem('fotCalidad')||'null');return o&&o.v===FOT_CRIT.version?o.r:{};}catch(e){return {};}}
+function fotCalGuardar(){try{localStorage.setItem('fotCalidad',JSON.stringify({v:FOT_CRIT.version,r:fotCalRes}));}catch(e){}}
+function fotCalClave(a){return a.f+'|'+a.m;}
+async function fotCalAbrir(){
+fotCalRes=fotCalActivo?fotCalRes:fotCalLeer();
+var lista=null;try{lista=await fotosCargarLista();}catch(e){}
+fotCalPintar(lista);
+}
+async function fotCalIniciar(){
+if(fotCalActivo)return;
+var est=$('#fotCalEstado');
+if(!driveRootFolderId||!tokenDriveValido()){est.textContent='Conecta con Google Drive y vuelve a pulsar.';return;}
+fotCalActivo=true;fotCalParar=false;fotCalSel={};fotCalRes=fotCalLeer();
+var btn=$('#fotCalBtn'),parar=$('#fotCalParar'),barra=$('#fotCalBarra'),pf=barra.firstElementChild;
+btn.disabled=true;parar.hidden=false;barra.style.display='block';pf.className='pf indet';pf.style.width='';
+var lista=null,errores=0,hechas=0,pausa=false;
+try{
+est.textContent='Preparando el detector…';
+await fotCargarDetector();
+est.textContent='Leyendo la carpeta FOTO…';
+lista=await fotosListaDrive(true);if(!lista||!lista.archivos)throw new Error('no se pudo leer la carpeta FOTO');
+Object.keys(fotCalRes).forEach(function(id){var a=lista.archivos[id];if(!a||fotCalRes[id].k!==fotCalClave(a))delete fotCalRes[id];});
+var ids=Object.keys(lista.archivos).filter(function(id){return !fotCalRes[id];});
+pf.className='pf';
+for(var i=0;i<ids.length&&!fotCalParar&&!pausa&&tokenDriveValido();i++){
+var id=ids[i],a=lista.archivos[id];
+est.textContent='Analizando '+(i+1)+' de '+ids.length+'…';pf.style.width=Math.round(100*i/ids.length)+'%';
+try{
+var b=await descargarFotoDriveRobusta(a.f);if(!b||!b.size)throw new Error('vacía');
+fotCalRes[id]={k:fotCalClave(a),m:await fotAnalizar(b)};hechas++;
+}catch(e){if(e&&e.pausa)pausa=true;else{errores++;console.warn('Calidad '+id,e);}}
+if(hechas%25===0){fotCalGuardar();fotCalPintar(lista);}
+await esperarMs(0);
+}
+fotCalGuardar();
+var faltan=Object.keys(lista.archivos).length-Object.keys(fotCalRes).length;
+est.textContent=(faltan?'Análisis incompleto: quedan '+faltan+' (pulsa de nuevo para seguir)':'Análisis completo')+(errores?' · con error: '+errores:'')+(pausa?' · se perdió la sesión de Google':'');
+}catch(e){est.textContent='No se ha podido analizar: '+(e&&e.message?e.message:e);}
+finally{fotCalActivo=false;btn.disabled=false;parar.hidden=true;barra.style.display='none';if(lista)fotCalPintar(lista);}
+}
+function fotCalPintar(lista){
+if(lista===undefined)lista=FOTOS_LISTA;
+var a=lista&&lista.archivos||{},g=$('#fotCalRejilla'),sel=$('#fotCalFiltro'),turno=++fotCalTurno;
+var ids=Object.keys(fotCalRes).filter(function(id){return a[id]&&fotCalRes[id].k===fotCalClave(a[id]);});
+var tiene=function(k){return function(id){var m=fotCalRes[id].m;return k==='todas'?m.length>0:m.indexOf(k)>=0;};};
+[].forEach.call(sel.options,function(o){o.textContent=(FOT_MOTIVOS[o.value]||'Con algún problema')+' ('+ids.filter(tiene(o.value)).length+')';});
+var res=ids.filter(tiene(sel.value)),pags=Math.max(1,Math.ceil(res.length/FOT_POR_PAGINA));
+fotCalPag=Math.min(Math.max(fotCalPag,0),pags-1);
+var pagina=res.slice(fotCalPag*FOT_POR_PAGINA,(fotCalPag+1)*FOT_POR_PAGINA),borrable=sel.value==='sinpersona'&&esAdministrador();
+g.textContent='';
+pagina.forEach(function(id){
+var p=PI[id],c=fotEl('figure','fot'),img=fotEl('img'),cap=fotEl('figcaption'),nom=p?fn(p).trim():'Sin ficha · '+(a[id].n||id);
+img.alt=nom;img.src=FOTO_PIXEL;cap.appendChild(fotEl('b','',nom));
+cap.appendChild(fotEl('small','',fotCalRes[id].m.map(function(k){return FOT_MOTIVOS[k];}).join(' · ')));
+c.appendChild(img);c.appendChild(cap);
+if(borrable){var l=fotEl('label','',' Eliminar'),ch=fotEl('input');ch.type='checkbox';ch.checked=!!fotCalSel[id];
+ch.onchange=function(){if(ch.checked)fotCalSel[id]=1;else delete fotCalSel[id];fotCalBotones();};l.insertBefore(ch,l.firstChild);c.appendChild(l);}
+else if(p)c.appendChild(fotBoton('Editar',function(){fotEditar(id);}));
+g.appendChild(c);
+urlFoto(id).then(function(u){if(u&&turno===fotCalTurno)img.src=u;}).catch(function(){img.alt='Foto no disponible';});
+});
+if(!res.length)g.appendChild(fotEl('p','',ids.length?'Ninguna foto con este problema.':'Todavía no hay fotos analizadas. Pulsa «Analizar fotos».'));
+$('#fotCalPagina').textContent=res.length+' fotos · página '+(fotCalPag+1)+' de '+pags;
+$('#fotCalAnt').disabled=fotCalPag===0;$('#fotCalSig').disabled=fotCalPag>=pags-1;
+$('#fotCalBorrado').hidden=!borrable||!res.length;fotCalBotones();
+}
+function fotCalBotones(){var n=Object.keys(fotCalSel).length,b=$('#fotCalEliminar');b.textContent='Eliminar seleccionadas ('+n+')';b.disabled=!n;}
+function fotCalMarcarPagina(){
+[].forEach.call($('#fotCalRejilla').querySelectorAll('input[type=checkbox]'),function(ch){if(!ch.checked){ch.checked=true;ch.onchange();}});
+}
+/* No destruye: mueve a FOTO-BORRADAS y quita la marca de foto de la ficha */
+async function fotCalEliminar(){
+if(!esAdministrador()||fotCalActivo)return;
+var ids=Object.keys(fotCalSel);if(!ids.length)return;
+if(!tokenDriveValido()){toast('Conecta con Google Drive primero.',true);return;}
+var conFicha=ids.filter(function(id){return PI[id];});
+if(!(await confirmarApp('¿Mover '+ids.length+' fotos sin personas a FOTO-BORRADAS?'+(conFicha.length?' '+conFicha.length+' están asignadas a una ficha, que se quedará sin foto: '+fotNombres(conFicha)+'.':''))))return;
+var est=$('#fotCalEstado'),b=$('#fotCalEliminar'),ok=0,mal=0,lista=null;
+fotCalActivo=true;b.disabled=true;
+try{
+lista=await fotosListaDrive(true);
+for(var i=0;i<ids.length&&tokenDriveValido();i++){
+var id=ids[i],a=lista.archivos[id];est.textContent='Eliminando '+(i+1)+' de '+ids.length+'…';
+/* si el archivo ha cambiado desde el análisis, no se toca */
+if(!a||!fotCalRes[id]||fotCalRes[id].k!==fotCalClave(a)){mal++;continue;}
+try{
+await archivarFotoEnBorradas(a.f,id,lista.folderId,a.n);
+ok++;delete fotCalSel[id];delete fotCalRes[id];
+await fotosBorrarLocal(id);delete FOTOS_DU[id];
+try{await quitarFotoPendBorrar(id);}catch(e){}
+var p=PI[id];
+if(p){var h=new Date();p.FOTO='';p.TIENEFOTO='';p.FOTO_FECHA=h.toISOString();p.FOTO_RECON='';p.FOTO_BASE='';
+p.FechaEdicion=h.getFullYear()+'-'+String(h.getMonth()+1).padStart(2,'0')+'-'+String(h.getDate()).padStart(2,'0');
+await sPersonas([id]);}
+}catch(e){mal++;console.warn('No se pudo eliminar '+id,e);}
+}
+lista=await fotosListaDrive(true);
+est.textContent='Movidas a FOTO-BORRADAS: '+ok+(mal?' · sin mover: '+mal:'');
+}catch(e){est.textContent='No se ha podido eliminar: '+(e&&e.message?e.message:e);}
+finally{fotCalActivo=false;fotCalGuardar();if(lista)fotCalPintar(lista);fotCalBotones();}
 }

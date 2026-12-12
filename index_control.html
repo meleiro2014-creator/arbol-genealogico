@@ -375,6 +375,29 @@ html[data-tema="relieve"] .ef-btn.ghost:hover{color:var(--accent)}
 #vistaUsu .usu-acciones{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 #vistaUsu .usu-lista{max-height:60vh;overflow:auto}
 </style>
+<style id="estilosAbeja">
+/* Abeja de las barras de progreso (igual que en index.html) */
+.pb-bee{position:absolute;top:-16px;left:0;width:26px;height:18px;pointer-events:none;transform:translateX(-50%);transition:left .25s linear;animation:pbBeeEses 1.2s ease-in-out infinite}
+/* Barra indeterminada: la abeja va y viene de extremo a extremo de la barra dibujando eses
+   (sube y baja mientras avanza), se inclina siguiendo la curva y se da la vuelta al llegar. */
+.pb-bee.pb-bee-indet{transition:none;animation:pbBeeEses .65s ease-in-out infinite,pbBeeIndetVuela 2.6s ease-in-out infinite}
+.pb-bee-gira,.pb-bee-ladea{transform-box:fill-box;transform-origin:50% 50%}
+.pb-bee-ladea{animation:pbBeeLadea 1.2s ease-in-out infinite;animation-delay:-.9s}
+.pb-bee-indet .pb-bee-ladea{animation-duration:.65s;animation-delay:-.4875s}
+.pb-bee-indet .pb-bee-gira{animation:pbBeeGira 2.6s step-end infinite}
+.pb-bee-ala{transform-origin:50% 90%;animation:pbBeeAleteo .16s ease-in-out infinite}
+.pb-bee-ala2{animation-delay:.03s}
+@keyframes pbBeeEses{0%,100%{transform:translateX(-50%) translateY(-8px)}50%{transform:translateX(-50%) translateY(2px)}}
+@keyframes pbBeeLadea{0%,100%{transform:rotate(14deg)}50%{transform:rotate(-14deg)}}
+@keyframes pbBeeGira{0%{transform:scaleX(1)}50%{transform:scaleX(-1)}100%{transform:scaleX(-1)}}
+@keyframes pbBeeIndetVuela{0%{left:13px}50%{left:calc(100% - 13px)}100%{left:13px}}
+@keyframes pbBeeAleteo{0%,100%{transform:scaleY(1)}50%{transform:scaleY(.32)}}
+@media (prefers-reduced-motion:reduce){.pb-bee,.pb-bee.pb-bee-indet,.pb-bee-ala,.pb-bee-ladea,.pb-bee-gira{animation:none}.pb-bee.pb-bee-indet{left:50%}}
+#pbBeeVuelo{position:fixed;height:0;z-index:10001;pointer-events:none}
+[data-pb-suprimida]{visibility:hidden!important}
+body.pb-activa .ab-svg{visibility:hidden}
+@media print{#pbBeeVuelo{display:none!important}}
+</style>
 <style id="estilosMotores">
 /* Motores (paso 7g) */
 #vistaMot .mot-card{background:var(--card);border:2px solid var(--border);border-radius:18px;padding:18px;max-width:860px;margin:0 auto 16px}
@@ -440,6 +463,7 @@ html[data-tema="relieve"] .ef-btn.ghost:hover{color:var(--accent)}
   <h2 id="bloqueoTit">Comprobando tu perfil…</h2>
   <p id="bloqueoTxt"></p>
   <button class="btn" type="button" id="bloqueoBtn" onclick="conectarManual()" hidden>Conectar con Google</button>
+  <button class="btn sec" type="button" id="bloqueoSinBtn" onclick="seguirSinConectar()" hidden>Seguir sin conectar</button>
 </div>
 
 <main id="panel" hidden>
@@ -699,7 +723,7 @@ html[data-tema="relieve"] .ef-btn.ghost:hover{color:var(--accent)}
   <nav class="migas"><a href="#" onclick="cerrar();return false">Control</a> › <span>Gestor de fotos</span></nav>
   <div class="inf-estado" id="fotEstado" role="status" aria-live="polite" hidden></div>
   <div id="fotCont" hidden>
-    <div class="fot-barra"><button type="button" class="btn" id="fotTabBib" aria-pressed="true" onclick="fotPestana(false)">Biblioteca</button><button type="button" class="btn" id="fotTabEd" aria-pressed="false" onclick="fotPestana(true)">Editar con IA</button><button type="button" class="btn" id="fotTabImp" aria-pressed="false" onclick="fotPestana('imp')" hidden>Importar / actualizar</button><button type="button" class="btn" id="fotTabDiag" aria-pressed="false" onclick="fotPestana('diag')">Sin persona y diagnóstico</button></div>
+    <div class="fot-barra"><button type="button" class="btn" id="fotTabBib" aria-pressed="true" onclick="fotPestana(false)">Biblioteca</button><button type="button" class="btn" id="fotTabEd" aria-pressed="false" onclick="fotPestana(true)">Editar con IA</button><button type="button" class="btn" id="fotTabImp" aria-pressed="false" onclick="fotPestana('imp')" hidden>Importar / actualizar</button><button type="button" class="btn" id="fotTabDiag" aria-pressed="false" onclick="fotPestana('diag')">Sin persona y diagnóstico</button><button type="button" class="btn" id="fotTabCal" aria-pressed="false" onclick="fotPestana('cal')">Calidad</button></div>
     <div id="fotBiblio">
     <div class="fot-barra"><input type="search" id="fotBuscar" placeholder="Buscar por nombre o ID" aria-label="Buscar foto" oninput="fotPag=0;fotPintar()">
     <select id="fotFiltro" aria-label="Filtrar fotos" onchange="fotPag=0;fotPintar()"><option value="todas" data-t="Todas">Todas</option><option value="sinmarca" data-t="Ficha sin marcar «Tiene foto»">Ficha sin marcar «Tiene foto»</option><option value="recon" data-t="Reconstruidas">Reconstruidas</option><option value="pesada" data-t="Pesadas (más de 250 KB)">Pesadas (más de 250 KB)</option><option value="huerfana" data-t="Sin persona">Sin persona</option></select>
@@ -724,6 +748,16 @@ html[data-tema="relieve"] .ef-btn.ghost:hover{color:var(--accent)}
       <button type="button" class="btn" onclick="fotCopia(true)">Descargar en ZIP (todas)</button>
       <button type="button" class="btn" id="fotCopiaCancelar" onclick="fotCopiaCancelar=true" hidden>Cancelar</button></div>
       <p id="fotCopiaProg" role="status" aria-live="polite"></p>
+    </div>
+    <div id="fotCal" hidden>
+      <p>Todas las fotos se miden igual: cuadrada, cabeza entera, con margen y no demasiado ampliada, y fondo homogéneo. Los avisos son orientativos.</p>
+      <div class="fot-barra"><button type="button" class="btn" id="fotCalBtn" onclick="fotCalIniciar()">Analizar fotos</button><button type="button" class="btn" id="fotCalParar" onclick="fotCalParar=true" hidden>Parar</button>
+      <select id="fotCalFiltro" aria-label="Problema" onchange="fotCalPag=0;fotCalSel={};fotCalPintar()"><option value="todas"></option><option value="cuadrada"></option><option value="cortado"></option><option value="borde"></option><option value="ampliado"></option><option value="fondo"></option><option value="dudosa"></option><option value="sinpersona"></option></select></div>
+      <div class="pb" id="fotCalBarra" style="display:none"><div class="pf"></div></div>
+      <p id="fotCalEstado" role="status" aria-live="polite"></p>
+      <div class="fot-barra" id="fotCalBorrado" hidden><button type="button" class="btn" onclick="fotCalMarcarPagina()">Marcar esta página</button><button type="button" class="btn" id="fotCalEliminar" onclick="fotCalEliminar()" disabled>Eliminar seleccionadas (0)</button></div>
+      <div id="fotCalRejilla" class="fot-rejilla"></div>
+      <div class="fot-barra"><button type="button" class="btn" id="fotCalAnt" onclick="fotCalPag--;fotCalPintar()">Anterior</button><span id="fotCalPagina"></span><button type="button" class="btn" id="fotCalSig" onclick="fotCalPag++;fotCalPintar()">Siguiente</button></div>
     </div>
     <div id="fotDiag" hidden><div id="fotDiagEstado" role="status"></div><div id="fotDiagMarcas"></div><div class="fot-barra"><button type="button" class="btn" id="fotReducirBtn" onclick="fotReducirPesadas()" hidden>Reducir fotos de más de 250 KB</button>
       <button type="button" class="btn" onclick="fotSinConexion()">Descargar para usar sin conexión</button>
@@ -1103,14 +1137,23 @@ function procesarFotosPendientesBorrar(){}
 function sincronizarManualHTMLADrive(){}
 
 var $=function(s){return document.querySelector(s)};
-var T0=Date.now(),reconEstado='no intentada (página abierta directamente, no desde el Libro)',reconMs=null,llegoDesdeLibro=false;
+var T0=Date.now(),reconEstado='no intentada (página abierta directamente, no desde el Libro)',llegoDesdeLibro=false,pedirConexion=false,errorConexion='';
 var NOMBRES_PERFIL={administrador:'Archivero',colaborador:'Cronista',amigo:'Allegado',lector:'Guardián'};
 
 function perfilActual(){var t=null;try{t=tipoUsuarioActual();}catch(e){}return t;}
 
 function evaluarPerfil(){
   var t=perfilActual(),panel=$('#panel'),blq=$('#bloqueo'),chip=$('#perfilChip');
-  if(t==='administrador'||t==='colaborador'){
+  if(tokenDriveValido()){pedirConexion=false;errorConexion='';}
+  $('#bloqueoSinBtn').hidden=true;
+  if(pedirConexion&&t!=='lector'&&t!=='amigo'){
+    /* Se venía conectado desde el Libro y la sesión no ha llegado: la pantalla de conexión se queda hasta que la persona decida. */
+    panel.hidden=true;blq.hidden=false;chip.hidden=true;
+    $('#bloqueoTit').textContent='Conecta con Google';
+    $('#bloqueoTxt').textContent=errorConexion||'La sesión del Libro no ha llegado al panel. Pulsa «Conectar con Google» y completa el acceso en la ventana que se abre.';
+    $('#bloqueoBtn').hidden=false;
+    $('#bloqueoSinBtn').hidden=!t;
+  }else if(t==='administrador'||t==='colaborador'){
     blq.hidden=true;panel.hidden=!($('#vista').hidden&&$('#vistaInf').hidden&&$('#vistaCam').hidden&&$('#vistaGes').hidden&&$('#vistaArb').hidden&&$('#vistaExp').hidden&&$('#vistaIge').hidden&&$('#vistaUsu').hidden&&$('#vistaMot').hidden&&$('#vistaInv').hidden&&$('#vistaFot').hidden);
     chip.hidden=false;chip.textContent='Perfil: '+NOMBRES_PERFIL[t];
     var adm=t==='administrador';
@@ -1122,7 +1165,7 @@ function evaluarPerfil(){
     panel.hidden=true;$('#vistaInf').hidden=true;$('#vistaCam').hidden=true;$('#vCam').classList.remove('active');blq.hidden=false;chip.hidden=true;
     var conectado=tokenDriveValido();
     $('#bloqueoTit').textContent=conectado?'Comprobando tu perfil…':'Falta saber quién eres';
-    $('#bloqueoTxt').textContent=conectado?'Un momento, se está confirmando tu cuenta de Google.':'Este panel es para Cronistas y Archiveros. Conecta con Google para comprobar tu perfil.';
+    $('#bloqueoTxt').textContent=conectado?'Un momento, se está confirmando tu cuenta de Google.':(errorConexion||'Este panel es para Cronistas y Archiveros. Conecta con Google para comprobar tu perfil.');
     $('#bloqueoBtn').hidden=conectado;
   }
   pintarDiagnostico();
@@ -1143,7 +1186,7 @@ function pintarDiagnostico(){
   $('#dCuenta').textContent=id&&id.email?id.email:'sin identificar';
   var vivo=tokenDriveValido();
   $('#dSesion').textContent=vivo?'viva, caduca en '+Math.max(0,Math.round((driveTokenExpira-Date.now())/60000))+' min':'no conectada';
-  $('#dRecon').textContent=reconEstado+(reconMs!=null?' ('+reconMs+' ms)':'');
+  $('#dRecon').textContent=reconEstado;
   $('#dMem').textContent=arbolInfo?memoriaTexto():memoriaTexto();
   $('#dInf').textContent=typeof INFORMES_VERSION!=='undefined'?('informes.js '+INFORMES_VERSION+' · '+(window.jspdf&&window.html2canvas?'PDF disponible':'PDF no disponible (queda «Imprimir»)')):(informesCargando?'cargando…':'no cargados (se cargan al abrir su mosaico)');
   $('#dCam').textContent=(typeof CAMBIOS_VERSION!=='undefined'?'cambios.js '+CAMBIOS_VERSION:(camCargando?'cargando…':'pantalla no cargada'))+' · '+(cifraCambiosLeida?CAMBIOS_CACHE.filter(function(c){return c.estado==='pendiente';}).length+' pendientes en Drive':cifraCambiosEstado);
@@ -1171,27 +1214,13 @@ function conectarManual(){
   if(tokenDriveValido())return;
   try{desactivarModoManualDrive();}catch(e){}
   $('#driveTxt').textContent='Conectando…';
+  errorConexion='';
   conectarGoogleDrive().then(function(){actualizarDriveStatusPill();leerCifraCambios();leerCifraArbol();}).catch(function(err){
-    toast('No se pudo conectar: '+(err&&err.message?err.message:err),true);actualizarDriveStatusPill();});
+    var m='No se pudo conectar: '+(err&&err.message?err.message:err);
+    errorConexion=m+'. Vuelve a pulsar «Conectar con Google».';
+    toast(m,true);actualizarDriveStatusPill();});
 }
-
-/* Reconexión silenciosa al llegar desde el Libro (opción a de §3.2.1): solo si la persona venía de pulsar «Control». */
-function reconexionSilenciosa(){
-  var t1=Date.now();reconEstado='intentando…';pintarDiagnostico();
-  var espera=setInterval(function(){
-    if(window.google&&google.accounts&&google.accounts.oauth2){
-      clearInterval(espera);
-      conectarGoogleDrive(true).then(function(){
-        reconMs=Date.now()-t1;reconEstado='✅ conseguida sin ventana';actualizarDriveStatusPill();leerCifraCambios();leerCifraArbol();
-      }).catch(function(err){
-        reconMs=Date.now()-t1;reconEstado='❌ no se pudo: '+(err&&err.message?err.message:err)+'. Usa «Conectar con Google».';actualizarDriveStatusPill();
-      });
-    }else if(Date.now()-t1>8000){
-      clearInterval(espera);reconMs=Date.now()-t1;reconEstado='❌ Google Identity Services no cargó (¿sin conexión?)';pintarDiagnostico();
-    }
-  },200);
-}
-
+function seguirSinConectar(){pedirConexion=false;errorConexion='';actualizarDriveStatusPill();}
 
 /* ===== Árbol local (paso 5b-1) =====
    Las herramientas que lo necesiten llaman a cargarArbolControl(): lee la base local del Libro (IndexedDB) igual que index.html
@@ -1224,6 +1253,133 @@ function cargarArbolControl(desdeBoton){
 }
 
 function volverAlLibro(){location.href='index.html';}
+
+function pbBeeVisible(el){
+var cs=getComputedStyle(el);
+if(cs.display==='none'||cs.visibility==='hidden')return false;
+if(cs.position==='fixed'){
+var p=el.parentElement;
+while(p){var pcs=getComputedStyle(p);if(pcs.display==='none'||pcs.visibility==='hidden')return false;p=p.parentElement;}
+return true;
+}
+return !!el.offsetParent;
+}
+var pbBeeIdSeq=0;
+function pbBeeSvg(){
+var s=document.createElementNS('http://www.w3.org/2000/svg','svg');
+s.setAttribute('viewBox','0 0 32 22');s.setAttribute('class','pb-bee');s.setAttribute('aria-hidden','true');
+var cid='pbBeeClip'+(++pbBeeIdSeq);
+/* Cuerpo ovalado con rayas negras recortadas (clip-path) para que se
+   reconozca como abeja incluso a tamaño pequeño, más cabeza, antenas,
+   aguijón y dos alas semitransparentes. */
+s.innerHTML=
+'<defs><clipPath id="'+cid+'"><ellipse cx="14" cy="13" rx="9" ry="6"/></clipPath></defs>'+
+'<g class="pb-bee-gira"><g class="pb-bee-ladea">'+
+'<ellipse class="pb-bee-ala pb-bee-ala1" cx="9" cy="5" rx="5.5" ry="3.2" fill="#fff" opacity=".9"/>'+
+'<ellipse class="pb-bee-ala pb-bee-ala2" cx="18" cy="5" rx="5.5" ry="3.2" fill="#fff" opacity=".9"/>'+
+'<path d="M5 13 L1 10 L1 16 Z" fill="#3D2C1E"/>'+
+'<g clip-path="url(#'+cid+')">'+
+'<ellipse cx="14" cy="13" rx="9" ry="6" fill="#F2B705"/>'+
+'<rect x="6" y="6" width="3" height="14" fill="#20140c"/>'+
+'<rect x="12.5" y="6" width="3" height="14" fill="#20140c"/>'+
+'<rect x="19" y="6" width="3" height="14" fill="#20140c"/>'+
+'</g>'+
+'<ellipse cx="14" cy="13" rx="9" ry="6" fill="none" stroke="#20140c" stroke-width=".6"/>'+
+'<circle cx="24.5" cy="11.5" r="3.4" fill="#20140c"/>'+
+'<line x1="25.5" y1="8.7" x2="28" y2="5.5" stroke="#20140c" stroke-width="1" stroke-linecap="round"/>'+
+'<line x1="26.5" y1="9.3" x2="30" y2="8" stroke="#20140c" stroke-width="1" stroke-linecap="round"/>'+
+'<circle cx="25.6" cy="11.5" r="0.9" fill="#fff"/>'+
+'</g></g>';
+return s;
+}
+/* ===== UNA SOLA ABEJA para todas las barras de progreso =====
+   La abeja vive en <body> (no dentro de cada barra): así ninguna ventana la recorta ni
+   desaparece cuando una operación redibuja su zona. Sigue a la barra principal que se ve.
+   Las barras genéricas (red y carga del árbol) se apartan si hay otra más concreta. */
+var PB_ORDEN=['progresoAccionWrap','driveOpProgresoWrap','subirCopiaProgresoWrap','progresoCrearPersonaWrap'];
+function pbRango(b){
+if(b.closest('#globalTrabajoWrap'))return 100;
+if(b.id==='pbInicio')return 90;
+for(var i=0;i<PB_ORDEN.length;i++){if(b.closest('#'+PB_ORDEN[i]))return i;}
+return 50;
+}
+/* A la vista de verdad: en pantalla y sin una ventana o cabecera tapándola. */
+function pbALaVista(b){
+if(!pbBeeVisible(b))return null;
+var r=b.getBoundingClientRect();
+if(r.width<20)return null;
+var t=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+return t&&b.contains(t)?r:null;
+}
+function pbSuprimir(b,si){
+var els=b.id==='pbInicio'?[b,document.getElementById('pbInicioTxt')]:[b.closest('#globalTrabajoWrap')];
+els.forEach(function(e){if(!e)return;if(si)e.setAttribute('data-pb-suprimida','');else e.removeAttribute('data-pb-suprimida');});
+}
+function sincronizarAbejasProgreso(){
+var barras=Array.prototype.slice.call(document.querySelectorAll('.pb'));
+barras.sort(function(a,b){return pbRango(a)-pbRango(b);});
+barras.forEach(function(b){if(pbRango(b)>=90)pbSuprimir(b,false);});
+var elegida=null,rect=null,activas=false;
+barras.forEach(function(b){
+if(!pbBeeVisible(b))return;
+activas=true;
+if(elegida){if(pbRango(b)>=90)pbSuprimir(b,true);return;}
+var r=pbALaVista(b);if(r){elegida=b;rect=r;}
+});
+var vuelo=document.getElementById('pbBeeVuelo');
+if(!vuelo){
+if(!elegida)return activas;
+vuelo=document.createElement('div');vuelo.id='pbBeeVuelo';vuelo.setAttribute('aria-hidden','true');
+vuelo.appendChild(pbBeeSvg());document.body.appendChild(vuelo);
+}
+document.body.classList.toggle('pb-activa',!!elegida);
+if(!elegida){vuelo.style.display='none';return activas;}
+vuelo.style.display='block';
+vuelo.style.left=rect.left+'px';vuelo.style.top=rect.top+'px';vuelo.style.width=rect.width+'px';
+var abeja=vuelo.firstChild,relleno=elegida.querySelector('.pf');
+if(relleno&&relleno.classList.contains('indet')){abeja.classList.add('pb-bee-indet');abeja.style.left='';}
+else{
+abeja.classList.remove('pb-bee-indet');
+var pct=relleno?parseFloat(relleno.style.width)||0:0;
+abeja.style.left=Math.max(13,Math.min(rect.width-13,rect.width*pct/100))+'px';
+}
+return activas;
+}
+(function(){
+var pendiente=false;
+/* Mientras haya alguna barra, se revisa en cada fotograma (la página puede desplazarse). */
+function paso(){pendiente=false;if(sincronizarAbejasProgreso())programar();}
+function programar(){if(pendiente)return;pendiente=true;requestAnimationFrame(paso);}
+function arrancar(){
+programar();
+new MutationObserver(programar).observe(document.body,{attributes:true,attributeFilter:['style','class','hidden'],subtree:true,childList:true});
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',arrancar);else arrancar();
+})();
+
+/* ===== Traspaso de la sesión de Drive entre el Libro y Control (misma pestaña) =====
+   Cada página borra el token al salir. Antes de borrarlo se deja en sessionStorage para la otra
+   página, que lo recoge una sola vez (máximo 2 minutos). Sin ventanas de Google. */
+function guardarTraspasoDrive(){
+try{if(tokenDriveValido())sessionStorage.setItem('libro_traspasoDrive',JSON.stringify({de:'control',t:Date.now(),token:driveAccessToken,expira:driveTokenExpira,raiz:driveRootFolderId||null}));}catch(e){}
+}
+function recogerTraspasoDrive(){
+try{
+var x=JSON.parse(sessionStorage.getItem('libro_traspasoDrive')||'null');
+sessionStorage.removeItem('libro_traspasoDrive');
+if(!x||x.de==='control'||Date.now()-x.t>120000||!x.token||x.expira-Date.now()<30000)return false;
+driveAccessToken=x.token;driveTokenExpira=x.expira;
+if(x.raiz&&!driveRootFolderId)driveRootFolderId=x.raiz;
+return tokenDriveValido();
+}catch(e){return false;}
+}
+function aplicarTraspasoDrive(){
+  if(!recogerTraspasoDrive())return false;
+  reconEstado='✅ sesión recibida del Libro';
+  actualizarDriveStatusPill();leerCifraCambios();leerCifraArbol();
+  return true;
+}
+window.addEventListener('pageshow',function(e){if(e.persisted)aplicarTraspasoDrive();});
 
 /* ===== Informes y pósters (paso 5b-2) =====
    Al abrir el mosaico se cargan, una sola vez por visita: informes.js (obligatorio), el árbol (cargarArbolControl)
@@ -1874,7 +2030,7 @@ function abrirFotos(){
   if(fotListo){est.hidden=true;c.hidden=false;fotCargar(false);return;}
   if(fotCargando)return;
   fotCargando=true;c.hidden=true;est.hidden=false;est.textContent='Preparando el Gestor de fotos…';
-  Promise.all([cargarScriptControl('cambios.js?v='+APP_VERSION),cargarScriptControl('fotos.js?v='+APP_VERSION),cargarArbolControl()]).then(function(){
+  Promise.all([cargarScriptControl('cambios.js?v='+APP_VERSION),cargarScriptControl('fotos.js?v='+APP_VERSION+'-calidad'),cargarArbolControl()]).then(function(){
     fotCargando=false;fotListo=true;if(!camListo){camListo=true;engancharConfirmApp();}pintarDiagnostico();
     if($('#vistaFot').hidden)return;
     est.hidden=true;c.hidden=false;fotCargar(false);
@@ -1923,7 +2079,7 @@ $('#tema').onchange=function(){var n=this.value;if(n==='clasico')document.docume
 (function arrancar(){
   /* Igual que index.html: nunca se reutiliza un token guardado de otra vez; sí se recuerdan identidad y perfil. */
   borrarSoloTokenDrive();
-  ['pagehide','beforeunload'].forEach(function(ev){window.addEventListener(ev,function(){try{if(tokenDriveValido())sessionStorage.setItem('libro_volverConectado',String(Date.now()));}catch(e){}borrarSoloTokenDrive();});});
+  ['pagehide','beforeunload'].forEach(function(ev){window.addEventListener(ev,function(){try{if(tokenDriveValido())sessionStorage.setItem('libro_volverConectado',String(Date.now()));}catch(e){}guardarTraspasoDrive();borrarSoloTokenDrive();});});
   restaurarIdentidadRecordada();restaurarUsuariosCacheLocal();
   try{
     var f=sessionStorage.getItem('libro_irControl');sessionStorage.removeItem('libro_irControl');
@@ -1937,7 +2093,8 @@ $('#tema').onchange=function(){var n=this.value;if(n==='clasico')document.docume
     if(!esAdministrador())return;
     return leerValorCFG('driveRootFolderId').then(function(v){if(v)driveRootFolderId=v;});
   }).catch(function(e){$('#dBase').textContent='no accesible: '+(e&&e.message?e.message:e);});
-  if(llegoDesdeLibro)reconexionSilenciosa();
+  /* Sin conexiones automáticas: Google abre una ventana incluso en modo «silencioso» y, sin un toque de la persona, se cierra al instante o el navegador la bloquea. */
+  if(!aplicarTraspasoDrive()&&llegoDesdeLibro){pedirConexion=true;reconEstado='sesión no recibida del Libro: se pide conectar';actualizarDriveStatusPill();}
   setInterval(function(){if(!$('#panel').hidden)pintarDiagnostico();},30000);
 })();
 </script>
