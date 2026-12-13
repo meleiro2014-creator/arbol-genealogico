@@ -1,0 +1,497 @@
+# El Libro de los Ancestros · Guía técnica
+
+**Para cualquier IA (y para su dueño) antes de analizar una incidencia, modificar o mejorar el programa.**
+Objetivo de esta guía: que la IA llegue a la función correcta en 2 o 3 búsquedas, sin leer miles de líneas y sin hacer perder mensajes al usuario.
+
+| Dato | Valor |
+|---|---|
+| Edición de la guía | **6** (13-12-2026) |
+| Verificado leyendo código en esta edición | `nucleo.js` 2026.12.12.22 (2.747 líneas), `fotos.js` 2026.12.13.2, `index_control.html` APP_VERSION 2026.12.12.22 (rediseño nuevo, ≈2.150 líneas: sintaxis, IDs, ganchos y cargadores revisados) |
+| Heredado de la edición 1 sin re-verificar | `index.html`, `index_linajes.html`, `sw.js`, resto de módulos `.js`, Anexo A |
+| Publicado | `fotos.js` 2026.12.13.1 (reducción a 1200 px y fondo crema; ver §9) |
+| Cambio preparado y **sin publicar** | `nucleo.js`, `index_control.html`, `cambios.js`, `gestor.js` y `ayudaia.js` 2026.12.13.3 e `idsreservados.js` (mosaico «IDs reservados», errores anotados en el registro de cambios, mosaicos dorados del Archivero, descarga de la guía; ver §1), `fotos.js` 2026.12.13.2 (panel «Recuperar originales de FOTO-BORRADAS»; ver §1 y §5.3), `ayudaia.js` 2026.12.13.1 (mosaico «Ayuda técnica (IA)»), `index_control.html` rediseñado con ese mosaico, esta guía y `5-INDICE_SIMBOLOS.md` regenerado |
+| Archivos compañeros | `5-INDICE_SIMBOLOS.md` (índice generado: función → archivo:línea), `indice.py`, `comprobar.py`. **Los lee el mosaico «Ayuda técnica (IA)»: deben estar publicados junto a `index_control.html`** (ver §1) |
+
+**Marcas de fiabilidad.** ✔ = verificado en el código en la edición indicada. ◻ = heredado de la edición 1, no re-verificado. ⚠ = hueco o hipótesis: tratarlo como pregunta abierta, no como hecho.
+
+---
+
+## 0. Protocolo de trabajo (obligatorio, en este orden)
+
+1. **Traducir la petición a lo que se ve en pantalla.** El usuario habla con las etiquetas de la interfaz («Reducir fotos de más de 250 KB», «Vestir de época»). Buscar esa etiqueta literal en §2 o con `grep -n "texto" archivo`. Es el camino más rápido al código.
+2. **Mirar §1 (síntoma → dónde).** Indica qué archivos hacen falta. **Pedir al usuario solo esos**, no el repositorio entero.
+3. **Localizar antes de leer.** Con el archivo subido: `grep -n "function NOMBRE" archivo` o consultar `5-INDICE_SIMBOLOS.md`. Luego leer solo la función y sus ~30 líneas vecinas (`sed -n 'A,Bp'`). Pedir el archivo completo solo si hay duda de versión o la función depende de otra no localizada.
+4. **Buscar copias.** Si la función está en el Anexo A, hay otra copia en `index.html` (o en un módulo): revisar las dos.
+5. **No afirmar lo que no se ha leído.** Si no se ha abierto la función, decir «no lo sé aún; está probablemente en X» y no describir su comportamiento. (Error cometido el 13-12-2026: se describió un botón por su nombre sin leer su código.)
+6. **Decir qué se va a tocar y qué puede verse afectado** (§10) antes de editar.
+7. **Después de editar:** `python3 comprobar.py archivos…`, subir la versión del módulo (§8), entregar el archivo completo e indicar qué publicar junto.
+8. **Regla de aprendizaje de la guía.** Si encontrar algo costó más de 3 búsquedas, o la guía no lo mencionaba, **añadir la fila que faltaba** a §1, §2 o §3 en esa misma entrega y subir la edición. La guía se mejora con cada incidencia, no en bloque.
+
+> Lección de origen: el prompt de Gemini se buscó en `index_control.html`, luego en `fotos.js` y por fin en `nucleo.js`, porque la edición 1 decía «`nucleo.js`: fotos» sin mencionar que ahí vive todo el constructor del prompt (`GEM_*`). Tres mensajes perdidos. Esta edición lo corrige en §2 y §3.
+
+---
+
+## 1. Síntoma → dónde mirar
+
+Columna **Subir** = los únicos archivos que el usuario debe aportar para ese caso.
+
+| Si pasa… | Mirar primero | Cómo se distingue / trampa | Subir |
+|---|---|---|---|
+| **No se ve una foto, o tarda** | `fotoDe(id)` → `urlFoto(id)` (nucleo.js) | Orden ✔: almacén local (si no está `obsoleta`) → Drive (solo con token válido y sin `pendiente`) → local otra vez → `p.FOTO` (data URL) → `null`. **Los errores de Drive se tragan sin avisar** (`catch(e){}`), así que «no hay foto» y «falló la red» se ven igual. Mirar consola y `fotosResumen()`. La lista de Drive se cachea 30 min (`FOTOS_LISTA_VIGENCIA_MS`): botón «Actualizar lista». | nucleo.js |
+| **Una foto nueva no llega a Drive** | `fotosSubirUna(id)` y `fotosProcesarSalida()` | La foto queda con `pendiente:true` en `GenealogiaFotos/meta`; cada fallo suma `intentos` y guarda `error` (200 caracteres). Un `sesion_caducada` corta toda la bandeja. | nucleo.js |
+| **«Se perdió la sesión de Google» a mitad de un proceso** | `tokenDriveValido()` (margen de 30 s), `descargarFotoDriveRobusta()` | Los procesos largos de fotos comprueban el token en cada vuelta y paran. `descargarFotoDriveRobusta` **lanza objetos** `{pausa}`, `{red}` o `{descarga}`, **no `Error`**: no tienen `.message`. Los avisos «con error: N» no dicen el motivo. | nucleo.js, fotos.js |
+| **Descargas de fotos fallan por cuota o 429/403** | `descargarFotoDriveRobusta` | ✔ Reintentos: red 3; 401 2 (luego pausa); 429 y 5xx hasta 4 con espera 1,5 s × n; 403 hasta 2. Lo que no está verificado es qué ocurre con «cuota de almacenamiento llena» al **subir** (`subirArchivoDriveVerificado`, no leída) ⚠. | nucleo.js |
+| **La IA cambia la ropa / uniforme** | Casilla «Vestir de época» (`#gem-vestir`) → `gemEstado(id).vestir`, **por defecto `true`** ✔ | Con `true` el prompt manda vestir con ropa de época y la IA sustituye el uniforme. Con `false` el prompt dice «conservar exactamente la ropa». Texto en `gemConstruirPrompt(id)`. | nucleo.js |
+| **El prompt de Gemini no dice lo que quiero** | `gemConstruirPrompt(id)` (foto) y `gemConstruirPromptHistorico(...)` (retrato histórico) | Las opciones por defecto están en `gemEstado()`; la botonera en `gemPanelHtml()`; `gemActualizar()` copia la interfaz al estado. Se pinta en `#fotPrompt` desde `fotos.js` (llama a `gemPanelHtml`). | nucleo.js |
+| **Foto reducida: pierde fondo crema, queda pequeña o pixelada al imprimir** | `fotReducir(blob)` (fotos.js) | ✔ La usan **tres flujos**: «Sustituir» (`fotProponer`), subida por lotes (`fotSubirLote`) y «Reducir fotos de más de 250 KB». Tocarla cambia los tres. Constantes en §9. | fotos.js |
+| **Quiero dar a la IA la guía y los archivos para un arreglo** | Mosaico «Ayuda técnica (IA)» en Control → `abrirAyudaIA()` (index_control.html) → `ayudaia.js` | ✔ Arma un ZIP con `LEEME_PARA_LA_IA.md` (lo genera al vuelo), `4-GUIA_TECNICA.md`, `5-INDICE_SIMBOLOS.md` y los archivos del caso elegido. Lee los archivos **publicados** (fetch con `?v=` aleatorio): da lo que hay en la web, no lo que hay en el ordenador. La lista de casos `IA_CASOS` sale de esta tabla §1: **al añadir o cambiar una fila de §1, revisar `IA_CASOS`**. | ayudaia.js |
+| **Recuperar originales de `FOTO-BORRADAS` (por día y hora)** | `fotRecPanel()`, `fotRecBuscar()`, `fotRecEjecutar()` (fotos.js) y `archivarFotoEnBorradas()` (nucleo.js:2731), `fotDevolverOriginales()` (botón «Devolver originales de ese día» de la página) | ✔ Al archivar, el archivo se renombra `AAAA-MM-DD_<ID>.jpg` y se le ponen propiedades de Drive `origenPersonaId`, `borradaEl` (ISO exacto), `borradaPor`, `nombreOriginal`. Se busca por `borradaEl`, no por el nombre. Si una persona tiene varios en la franja, se toma el de mayor tamaño. No mueve nada de `FOTO-BORRADAS`. | fotos.js |
+| **Sustituir una foto no deja el original en `FOTO-BORRADAS`** | `fotSustituir()` | ✔ Solo el Archivero archiva el original; un Cronista pisa el contenido. | fotos.js |
+| **«Reducir fotos pesadas» no toca algunas** | `fotReducirPesadas()` | ✔ Salta las que: no pasan de 250 KB (`FOT_PESADA`), no tienen persona en `PI`, están `pendiente`, o ganarían menos del 10 % (cuentan como «sin ganancia»). Original → `FOTO-BORRADAS` (`archivarPrevia:true`). | fotos.js |
+| **Copia en carpeta/ZIP incompleta** | `fotCopia(enZip)` | ✔ 4 descargas en paralelo; ZIP en partes de ≈200 MB (`FOT_ZIP_MAX`); «Copia incompleta» si hay errores o pausa; guarda `fotUltimaCopia` en localStorage solo si fue completa. | fotos.js |
+| **«Descargar para usar sin conexión» no baja todo** | `fotSinConexion()` | ✔ Tope **2.000 fotos o 150 MB** (`FOT_CACHE_N`, `FOT_CACHE_BYTES`). Con 5.000 fotos **nunca cabrán todas**. | fotos.js |
+| **El análisis de calidad no arranca** | `fotCalIniciar()`, `fotCargarDetector()` | ✔ Carga MediaPipe desde jsDelivr y los modelos desde `storage.googleapis.com`: sin esa red no funciona. Criterios en `FOT_CRIT` (cuadrada ±2 %, margen 8 %, cabeza ≤65 %, etc.). | fotos.js |
+| **Un cambio no aparece en otra pestaña** | `datosAvisarOtrasPaginas(ids,todo)` | ✔ `sPersonas` avisa con los ids; `sAll` con «todo». BroadcastChannel `ancestros-datos`. Solo escuchan las páginas que lo piden. | nucleo.js |
+| **Tras guardar, hermanos/hijos no cuadran** | `bIdx(D)` | ✔ Rehace `PI`, `HD`, `HERM_PM`. Hay que llamarla tras cambiar `PADRE`, `MADRE`, `M1…M6`. | nucleo.js |
+| **Datos locales incompletos tras cerrar durante un guardado masivo** | `sAll(d)` | ✔ **No es atómico**: primero `clear()` en una transacción y luego lotes de 2.000 en transacciones separadas. Un cierre a medias deja el almacén local parcial. Recuperar desde `backup-arbol.json` de Drive o copia local. | nucleo.js |
+| **Un booleano guardado vuelve como texto** | `lAll()` | ✔ Fuerza a `String` una lista fija de campos (`FALLECIDO`, `FOTO_RECON`, `REVISADA`…). `'false'` es verdadero en JS: comparar contra el texto exacto (`isAl()` ya contempla varias formas). | nucleo.js |
+| **Alguien ve de más o de menos** | `puedeVerPersona(id)`, `tipoUsuarioActual()` | ✔ Comprobar que `MODO_PRUEBA_ACCESO` es `false`: en `true`, cualquier cuenta de Google válida pasa aunque no esté en `usuarios.json`. | nucleo.js |
+| **No traspasa la sesión de Libro a Control** | `irAControl()`, `guardarTraspasoDrive()`, `aplicarTraspasoDrive()` / `recogerTraspasoDrive()` | ◻ Token de un solo uso, 2 min, en `sessionStorage` (`libro_traspasoDrive`). Control, si no lo recibe, pide conectar. | index.html, index_control.html, nucleo.js |
+| **Quiero reservar un tramo de IDs a un Cronista o a mí** | Mosaico «IDs reservados» → `abrirIdsReservados()` (index_control.html) → `idsreservados.js` (`idsCargar`, `idsAnadirTramo`, `idsQuitarTramo`, `idsGuardar`) | ✔ Los tramos viven en `Datos/ids-reservados.json`, campo `tramos`, junto a la lista `reservados` de IDs sueltos. `guardarIdsReservadosDrive(fileId,etag,reservados,tramos)` **conserva** los tramos leídos con `leerIdsReservadosDrive()` si no se le pasan. Escritura con `If-Match`: un 412 relee y pide repetir. ✔ `reservarIdNuevo()` (gestor.js) **prefiere un hueco del tramo de la cuenta** (`idsTramosDeEmail`) y **nunca toma un ID de un tramo ajeno** (`idEnTramoAjeno`); sin tramos se comporta como antes. ⚠ Otros caminos que asignen IDs (p. ej. `importar.js`, `importged.js`, no leídos) pueden no respetarlos todavía. | nucleo.js, idsreservados.js, gestor.js |
+| **Un cambio se queda «pendiente» al dar Conforme** | `aprobarCambio(id)`, `aprobarTodosCambios()`, `aplicarCambioALaBase(c)` (cambios.js); motivo en `motivoCambioNoAplicable(c,arr)` | ✔ Si no se puede aplicar, el motivo se **anota en el propio registro** (`c.error`, `c.errorEn`, y `actualizadoEn` para que gane al fusionar) y se ve en la tarjeta («No se pudo aplicar…»). Al aplicarse bien se borra (`limpiarErrorCambio`). Otras excepciones (red, Drive) siguen siendo solo un aviso: no se anotan en ningún registro. | cambios.js |
+| **La «Ayuda técnica» descarga el paquete sin la guía** | `iaDescargar()`, `iaLeerConAlternativas()`, `iaEstadoGuia()` (ayudaia.js) | ✔ Lee los archivos **publicados** junto a `index_control.html` con el nombre exacto; si no están, prueba nombres como `4-GUIA_TECNICA (1).md` y los guarda con el nombre bueno, avisa antes de descargar sin ellos, lo marca en `LEEME_PARA_LA_IA.md` y ofrece enlaces «Descargar la guía / el índice». Si el aviso persiste, **no están publicados con ese nombre**. | ayudaia.js |
+| **Aviso de versión en consola** | `NUCLEO_VERSION`, `APP_VERSION`, `*_VERSION` | Ver §8. Solo escribe aviso, pero indica caché mezclada. | los archivos citados |
+| **Etiquetas, Galería o reinos fallan** | Formato exacto `Rey/Reina/Dirigente de <territorio> (año-año)` y `Personaje relevante (<categoría>)` | ◻ La Galería depende de ese formato. Catálogo en nucleo.js («CATÁLOGO DE ETIQUETAS»). | index_linajes.html, nucleo.js |
+
+---
+
+## 2. De lo que se ve en pantalla a la función
+
+Buscar aquí la etiqueta que cita el usuario. Archivo de la pantalla: `index_control.html` salvo que se indique.
+
+| Texto en pantalla | id / selector | Función | Definida en |
+|---|---|---|---|
+| Mosaico «Gestor de fotos» | `data-abre="fotos"` | `abrirFotos()` → carga `cambios.js`, `fotos.js?v=APP_VERSION-calidad` | index_control.html |
+| Pestañas Biblioteca · Editar con IA · Importar / actualizar · Sin persona y diagnóstico · Calidad | `#fotTabBib`, `#fotTabEd`, `#fotTabImp`, `#fotTabDiag`, `#fotTabCal` | `fotPestana(...)` | fotos.js |
+| Filtro «Pesadas (más de 250 KB)» | `#fotFiltro` | `FOT_FILTROS.pesada` | fotos.js |
+| **Reducir fotos de más de 250 KB** | `#fotReducirBtn` (oculto hasta que hay pesadas) | `fotReducirPesadas()` + `fotReducir()` | fotos.js |
+| Descargar para usar sin conexión | — | `fotSinConexion()` | fotos.js |
+| Copiar a una carpeta · Descargar en ZIP (todas) | — | `fotCopia(false)` · `fotCopia(true)` | fotos.js |
+| Subir (fotos desde el ordenador) | `#fotImpSubir` | `fotElegir()`, `fotSubirLote()` | fotos.js |
+| Analizar fotos / filtro de problemas | `#fotCalBtn`, `#fotCalFiltro` | `fotCalIniciar()`, `fotEvaluar()`, `fotMedirFondo()` | fotos.js |
+| Eliminar seleccionadas (Calidad) | `#fotCalEliminar` | `fotCalEliminar()` | fotos.js |
+| Copiar foto · Descargar · Pegar · Restaurar original | `#fotCopiar`, `#fotBajar` | `fotCopiarFoto()`, `fotDescargar()`, `fotPegar()`, `fotRestaurar()`, `fotProponer()` (reduce y muestra antes/después) | fotos.js |
+| Recuperar originales de FOTO-BORRADAS (pestaña «Sin persona y diagnóstico», abajo) | `#fotRecup`, `#fotRecDesde`, `#fotRecHasta`, `#fotRecModo`, `#fotRecBuscar`, `#fotRecGo` (creados desde JS, no están en el HTML) | `fotRecPanel()`, `fotRecBuscar()`, `fotRecEjecutar()` | fotos.js |
+| Ayuda técnica (IA) (mosaico, solo Archivero) | `data-abre="ayudaia"`, `#vistaIA`, `#iaCaso`, `#iaTexto`, `#iaArchivos`, `#iaBajar` | `abrirAyudaIA()` (página) → `iaPintar()`, `iaDescargar()`, `iaLeame()`, `iaZip()` | index_control.html, ayudaia.js |
+| IDs reservados (mosaico, solo Archivero) | `data-abre="idsreservados"`, `#vistaIds`, `#idsCont`, `#idsPara`, `#idsDesde`, `#idsCuantos`, `#idsAnadir` | `abrirIdsReservados()` (página) → `idsCargar()`, `idsPintar()`, `idsProponerHueco()`, `idsAnadirTramo()`, `idsQuitarTramo()` | index_control.html, idsreservados.js |
+| Devolver originales de ese día (Diagnóstico) | `#fotRestBarra`, `#fotRestDia` | `fotDevolverOriginales()` → `fotRecBuscar()` | index_control.html, fotos.js |
+| **Sustituir** | `#fotSustituirBtn` | `fotSustituir()` ✔: guarda la foto local `pendiente` y la sube; **solo el Archivero** manda el original a `FOTO-BORRADAS` (`archivarPrevia:esAdministrador()`); un Cronista pisa el contenido del archivo | fotos.js |
+| Panel del prompt (Editar con IA) | `#fotPrompt`, `#gem-panel` | `gemPanelHtml(id,p)` | nucleo.js |
+| Imagen de partida (foto / retrato histórico) | `#gem-modo` | `gemActualizar(id,'modo')` | nucleo.js |
+| **Ampliar el encuadre** | `#gem-encuadre` | `e.encuadre` (defecto `true`): añade cuello, hombros, medio pecho; la cara baja al 30-35 % | nucleo.js |
+| **Acercar el encuadre** | `#gem-acercar` | `e.acercar` (defecto `false`) | nucleo.js |
+| Postura natural | `#gem-postura` | `e.postura` | nucleo.js |
+| **Vestir de época** | `#gem-vestir` | `e.vestir` (defecto **`true`**) | nucleo.js |
+| Ropa concreta / Ropa que lleva en la foto | `#gem-ropa` / `#gem-ropaactual` | `e.ropa` / `e.ropaActual` | nucleo.js |
+| Sombrero o tocado | `#gem-sombrero` | `e.sombrero` | nucleo.js |
+| Fondo (crema #FBF7F0, gris, azul, verde) · Fondo claro y del color exacto | `#gem-fondo` · `#gem-fondoclaro` | `GEM_FONDOS`, `e.fondo` (defecto `'crema'`) · `e.fondoClaro` | nucleo.js |
+| Corregir bordes y rayas | — | `e.bordes` | nucleo.js |
+| Rasgos confirmados (barba, bigote…) | — | `GEM_RASGOS`, `GEM_CHOQUE` | nucleo.js |
+| Limpiar árbol con IA (generar prompt) | `#gesBtnLimpiarIA`, `#modalPromptLimpiezaIA` | `mostrarPromptLimpiezaIA()`, `copiarPromptLimpiezaIA()` | ⚠ definición no localizada (no está en nucleo.js, fotos.js ni index_control.html: probablemente `gestor.js`) |
+
+---
+
+## 3. Mapa de archivos
+
+| Página | Para qué | Quién |
+|---|---|---|
+| `index.html` | **El Libro**: Buscar, Árbol, Ficha, Cronología, Relación, Documentos | Todos |
+| `index_control.html` | **Panel de control** (mantenimiento y administración) | Cronista y Archivero |
+| `index_linajes.html` | **Galería de Ilustres** (autónoma: no carga `nucleo.js`) | Todos |
+
+```mermaid
+flowchart LR
+  L[index.html<br>El Libro] <-->|misma pestaña| C[index_control.html<br>Control]
+  L -->|otra pestaña| G[index_linajes.html<br>Galería]
+  N[nucleo.js] --> L
+  N --> C
+  C -->|bajo demanda| M[Módulos .js]
+  L --> DB[(IndexedDB)]
+  C --> DB
+  G --> DB
+  L <--> D[(Google Drive)]
+  C <--> D
+  G <--> D
+```
+
+### 3.1 Dónde está qué dentro de `nucleo.js` ✔ (líneas aproximadas)
+
+**Los títulos de sección de `nucleo.js` son notas históricas de cambios, no límites.** `sAll` está bajo «indicador de progreso de Drive» y `lAll` bajo «evita sincronizaciones simultáneas». No fiarse del título: usar `5-INDICE_SIMBOLOS.md` o `grep -n`.
+
+| Zona | Líneas ≈ | Contenido |
+|---|---|---|
+| Cabecera, sesión de Drive | 1–150 | `NUCLEO_VERSION`, `DEFAULT_DRIVE_ROOT_FOLDER_ID`, frases, guardar/restaurar/borrar sesión, `esAdministrador` (143) |
+| Guardián y permisos de Drive | 149–275 | `esLector`, compartir/revocar acceso por correo |
+| **Almacén de datos** | 297–380 | `oDB` (297), **`sAll` (298)**, cambios en Drive, **`lAll` (380)** |
+| Conexión con Google | 407–620 | CFG, `conectarGoogleDrive` (445), `tokenDriveValido` (507) |
+| Escudos, biografías, ids reservados | 625–710 | Drive: `escudos`, `Datos` |
+| **Prompt de Gemini (`GEM_*`)** | **710–963** | `GEM_FONDOS` (716), `gemEstado` (737), `gemConstruirPromptHistorico` (763), **`gemConstruirPrompt` (800)**, `gemPanelHtml` (841), `gemActualizar` (881) |
+| Etiquetas y utilidades de Drive | 964–1068 | catálogo de reinos/categorías, `subirArchivoDriveVerificado` (1003) |
+| Cola de borrado y `FOTO-BORRADAS` | 1069–1104 | `eliminarFotoPersonaDeDrive` |
+| **Almacén de fotos** | **1105–1540** | `fotosListaDrive` (1215), `fotosSubirUna` (1260), `fotoDe` (1305), `urlFoto` (1328), carga perezosa (`fotosVigilar`, `fotosEncolar`), `fotosVaciarFichas`, `fotosAlConectar` |
+| Descarga robusta, años calculados | 1540–1675 | `descargarFotoDriveRobusta` (1574) |
+| Copia local, identidad, usuarios | 1676–2030 | `guardarBackupArbolLocal`, sesión recordada, **`MODO_PRUEBA_ACCESO`** (≈1870) |
+| **Visibilidad y perfiles** | 2029–2283 | `puedeVerPersona` (2232), rama de «amigo» |
+| **Índices y registro de cambios** | 2284–2345 | `HERM_PM`, **`bIdx` (2290)** |
+| ANOCALC, dibujitos, duplicados, búsqueda | 2342–2502 | motor de años estimados |
+| **Guardado parcial y aviso entre páginas** | 2503–2621 | `datosAvisarOtrasPaginas` (2526), **`sPersonas` (2590)** |
+| Carpetas, aportaciones, fotos individuales | 2622–2746 | sincronización automática de fotos |
+
+### 3.2 Resto de archivos ◻
+
+| Archivo | Contenido | Lo carga |
+|---|---|---|
+| `nucleo.js` | Datos, Drive, sesión, perfiles, visibilidad, **fotos y prompt de Gemini**, utilidades | Libro y Control, antes de su script principal |
+| `guias.js`, `novedades.js` | Textos de guías imprimibles; `APP_CHANGELOG` | Libro, bajo demanda |
+| `sw.js` | Service worker (red primero, caché de respaldo) | Libro |
+| `ayudaia.js` | ✔ Mosaico «Ayuda técnica (IA)»: ZIP con guía, índice, LEEME y archivos del caso | Control, bajo demanda |
+| `manifest.json`, `privacidad.html`, `musica1…10.mp3` | Instalación, política, música | navegador / Libro |
+
+**Módulos de Control** (carga bajo demanda con `cargarScriptControl(src)`, que ✔ cachea cada `src` una sola vez por sesión de página):
+
+| Mosaico | Cargador | Scripts, en orden | Perfil |
+|---|---|---|---|
+| Registro de cambios | `abrirCambios` | cambios | Cronista y Archivero |
+| Aportaciones | `abrirAportacionesControl` | cambios, usuarios, aportaciones | Cronista y Archivero |
+| Gestor de datos | `abrirGestor` | cambios, gestor | Cronista y Archivero |
+| **Gestor de fotos** | `abrirFotos` | cambios, **fotos** (usa además exportar para el ZIP) | Cronista y Archivero |
+| Informes y pósters | `abrirInformes` | html2canvas, jsPDF, informes | Cronista y Archivero |
+| Investigación | `abrirInvestigacion` | cambios, gestor, investigacion | Cronista y Archivero |
+| Etiquetas y linajes | `abrirEtiquetasControl` | cambios, etiquetas | Cronista y Archivero |
+| Árbol oficial | `abrirArbol` | cambios | Archivero |
+| Exportar (GEDCOM) | `abrirExportar` | exportar | Archivero |
+| Importar cambios | `abrirImportar` | cambios, importar | Archivero |
+| Importar GEDCOM | `abrirImportGed` | importged | Archivero |
+| Usuarios y conexiones | `abrirUsuarios` | cambios, usuarios | Archivero |
+| Motores | `abrirMotores` | cambios, gestor, motores | Archivero |
+| Frases / Carpeta raíz | `abrirFrases`, `abrirCarpeta` | archivero | Archivero |
+| **Ayuda técnica (IA)** | `abrirAyudaIA` | ayudaia (no necesita cambios.js) | Archivero |
+| **IDs reservados** | `abrirIdsReservados` | cambios, idsreservados | Archivero |
+
+**Dependencias** (todos necesitan además `nucleo.js`):
+
+| Módulo | Necesita |
+|---|---|
+| `gestor.js`, `importar.js`, `etiquetas.js`, `usuarios.js` | `cambios.js` |
+| `aportaciones.js` | `cambios.js`, `usuarios.js` |
+| `motores.js`, `investigacion.js` | `cambios.js`, `gestor.js` |
+| `fotos.js` | `cambios.js`, `exportar.js` |
+| `idsreservados.js` | `cambios.js` (por `confirmarApp`) y el árbol cargado en `D` |
+| `exportar.js`, `informes.js`, `archivero.js`, `importged.js`, `ayudaia.js` | solo núcleo y página |
+
+Cambiar `cambios.js` o `gestor.js` afecta a varios mosaicos; cambiar `nucleo.js` afecta a las dos páginas principales.
+
+---
+
+## 4. Contrato global ◻
+
+- Todos los scripts son **clásicos, no módulos**: comparten ámbito global y los `onclick="…"` dependen de ello. No convertir a `import/export` ni envolver en funciones.
+- Si dos archivos definen la misma función, **gana el último cargado**.
+- Cada página declara las variables que `nucleo.js` espera: `DB, ST, BK, CFG, db, D, PI, HD, cid, editSec, pantallaBusquedaActiva`.
+- `D` = lista de personas; `PI` = índice por ID; `HD` = hijos por ID; `HERM_PM` = hermanos por clave `PADRE|MADRE`. Tras cambiar vínculos, `bIdx(D)`.
+- `bIdx` ✔ también **añade a cada persona en memoria** los campos `_nombreBusq` y `_nombreTokens` (texto de búsqueda normalizado). ⚠ Comprobar que no se persisten ni se exportan.
+- Ganchos que `nucleo.js` llama y **cada página debe definir** (Control los define vacíos o reducidos): `refrescarGrupoAdminHerramientas`, `avisarSiCuentaNoEsAdmin`, `actualizarFechaArbolOficial`, `refrescarFichaTrasConectar`, `doSrch`, `renderEventosFamiliares`, `fotosAlConectar`, `procesarFotosPendientesBorrar`, `sincronizarManualHTMLADrive`, `actualizarDriveStatusPill`. **Quien añada una llamada nueva desde el núcleo debe definir el gancho en ambas páginas.** ✔ En el Control nuevo, `fotosAlConectar` y `sincronizarManualHTMLADrive` están definidas **vacías** y, al cargarse después, **anulan** las de `nucleo.js` (líneas 1528 y 1651): en Control no hay sincronización automática de fotos al conectar. ⚠ Confirmar que es lo deseado.
+- Exclusión mutua de procesos de fotos ✔: `fotCopiando` / `fotSubiendoLote` impiden lanzar a la vez copia, reducción, descarga sin conexión y subida por lotes.
+
+---
+
+## 5. Datos ◻ (salvo lo marcado)
+
+### 5.1 Ficha de persona (almacén `personas`, clave `ID`)
+
+| Grupo | Campos |
+|---|---|
+| Identidad | `ID`, `NOMBRE`, `APELLIDO1`, `APELLIDO2`, `SEXO` |
+| Parentesco | `PADRE`, `MADRE` (IDs) |
+| Cónyuges | `M1`…`M6` (ID), `MF1`…`MF6` (fecha), `ML1`…`ML6` (lugar) |
+| Nacimiento / defunción | `NACD/NACM/NACA`, `LUGARNAC`; `DEFD/DEFM/DEFA`, `LUGARDEF`, `FALLECIDO` |
+| Texto y grupos | `OBSERVACIONES`, `ETIQUETAS` (`;` o `\|`), `AMIGOS` |
+| Foto | `FOTO`, `TIENEFOTO`, `FOTO_BASE`, `FOTO_RECON`, `FOTO_FECHA` |
+| Estimaciones | `ANOCALC` y `ANOCALC_*`; `LUGARCALC`, `LUGARCALC_CONFIANZA`, `LUGARCALC_MOTIVO` |
+| Otros | `APROX`, `MotivoAprox`, `NoVISIBLE`, `BORRAR`, `REVISADA`, `FechaEdicion` |
+
+**Al añadir un campo nuevo a la ficha**, además de la lista de §11: ✔ revisar la lista fija de `lAll()` (nucleo.js:380), que normaliza campos conocidos a texto.
+
+### 5.2 Almacenamiento del navegador
+
+| Base IndexedDB | Almacenes | Uso |
+|---|---|---|
+| `Genealogia` | `personas`, `copias`, `configuracion`, `cambios` | Árbol y configuración |
+| `GenealogiaFotos` ✔ | `blobs`, `meta`, `lista` | Fotos bajo demanda, estado de cada foto, lista de Drive cacheada |
+| `GaleriaEscudos` | `escudos` | Caché de escudos |
+
+No cambiar nombres ni versiones sin plan de migración: las tres páginas las comparten. ✔ El almacén `copias`/`BK` **ya no se escribe ni se lee** en los guardados parciales (comentario del propio código).
+
+**Claves de `localStorage` / `sessionStorage` vistas en el código ✔:** `libro_traspasoDrive`, `libro_irControl`, `libro_volverConectado`, `libro_personaActiva` (sessionStorage); `conexionRegistrada`, `lb_tema`, `fotUltimaCopia`, `fotCalidad` (localStorage). ◻ de la edición 1: `libroAncestros_driveSession_v1`, `libroAncestros_identidadRecordada_v1` (30 días), `libroAncestros_usuariosCache_v1`, `libroAncestros_driveModoManual_v1`, `lb_yo`, `lb_gal_abeja_cerrada`.
+
+### 5.3 Estado de cada foto: `GenealogiaFotos/meta` ✔
+
+Cada foto local tiene una ficha de estado. Combinaciones que importan:
+
+| Campo | Significado |
+|---|---|
+| `pendiente` | Hay que subirla a Drive (bandeja de salida). `fotoDe` **no** pregunta a Drive por ella. |
+| `obsoleta` | La copia local ya no vale: `fotoDe` baja la de Drive. `fotSinConexion` vuelve a descargar estas. |
+| `huerfana` | Foto sin persona en el árbol. |
+| `archivarPrevia` | Al subir, el original de Drive se mueve a `FOTO-BORRADAS`. Si ese paso falla, **no se sube** y se reintenta. |
+| `noSustituir` | Si ya existe una foto con contenido en Drive, no se pisa: se marca `obsoleta` y se usa la de Drive. |
+| `origen` | `'drive'` (descargada) o `'nueva'` (creada aquí). |
+| `driveId`, `driveMod`, `tam`, `fecha` | Identificador y fecha del archivo en Drive, tamaño local. |
+| `intentos`, `error` | Fallos de subida (texto de 200 caracteres como máximo). |
+
+Reglas de Drive ✔: el archivo se llama **`<ID>.jpg`** y el ID se deduce quitando la extensión (`fotosListaDrive`); si hay duplicados gana el de `modifiedTime` más reciente; la lista se pide a Drive en páginas de 1.000 y se cachea 30 minutos; **ninguna foto va a la papelera**, va a `FOTO-BORRADAS`, renombrada `AAAA-MM-DD_<ID>.jpg` y con las propiedades `origenPersonaId`, `borradaEl`, `borradaPor`, `nombreOriginal` (✔ `archivarFotoEnBorradas`, nucleo.js:2731).
+
+### 5.4 Google Drive (carpeta raíz compartida) ◻
+
+| Carpeta | Contenido |
+|---|---|
+| raíz | `manual-de-usuario.html` |
+| `ARBOL_OFICIAL` | `backup-arbol.json` y copias fechadas (se conservan 5), `usuarios.json`, `gestor-permisos.json` |
+| `Datos` | `cambios-arbol.json`, `etiquetas-config.json`, `biografias.json`, `frases.json`, `ids-reservados.json` (✔ v2: `{reservados:[n…], tramos:[{desde,hasta,email,nota,creado}]}`), `anos-calculados.json` |
+| `FOTO`, `FOTO-BORRADAS` | Foto por persona; originales de las borradas o sustituidas |
+| `DOCUMENTOS` | Documentos por persona |
+| `APORTACIONES`, `CONEXIONES` | Envíos de Guardianes; registro de accesos |
+| `escudos` | Escudos de linajes |
+
+`config-documentos.json` indica qué carpeta raíz se usa; la raíz por defecto está en `DEFAULT_DRIVE_ROOT_FOLDER_ID` (nucleo.js).
+
+### 5.5 Registro de cambios ◻
+
+`id`, `fecha`, `usuario`, `tipo` (crear, editar, eliminar, fusionar), `personaId`, `personaNombre`, `campos[{campo, antes, despues}]`, `descripcion`, `estado` (pendiente, conforme, rechazado), `actualizadoEn`, `resueltoPor`, `resueltoEn`.
+
+---
+
+## 6. Escala: 130.000 fichas y 5.000 fotos
+
+**Lo que el código hace hoy ✔**
+
+| Operación | Comportamiento | Qué vigilar |
+|---|---|---|
+| `lAll()` | `getAll()` del almacén entero y recorre **todas** las fichas | Memoria y tiempo proporcionales a 130.000. Llamarla una vez por arranque, nunca en bucle. |
+| `bIdx(D)` | Dos pasadas sobre `D`, y calcula texto de búsqueda de **cada** persona; la caché de ramas solo se invalida si cambia la firma estructural | Se ejecuta en **cada** guardado. Mantenerla lineal: nada de `D.filter` anidados dentro de bucles sobre `D`; usar `PI[id]`, `HD[id]`. |
+| `sAll(D)` | `clear()` + reescritura en lotes de 2.000 (≈65 transacciones con 130.000) | Solo para operaciones masivas (importar, fusionar, restaurar, aplicar cambios). **No atómico.** |
+| `sPersonas(ids)` | `put` solo de esos ids | Usar siempre que cambie una o pocas fichas. |
+| Lista de fotos | `fotosListaDrive`: páginas de 1.000 → ≥5 peticiones para 5.000 fotos; cachea 30 min | Evitar `fotosListaDrive(true)` en bucles. |
+| Biblioteca de fotos | 48 por página (`FOT_POR_PAGINA`) | No pintar más de una página. |
+| Carga de fotos en pantalla | LRU de 300 URLs (`FOTOS_URL_MAX`) con liberación de `objectURL` | Si se muestran más de 300 a la vez, las primeras se revocan. |
+| Sin conexión | Tope 2.000 fotos / 150 MB | **5.000 fotos no caben.** Decidir qué priorizar. |
+| Copia ZIP | Partes de ≈200 MB, 4 descargas en paralelo | Con 5.000 fotos pesadas saldrán varias partes. |
+
+**Lo que no se ha medido ⚠.** No existen cifras reales con 130.000 fichas. Para obtenerlas, en la consola del Libro con el árbol cargado:
+
+```js
+console.time('bIdx'); bIdx(D); console.timeEnd('bIdx');
+console.time('sPersonas'); await sPersonas([D[0].ID]); console.timeEnd('sPersonas');
+// sAll(D) solo con una copia de seguridad reciente y en un perfil de prueba:
+console.time('sAll'); await sAll(D); console.timeEnd('sAll');
+console.log(performance.memory && (performance.memory.usedJSHeapSize/1048576|0)+' MB');
+```
+
+| Medida | Resultado | Fecha | Equipo |
+|---|---|---|---|
+| `lAll()` | _pendiente_ | | |
+| `bIdx(D)` | _pendiente_ | | |
+| `sPersonas([1 id])` | _pendiente_ | | |
+| `sAll(D)` | _pendiente_ | | |
+| `fotosListaDrive(true)` con 5.000 fotos | _pendiente_ | | |
+
+Rellenar esta tabla es más útil que cualquier estimación.
+
+---
+
+## 7. Flujos y funciones ancla
+
+Para cada flujo, **las funciones por las que pasa** (leer solo esas).
+
+| Flujo | Pasos y funciones |
+|---|---|
+| **Arranque del Libro** ◻ | `nucleo.js` → `oDB()` → `lAll()` → `bIdx(D)` → pintar. Recupera la identidad recordada, **no se conecta solo** a Google. |
+| **Conexión** ◻ | `conectarGoogleDrive(silencioso)` → token en memoria (`tokenDriveValido()`). Debe pedirse solo tras un toque de la persona (Google abre ventana). |
+| **Paso Libro ↔ Control** ◻ | `irAControl()` → `guardarTraspasoDrive()` (token a `sessionStorage`, un uso, 2 min) → `aplicarTraspasoDrive()`/`recogerTraspasoDrive()`. |
+| **Guardado** ✔ | Pocas fichas: `sPersonas(ids)` → `datosAvisarOtrasPaginas(ids,false)`. Masivo: `sAll(D)` → aviso `(null,true)`. ◻ Quien no es Archivero: `registrarCambiosDesdeSnapshots()` (gestor.js). |
+| **Revisión de cambios** ◻ | Cronista propone → `cambios-arbol.json` → Archivero da conformidad → `aplicarCambioALaBase()` → publicar árbol oficial. |
+| **Árbol oficial** ◻ | `subirCopiaADrive()` (copia fechada, se conservan 5, actualiza `backup-arbol.json`); `guardarBackupArbolLocal()`. |
+| **Ver una foto** ✔ | `avatarHTML` → `fotoImgAttrs(id)` → carga perezosa (`fotosVigilar`/`fotosEncolar`/`fotosRellenar`) → `urlFoto(id)` → `fotoDe(id)`. |
+| **Sustituir una foto** ✔ | `fotProponer(blob)` → **`fotReducir`** → vista antes/después → `fotSustituir()` → `fotosGuardarLocal(id, blob, {pendiente:true, archivarPrevia:esAdministrador()})` → `fotosSubirUna(id)` (si `archivarPrevia`, el original va a `FOTO-BORRADAS`; sube `<ID>.jpg`) → `fotosGuardarMeta`. |
+| **Reducir pesadas** ✔ | `fotosListaDrive(true)` → filtro → `confirmarApp` → por foto: `descargarFotoDriveRobusta` → `fotReducir` → (¿gana ≥10 %?) → `fotosGuardarLocal` → `fotosSubirUna`. |
+| **Editar con IA** ✔ | Ficha elegida → `gemPanelHtml(id,p)` → `gemConstruirPrompt(id)` → copiar → (fuera: Gemini) → pegar → `fotProponer` (ver arriba). |
+| **Análisis de calidad** ✔ | `fotCalIniciar()` → `fotCargarDetector()` (MediaPipe) → por foto `fotEvaluar(w,h,caras,fondo,persona)` con `FOT_CRIT`. |
+| **Aviso entre pestañas** ◻ | BroadcastChannel `ancestros-datos` (fichas modificadas) y `ancestros-ficha` (abrir ficha en otra ventana). |
+| **Galería** ◻ | Lee IndexedDB y usa las funciones `linajes…` de `window.opener`. **Renombrar una rompe la Galería.** |
+| **Actualización** ◻ | El Libro relee su propio HTML y compara `APP_VERSION`. |
+
+---
+
+## 8. Versiones y publicación
+
+**Constantes:** `APP_VERSION` (Libro y Control; ✔ Control = 2026.12.12.22), `NUCLEO_VERSION` (✔ 2026.12.12.22), `FOTOS_VERSION` y una `*_VERSION` por módulo, y el `?v=` de `nucleo.js` en las dos páginas.
+
+**Cómo se cargan los módulos ✔:** Control pide `cambios.js?v=APP_VERSION`, `fotos.js?v=APP_VERSION-recup1` y `ayudaia.js?v=APP_VERSION-ia1`. Si se publica un módulo nuevo **sin cambiar `APP_VERSION`**, la URL es idéntica y el navegador puede servir el módulo antiguo de caché (⚠ hipótesis: `sw.js` es «red primero», lo que lo mitiga, pero no se ha probado). El sufijo (`-recup1`, `-ia1`) fuerza una URL nueva sin subir `APP_VERSION`: **al cambiar `fotos.js` o `ayudaia.js`, cambiar también su sufijo en `index_control.html`.**
+
+**Regla recomendada (no impuesta aún por el código):**
+
+1. Cada archivo cambiado sube su propia versión (`*_VERSION`).
+2. Si cambia un módulo o `nucleo.js`, sube también `APP_VERSION` (y `?v=` de `nucleo.js`) en **la página que lo carga**, para forzar URL nueva.
+3. **Orden de publicación:** primero módulos y `nucleo.js`, **después** las páginas HTML. Así ninguna página pide una versión que aún no existe.
+4. Si cambia la lista de archivos estáticos, cambiar el nombre de la caché de `sw.js` (borra las antiguas).
+5. Anotar en `novedades.js` lo que note el usuario.
+6. Actualizar esta guía (§0.8, §13).
+
+**Versiones desalineadas conocidas ◻:** `index.html` .23 frente a núcleo y Control .22; módulos declaran .11; en `main`, `index.html` es la .16 y no traspasa sesión. Salen avisos de consola. Hasta alinearlas, **comprobar qué versión hay realmente publicada** antes de diagnosticar.
+
+---
+
+## 9. Fotos: parámetros que se tocan a menudo
+
+| Qué | Dónde | Valor |
+|---|---|---|
+| Umbral «pesada» | `FOT_PESADA` (fotos.js) | 250 KB |
+| Reducción: lado máximo | `FOT_LADO_MAX` | **600 px en la 2026.12.12.11 publicada**; **1200 px** en la 2026.12.13.1 preparada (≈10 cm a 300 ppp). Nunca amplía. |
+| Reducción: fondo bajo la imagen | `FOT_FONDO` | blanco en la publicada; `#FBF7F0` (crema del programa) en la preparada. Solo afecta si la imagen trae transparencia. |
+| Reducción: calidad JPEG | `fotReducir` | 0,85 |
+| Ganancia mínima para sustituir | `fotReducirPesadas` | el 10 % (`nb.size > a.s*0.9` → no se toca) |
+| Fondo crema del prompt | `GEM_FONDOS` (nucleo.js) | `#FBF7F0` |
+| Tope sin conexión | `FOT_CACHE_N`, `FOT_CACHE_BYTES` | 2.000 / 150 MB |
+| ZIP | `FOT_ZIP_MAX` | 200 MB |
+| Criterios de calidad | `FOT_CRIT` | cuadrada ±2 %, margen 8 %, cabeza ≤65 % (con pelo +35 %, barbilla +5 %) |
+
+**Resolución de impresión:** píxeles necesarios = cm × 118 (a 300 ppp). ⚠ Pendiente de que el Archivero confirme el tamaño real de impresión de los pósters (`informes.js`, no leído).
+
+---
+
+## 10. Perfiles y visibilidad ◻
+
+| Valor interno | Nombre | Ve | Puede |
+|---|---|---|---|
+| `administrador` | Archivero | Todo | Todo |
+| `colaborador` | Cronista | Árbol principal, ramas de sus Allegados y fallecidos | Proponer cambios |
+| `amigo` | Allegado | Su rama y fallecidos | Según permisos |
+| `lector` | Guardián | Todo | Solo lectura; puede enviar aportaciones |
+| sin identificar | — | Solo fallecidos | Nada |
+
+- Lectura: `puedeVerPersona(id)`. Escritura: `exigirIdentidadGoogle()`. Administración: `esAdministrador()`.
+- Toda pantalla nueva que muestre personas debe pasar por `puedeVerPersona`.
+- **El control es del lado del navegador; los permisos reales son los de las carpetas de Drive.**
+
+### 10.1 Qué queda en un equipo compartido o prestado
+
+| Dato | Dónde | Duración / nota |
+|---|---|---|
+| Token de Google | memoria; `sessionStorage` (`libro_traspasoDrive`) solo durante el traspaso | un uso, 2 min ◻ |
+| Identidad recordada | `libroAncestros_identidadRecordada_v1` | 30 días ◻ |
+| Sesión de Drive guardada | `libroAncestros_driveSession_v1` | ◻; existen `guardarSesionDriveLocal`, `borrarSesionDriveLocal` y `borrarSoloTokenDrive` (nombres ✔, comportamiento no leído) |
+| **El árbol** | IndexedDB `Genealogia` | ⚠ **Pregunta abierta de prioridad alta:** ¿cada perfil guarda en su navegador el árbol completo o solo lo que puede ver? Si es completo, un Allegado tiene en su equipo datos que `puedeVerPersona` le oculta en pantalla. |
+| Fotos | IndexedDB `GenealogiaFotos` | hasta 2.000 fotos / 150 MB si se usa «sin conexión» |
+| Interruptor de diagnóstico | `MODO_PRUEBA_ACCESO` (nucleo.js ≈1870) | debe estar en `false`; en `true` entra cualquier cuenta de Google válida |
+
+---
+
+## 11. Lista de comprobación según el cambio
+
+| Si cambia… | Comprobar también |
+|---|---|
+| Un campo de la ficha | creación y edición de personas, registro de cambios, fusión, importar/exportar GEDCOM, informes, Galería, **lista fija de `lAll()`** |
+| Visibilidad o perfiles | Libro, Control, Galería, informes y búsquedas |
+| Conexión con Drive | Libro, traspaso a Control, Galería; móvil |
+| Guardado de datos | índices (`bIdx`), aviso entre pestañas, registro de cambios, ANOCALC pendiente, `sAll` vs `sPersonas` |
+| **`fotReducir`** | «Sustituir», subida por lotes y «Reducir fotos pesadas» (los tres la usan) |
+| **Prompt de Gemini** | `gemConstruirPrompt` **y** `gemConstruirPromptHistorico`; valores por defecto de `gemEstado`; botonera de `gemPanelHtml` |
+| Fotos (almacén, subida) | ficha, árbol, carrusel, Galería, gestor de fotos, pósters, bandeja `pendiente` |
+| Etiquetas | Galería, gestor de etiquetas, filtros de búsqueda |
+| Menús o mosaicos | guías (`guias.js`), textos de aviso que citan la ruta |
+
+---
+
+## 12. Cómo probar sin tocar datos reales
+
+No existen pruebas automáticas. Flujo mínimo recomendado:
+
+1. **Sintaxis** (✔ probado): `python3 comprobar.py nucleo.js fotos.js index_control.html …` revisa cada `.js` y cada `<script>` en línea con `node --check`.
+2. **Servir en local:** `python3 -m http.server 8000` en la carpeta y abrir `http://localhost:8000/index.html`. IndexedDB es por origen, así que **los datos locales de `localhost` no se mezclan con los de GitHub Pages**. Usar además un perfil de navegador aparte.
+3. **No conectar la carpeta real de Drive en pruebas.** Crear una carpeta de Drive de prueba con unas pocas fichas y fotos y apuntar a ella con `config-documentos.json`. ⚠ El cliente OAuth de Google puede no admitir `localhost` como origen autorizado: sin comprobar.
+4. **Service worker:** solo se registra en contextos seguros (`localhost` vale). Probar con «Application → Service Workers → Update on reload» y vaciar la caché al cambiar su nombre.
+5. **Traspaso Libro → Control:** probar en una sola ventana y en pestaña nueva, con y sin sesión.
+6. **Antes de cualquier operación masiva** (`sAll`, importar, fusionar): `guardarBackupArbolLocal()` y comprobar que existe copia reciente en `ARBOL_OFICIAL`.
+
+---
+
+## 13. Mantenimiento de la guía
+
+**Se actualiza en la misma entrega que cambie** archivos, módulos, dependencias, datos, almacenamiento, perfiles o flujos. Al hacerlo:
+
+- subir el número de edición y ajustar la tabla inicial;
+- regenerar el índice: `python3 indice.py nucleo.js fotos.js ayudaia.js index_control.html [index.html otros.js] > 5-INDICE_SIMBOLOS.md` **y publicarlo**: el mosaico «Ayuda técnica» entrega a la IA el que esté publicado;
+- convertir un ⚠ en ✔ o ◻ cuando se verifique, y anotar la fecha;
+- añadir a §1 o §2 cualquier búsqueda que haya costado más de 3 pasos (§0.8).
+
+### 13.1 Hechos pendientes de verificar (⚠) — por prioridad
+
+1. ¿Qué datos guarda en IndexedDB cada perfil: árbol completo o filtrado? (§10.1)
+2. Tiempos reales con 130.000 fichas (§6).
+3. Comportamiento de `subirArchivoDriveVerificado` ante cuota de Drive llena o archivo grande.
+4. ¿Se persisten o exportan `_nombreBusq` y `_nombreTokens`? (§4)
+5. Efecto real de un módulo publicado sin cambiar `APP_VERSION` (caché). (§8)
+6. Dónde se define `mostrarPromptLimpiezaIA()` (§2).
+7. Tamaño de impresión de pósters y fotos para fijar `FOT_LADO_MAX` (§9).
+8. ¿Admite el cliente OAuth `http://localhost`? (§12)
+9. `index.html`, `index_linajes.html`, `sw.js` y el resto de módulos: no analizados en esta edición.
+
+### 13.2 Historial
+
+| Edición | Fecha | Cambio |
+|---|---|---|
+| 1 | 12-12-2026 | Primera redacción |
+| 6 | 13-12-2026 | Errores de aplicación anotados en el registro de cambios (cambios.js); `reservarIdNuevo` respeta los tramos (gestor.js); descarga de la guía con alternativas y avisos (ayudaia.js); mosaicos solo-Archivero en dorado con leyenda (index_control.html). Índice por regenerar. |
+| 5 | 13-12-2026 | Mosaico «IDs reservados» e `idsreservados.js`; `ids-reservados.json` v2 con `tramos`; helpers `idsNormalizarTramos`, `idsTramoQueContiene`, `idsTramosDeEmail`, `idEnTramoAjeno` en nucleo.js. Índice por regenerar. |
+| 4 | 13-12-2026 | Mosaico «Ayuda técnica (IA)» y `ayudaia.js`; revisión del `index_control.html` rediseñado (§4, §8); `fotDevolverOriginales` conectado al panel de recuperación. |
+| 3 | 13-12-2026 | Panel de recuperación de originales (fotos.js .13.2); formato de nombre y propiedades en `FOTO-BORRADAS` (§1, §2, §5.3). |
+| 2 | 13-12-2026 | Protocolo de trabajo y regla de aprendizaje; §1 síntoma → dónde (con archivos a subir); §2 pantalla → función; §3.1 mapa de `nucleo.js` (incluye el prompt de Gemini, no documentado antes); §5.3 estado de las fotos; §6 escala con tabla de medidas pendientes; §8 regla de versiones y orden de publicación; §9 parámetros de fotos; §10.1 datos en equipo compartido; §12 pruebas; Anexo A con prioridades. Índice de símbolos generado. |
+
+---
+
+## Anexo A. Funciones repetidas entre `index.html` y los módulos ◻
+
+*Heredado de la edición 1; `index.html` no se re-analizó en la edición 2.* Al corregir una de estas funciones hay que revisar **las dos copias**: el Libro usa la suya y Control la del módulo.
+
+### Zonas calientes: las copias que **hoy no son iguales** («Distintas»)
+
+Prioridad alta, porque corregir una sin la otra deja comportamientos distintos entre Libro y Control:
+
+| Archivo | Funciones «Distintas» |
+|---|---|
+| `cambios.js` | `blobDatosCopia`, `subirCopiaADrive` (**copia de seguridad del árbol: crítica**) |
+| `gestor.js` | `registrarCambiosDesdeSnapshots` (**registro de cambios: crítica**), `b`, `g` |
+| `archivero.js` | `frasesPintar` |
+| `exportar.js` | `avisar` |
+| `informes.js` | `pt` |
+| `usuarios.js` | `fila` |
+| `index_control.html` | `abrirDual`, `actualizarBarraActiva`, `actualizarDatalistEtiquetas`, `actualizarDriveStatusPill`, `actualizarFechaArbolOficial`, `aplicarTraspasoDrive`, `avisarSiCuentaNoEsAdmin`, `doSrch`, `guardarTraspasoDrive`, `haySeccionEditando`, `paso`, `procesarFotosPendientesBorrar`, `rFic`, `rStats`, `recogerTraspasoDrive`, `refrescarFichaTrasConectar`, `refrescarGrupoAdminHerramientas`, `renderEventosFamiliares`, `sv`, `verPersonaCambio` |
+
+⚠ La guía no determina cuál es «la buena» en cada pareja. Regla provisional: en Control manda la del módulo o la de la propia página; en el Libro, la de `index.html`; ante duda, preguntar.
+
+### Resto de copias idénticas (menor riesgo)
+
+- `aportaciones.js` (4): `botonCargando`, `docsIconoPorMime`, `docsTamanoTexto`, `obtenerCarpetaPersonaDocumentos`.
+- `archivero.js` (11): `elegirCarpetaDocumentos`, `frasesAlternar`, `frasesBorrar`, `frasesDespuesDeCambio`, `frasesEditar`, `frasesEstado`, `frasesGuardarAhora`, `frasesGuardarCache`, `frasesNormalizar`, `frasesRefrescarEditor` (y `frasesPintar`, distinta).
+- `cambios.js` (31): `actualizarBackupWarnPill`, `actualizarProgresoAccion`, `alOcultar`, `buscarBackupHistoricoPorNombre`, `cambiosMarcaTiempo`, `cederHiloSinPintar`, `cederPantalla`, `confirmarApp`, `esNombreBackupHistorico`, `f`, `fechaDeNombreBackup`, `formatoFechaBackup`, `formatoFechaCambio`, `fusionarRegistroCambios`, `guardarBackupArbolLocal`, `guardarCambiosArbolCompleto`, `limpiarBackupsHistoricosAntiguos`, `memHeap`, `memMiga`, `memMigaFin`, `mostrarProgresoAccion`, `nombreBackupHistorico`, `ocultarProgresoAccion`, `puedeMarcarBorrar`, `reemplazoCopia`, `registrarUltimaCopia`, `resolverConfirmarApp`, `safeId`, `zipSegAsegurarPermiso` (más las dos «Distintas»).
+- `etiquetas.js` (47): todas las que empiezan por `etq…`, más `efNombreNuevoValido`.
+- `exportar.js` (2): `avisar` (distinta), `conyugesDe`.
+- `gestor.js` (53): `acota`, `algunoAnioNoConfirmado`, `ancDesv`, `ancMAD`, `ancMedia`, `ancMediana`, `anocalcMediaManualValida`, `aplicarFix…`, `aplicarRelajacionGlobalANOCALC`, `aristasParentesco`, `calcularAnosEstimados(Depurado)`, `calcularEstadisticasArbol`, `camposDiferentes`, `clonarPersona`, `cmpProg`, `construirDescripcion`, `contaminado(s)`, `detectarInconsistencias`, `dup…`, `elegirIdNueva`, `encolar`, `esAnio…`, `esCompleto`, `etiquetaRelacionEstimada`, `extraerAnioTexto`, `fechaCompletaNac`, `formaSexo`, `gMediosHermanos`, `gesLimitesDuros`, `getDeathYear`, `mapaPersonas`, `nombrePersonaSnapshot`, `notaAnioNoConfirmado`, `puedeUsarGestorDatos`, `registrarCambiosDesdeSnapshots` (distinta), `reservarIdNuevo`, `resolverMediaTipo`, `resumen`, `sexoLetra`, `usuarioActualParaCambios`, `valorCambio`.
+- `informes.js` (20): `add`, `alternarGeneracionesCronologia`, `anioNacimientoPersona`, `construirEventosPersona`, `construirFamiliaCronologia`, `esAnioEstimado`, `extraerAnioTexto`, `fDate`, `fFechaMatrimonio`, `getDeathYear`, `guiaAbejaDentro`, `htmlGanttFamilia`, `htmlLineaVida`, `ordenarIdsPorEdad`, `ordenarPersonasPorEdad`, `pct`, `pt` (distinta), `renderCronologia`, `safeId`, `selPDesdeGantt`.
+- `investigacion.js` (14): `botonCargando`, `capitalizar`, `cederPintado`, `dibujarBitmapRedimensionado`, `finOperacionFicha`, `iniciarOperacionFicha`, `mapaAncestros`, `personaDistinta`, `resizeImageToDataURL`, `resizeImageToDataURLClasico`, `sDesdeSnapshot`, `terminoAvuncular`, `terminoLineaDirecta`, `terminoPrimo`. **Nota ⚠:** existe otra función de redimensionado de imágenes (`resizeImageToDataURL`, y su variante `…Clasico`) cuyo código no se ha leído; antes de cambiar la resolución de fotos, comprobar si también debe cambiar ahí.
+- `motores.js` (6): `adyacenciaLugar`, `calcularLugaresEstimados`, `construirEstimacionLugar`, `etiquetaMediaANOCALC`, `lugarNormalizado`, `tieneLugarReal`.
+- `usuarios.js` (2): `compartirCarpetaRaizConEmail`, `fila` (distinta).
+
+### Limpieza prevista ◻
+
+Los botones «Subir a Drive» y «Copia local» de Inicio repiten «Árbol oficial». `index.html` conserva copias de código que ya vive en módulos, a la espera de la limpieza.
