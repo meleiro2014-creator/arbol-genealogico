@@ -3,10 +3,11 @@
    cambios-arbol.json (usuario «IA», estado «pendiente») que se aplica después con «Importar cambios».
    No toca el árbol, ni Drive, ni las fotos. Reglas (las del manual del archivo de cambios):
    · IDs nuevos en huecos libres a partir de 30000, sin repetir y sin cambiar luego.
-   · Nadie aislado: toda ficha nueva queda enlazada por padre, madre o cónyuge a una ficha que ya existe.
+   · Nadie aislado: toda ficha nueva queda enlazada por padre, madre o cónyuge a una ficha que ya existe, directamente o
+     a través de otras fichas nuevas. Los grupos del GEDCOM que no tocan ninguna persona del árbol NO se crean (v.10).
    · Sin pisar nada: en fichas que ya existen solo se rellenan campos vacíos; las REVISADA no se tocan.
    · Orden del archivo: primero crear, después editar. */
-var IMPGED_VERSION='2026.12.13.9';
+var IMPGED_VERSION='2026.12.13.10';
 var IG_MIN_ID=40000;
 var IG_PARTICULAS={de:1,del:1,la:1,las:1,los:1,el:1,da:1,"do":1,das:1,dos:1,di:1,van:1,von:1,der:1};
 var IG_PREF_UNIDAD={san:1,santa:1,santo:1,sao:1};
@@ -416,12 +417,18 @@ function igPlan(res){
   var out=igAplicar(res,PI,L,Cr),enlazado={};
   out.edges.forEach(function(e){enlazado[e[0]]=1;enlazado[e[1]]=1;});
   Object.keys(Cr).forEach(function(x){if(!enlazado[x]){delete Cr[x];aisladas.push(x);}});
+  /* REGLA (v.10): solo se crea quien queda conectado, por vía familiar, con una persona que YA está en el árbol
+     (una ficha vinculada). Los grupos que solo se enlazan entre sí no se crean: van a «aisladas» y al informe. */
+  var sinConexion=res.orden.filter(function(x){return Cr[x]&&!out.alcanzado[x];});
+  if(sinConexion.length){
+    sinConexion.forEach(function(x){delete Cr[x];aisladas.push(x);});
+    out=igAplicar(res,PI,L,Cr);/* se recalculan enlaces y avisos sin esas personas */
+  }
   var avTodos=out.av.slice();
   var multi=res.orden.filter(function(x){return (L[x]||Cr[x])&&res.indis[x].parejas.length>1;});
   if(multi.length)avTodos.push('Revisa cónyuges (2 o más): '+multi.map(function(x){return igNombreGp(res.indis[x]);}).join(', ')+'.');
   if(!vinc.length&&Object.keys(PI).length)avTodos.unshift('ATENCIÓN: nadie del GEDCOM se ha unido con seguridad a tu árbol. No importes hasta vincular a mano una persona ancla.');
-  var sueltas=Object.keys(Cr).filter(function(x){return !out.alcanzado[x];}).length;
-  if(sueltas)avTodos.unshift(sueltas+' fichas nuevas van enlazadas entre sí pero su grupo no toca ninguna persona de tu árbol. Para unirlo, elige en una de ellas la ficha que ya tienes.');
+  if(sinConexion.length)avTodos.unshift(sinConexion.length+' personas del GEDCOM NO se crean: su grupo familiar no toca ninguna persona de tu árbol. Para incluirlas, vincula a mano una de ellas con una ficha que ya tengas.');
   var creadas=res.orden.filter(function(x){return Cr[x];});
   var ids=igIdsLibres(PI,creadas.length);
   var idDe={};creadas.forEach(function(x,i){idDe[x]=ids[i];});
@@ -449,7 +456,7 @@ function igPlan(res){
     editadas.push(x);
   });
   /* crear primero, editar después (el orden ya es ese) */
-  var plan={L:L,idDe:idDe,creadas:creadas,editadas:editadas,vinculadas:vinc,aisladas:aisladas,omitidas:omitidas,avisos:avisos.concat(avTodos),cambios:cambios,
+  var plan={L:L,idDe:idDe,creadas:creadas,editadas:editadas,vinculadas:vinc,aisladas:aisladas,sinConexion:sinConexion,omitidas:omitidas,avisos:avisos.concat(avTodos),cambios:cambios,
     archivo:{formato:'Libro de los Ancestros - registro de cambios',version:1,fecha:ahora,cambios:cambios}};
   var sinSexo=creadas.filter(function(x){return !res.indis[x].sexo;});
   if(sinSexo.length)plan.avisos.push(sinSexo.length+' ficha(s) nueva(s) sin sexo en el GEDCOM (la app lo pide al editarlas): '+sinSexo.slice(0,15).map(function(x){return igNombreGp(res.indis[x])+' (ID '+idDe[x]+')';}).join('; ')+(sinSexo.length>15?'…':'')+'.');
@@ -489,7 +496,9 @@ function igInforme(res,plan){
   L.push('');
   L.push('FICHAS EXISTENTES VINCULADAS (origen → ID)');
   plan.vinculadas.forEach(function(x){L.push(x+' → '+plan.L[x]+' — '+igNombreGp(res.indis[x])+(plan.editadas.indexOf(x)>=0?' (se completa)':''));});
-  if(plan.aisladas.length){L.push('');L.push('NO SE CREAN: sin ningún enlace familiar en el GEDCOM');plan.aisladas.forEach(function(x){L.push(x+' — '+igNombreGp(res.indis[x]));});}
+  var sinEnlace=plan.aisladas.filter(function(x){return plan.sinConexion.indexOf(x)<0;});
+  if(sinEnlace.length){L.push('');L.push('NO SE CREAN: sin ningún enlace familiar en el GEDCOM');sinEnlace.forEach(function(x){L.push(x+' — '+igNombreGp(res.indis[x]));});}
+  if(plan.sinConexion.length){L.push('');L.push('NO SE CREAN: su grupo familiar no está conectado con ninguna persona de tu árbol');plan.sinConexion.forEach(function(x){L.push(x+' — '+igNombreGp(res.indis[x]));});}
   var dud=res.orden.filter(function(x){return res.clas[x].estado==='dudosa'&&res.dec[x]==='omitir';});
   if(dud.length){L.push('');L.push('DUDOSAS NO IMPORTADAS (parecidas a fichas existentes; decide a mano)');dud.forEach(function(x){var c=res.clas[x].cand[0];L.push(x+' — '+igNombreGp(res.indis[x])+(c?' ~ ID '+c.id+' ('+c.r.join(', ')+')':''));});}
   if(plan.avisos.length||res.avisos.length){L.push('');L.push('AVISOS');plan.avisos.concat(res.avisos).forEach(function(a){L.push('- '+a);});}
