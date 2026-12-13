@@ -1,5 +1,5 @@
 /* Gestor de fotos · pasos 8a-8b: «Biblioteca» y «Editar con IA» (sin escritura en Drive). Se carga al abrir su mosaico en index_control. */
-var FOTOS_VERSION='2026.12.12.11';
+var FOTOS_VERSION='2026.12.13.1';
 var FOT_POR_PAGINA=48,FOT_PESADA=250*1024,fotTodas=[],fotPag=0,fotTurno=0;
 var FOT_FILTROS={todas:function(){return true;},
 sinmarca:function(x){return !!x.p&&x.p.TIENEFOTO!=='Sí';},
@@ -87,11 +87,12 @@ document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revo
 /* ===== Paso 8c: sustituir la foto ===== */
 var fotNueva=null,fotAnterior={},fotOcupado=false;
 function fotDescartar(){fotNueva=null;$('#fotPrevia').hidden=true;$('#fotBaseRes').textContent='';}
-/* 600 px de lado mayor, JPEG 0,85 */
+/* Lado mayor máximo 1200 px (10 cm a 300 ppp), JPEG 0,85. Nunca amplía. Si la imagen trae transparencia, queda sobre el crema del programa, no sobre blanco. */
+var FOT_LADO_MAX=1200,FOT_FONDO='#FBF7F0';
 async function fotReducir(blob){
-var bm=await createImageBitmap(blob),k=Math.min(1,600/Math.max(bm.width,bm.height)),c=document.createElement('canvas');
+var bm=await createImageBitmap(blob),k=Math.min(1,FOT_LADO_MAX/Math.max(bm.width,bm.height)),c=document.createElement('canvas');
 c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);
-var x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(bm,0,0,c.width,c.height);
+var x=c.getContext('2d');x.fillStyle=FOT_FONDO;x.fillRect(0,0,c.width,c.height);x.drawImage(bm,0,0,c.width,c.height);
 return c.toDataURL('image/jpeg',0.85);
 }
 async function fotProponer(blob,recon,base){
@@ -354,7 +355,7 @@ try{
 var lista=await fotosListaDrive(true),meta=await fotosCargarMeta();
 var ids=Object.keys(lista.archivos).filter(function(id){return lista.archivos[id].s>FOT_PESADA&&PI[id]&&!(meta[id]&&meta[id].pendiente);});
 if(!ids.length){inf.textContent='No hay fotos de más de 250 KB.';return;}
-if(!(await confirmarApp('Se van a reducir '+ids.length+' fotos a 600 px. Los originales se guardan en FOTO-BORRADAS. ¿Continuar?')))return;
+if(!(await confirmarApp('Se van a reducir '+ids.length+' fotos a '+FOT_LADO_MAX+' px como máximo. Los originales se guardan en FOTO-BORRADAS. ¿Continuar?')))return;
 for(var i=0;i<ids.length&&!fotCopiaCancelar&&tokenDriveValido();i++){
 var id=ids[i],a=lista.archivos[id];inf.textContent='Reduciendo '+(i+1)+' de '+ids.length+'…';
 try{
