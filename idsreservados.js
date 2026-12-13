@@ -2,7 +2,7 @@
    Ver el archivo Datos/ids-reservados.json y reservar tramos de ID a un Cronista o al propio Archivero.
    Script clásico (sin import/export). Necesita nucleo.js 2026.12.13.3 o posterior (leerIdsReservadosDrive,
    guardarIdsReservadosDrive, idsNormalizarTramos) y el árbol cargado en D (cargarArbolControl). */
-var IDSRES_VERSION='2026.12.13.4';
+var IDSRES_VERSION='2026.12.13.6';
 var idsEstado={fileId:null,etag:null,reservados:[],tramos:[],usuarios:[]};
 var idsOcupado=false;
 
@@ -62,8 +62,42 @@ function idsInfo(){
   if(d>0&&n>0&&n<=100000){var f=idsFin(d,n,idsOcupados());h.push(f.choque?'No caben '+idsFmt(n)+' huecos: se topa con el tramo '+idsFmt(f.choque.desde)+'–'+idsFmt(f.choque.hasta)+'.':'El tramo nuevo terminará en el '+idsFmt(f.hasta)+' ('+idsFmt(n)+' huecos libres).');}
   idsEl('idsInfo').textContent=h.join(' ');
 }
+/* El árbol (D) debe estar cargado de verdad: con D vacío o casi vacío todos los IDs parecerían «sin ficha». */
+function idsArbolListo(){return typeof D!=='undefined'&&!!D&&D.length>=1000;}
+
+/* Quita de la lista de IDs sueltos los que YA tiene una persona del árbol: son reservas redundantes, porque el ID
+   está ocupado por la ficha. No toca los sueltos sin ficha, ni las altas pendientes, ni los tramos. */
+async function idsQuitarConFicha(){
+  var av=idsEl('idsAvisoSueltos');
+  try{
+    if(!idsArbolListo()){av.textContent='El árbol no está cargado (o casi vacío): no se toca nada. Carga el árbol y vuelve a intentarlo.';return;}
+    av.textContent='Leyendo Drive…';
+    var r=await leerIdsReservadosDrive();
+    idsEstado.fileId=r.fileId;idsEstado.etag=r.etag;idsEstado.reservados=r.reservados;idsEstado.tramos=r.tramos||[];
+    var ficha={};
+    D.forEach(function(p){ficha[parseInt(p.ID,10)]=1;});
+    var quedan=idsEstado.reservados.filter(function(x){return !ficha[x];}),n=idsEstado.reservados.length-quedan.length;
+    if(!n){av.textContent='Ninguna de las '+idsFmt(idsEstado.reservados.length)+' reservas sueltas tiene ficha: no hay nada que quitar.';return;}
+    await idsGuardar(idsEstado.tramos,'Reservas ya ocupadas quitadas: '+idsFmt(n),quedan);
+  }catch(e){av.textContent='No se han podido quitar: '+(e&&e.message?e.message:e);}
+}
+
+/* Al abrir el mosaico: los IDs sueltos que ya tienen ficha se quitan solos, sin preguntar (una vez por sesión). */
+var idsAutoHecho=false;
+async function idsAutoQuitarConFicha(){
+  if(idsAutoHecho||!idsArbolListo())return;
+  idsAutoHecho=true;
+  try{
+    var ficha={};
+    D.forEach(function(p){ficha[parseInt(p.ID,10)]=1;});
+    var quedan=idsEstado.reservados.filter(function(x){return !ficha[x];}),n=idsEstado.reservados.length-quedan.length;
+    if(n)await idsGuardar(idsEstado.tramos,'Reservas ya ocupadas quitadas: '+idsFmt(n),quedan);
+  }catch(e){}
+}
+
 async function idsLiberar(){
   var av=idsEl('idsAvisoSueltos');
+  if(!idsArbolListo()){av.textContent='El árbol no está cargado (o casi vacío): no se libera nada.';return;}
   var d=parseInt(idsEl('idsLibDesde').value,10)||1,h=parseInt(idsEl('idsLibHasta').value,10)||Infinity;
   try{
     var ficha={};
@@ -80,7 +114,7 @@ async function idsLiberar(){
     }
     var fuera=idsEstado.reservados.filter(function(r){return r>=d&&r<=h&&!ficha[r]&&(borrar||!restos[r]);});
     if(!fuera.length&&!borrar){var con=idsEstado.reservados.filter(function(r){return r>=d&&r<=h&&ficha[r];});
-      av.textContent=con.length?'No se libera nada: '+idsFmt(con.length)+' ya los usa una persona del árbol. Por ejemplo: '+con.slice(0,5).map(idsQuien).join('; ')+'.':'No hay IDs sueltos que liberar en ese rango.';return;}
+      av.textContent=con.length?'No se libera nada: '+idsFmt(con.length)+' ya los usa una persona del árbol. Por ejemplo: '+con.slice(0,5).map(idsQuien).join('; ')+'. Para sacarlos de la lista usa «Quitar reservas que ya tienen ficha».':'No hay IDs sueltos que liberar en ese rango.';return;}
     if(!(await confirmarApp('¿Liberar '+idsFmt(fuera.length)+' IDs sueltos sin ficha? Asegúrate antes de que este árbol está al día.')))return;
     if(borrar)await idsBorrarPropuestas(restos);
     var q={};fuera.forEach(function(r){q[r]=1;});
@@ -95,6 +129,7 @@ function idsQuien(id){
 /* Vacía la lista de sueltos. Solo conserva los de altas pendientes sin ficha, para que no choquen al aprobarlas. */
 async function idsLimpiar(){
   var av=idsEl('idsAvisoSueltos');
+  if(!idsArbolListo()){av.textContent='El árbol no está cargado (o casi vacío): no se quita nada.';return;}
   try{
     var ficha={},pend={};
     D.forEach(function(p){ficha[parseInt(p.ID,10)]=1;});
@@ -145,6 +180,7 @@ async function idsCargar(){
     var r=await leerIdsReservadosDrive();
     idsEstado.fileId=r.fileId;idsEstado.etag=r.etag;idsEstado.reservados=r.reservados;idsEstado.tramos=r.tramos||[];
     try{idsEstado.usuarios=await cargarUsuarios();}catch(eU){idsEstado.usuarios=[];}
+    await idsAutoQuitarConFicha();
     est.hidden=true;c.hidden=false;idsPintar();
   }catch(e){
     est.textContent='No se ha podido leer el archivo de IDs reservados: '+(e&&e.message?e.message:e);
@@ -172,7 +208,7 @@ function idsPintar(){
     if(rg.length>tope)h+='<span>… y '+idsFmt(rg.length-tope)+' grupos más</span>';
     h+='</div></details>';
   }
-  h+='<div class="ids-form"><label>Liberar desde el ID (vacío: todos)<input type="number" id="idsLibDesde" min="1"></label><label>Hasta el ID<input type="number" id="idsLibHasta" min="1"></label><button type="button" class="btn sec" onclick="idsLiberar()">Liberar sueltos sin ficha</button><button type="button" class="btn sec" onclick="idsLimpiar()">Quitar TODAS las reservas sueltas</button></div><p id="idsAvisoSueltos" role="status"></p>';
+  h+='<div class="ids-form"><label>Liberar desde el ID (vacío: todos)<input type="number" id="idsLibDesde" min="1"></label><label>Hasta el ID<input type="number" id="idsLibHasta" min="1"></label><button type="button" class="btn sec" onclick="idsQuitarConFicha()">Quitar reservas que ya tienen ficha</button><button type="button" class="btn sec" onclick="idsLiberar()">Liberar sueltos sin ficha</button><button type="button" class="btn sec" onclick="idsLimpiar()">Quitar TODAS las reservas sueltas</button></div><p id="idsAvisoSueltos" role="status"></p>';
   h+='<button type="button" class="btn sec" onclick="idsCargar()">Volver a leer de Drive</button></div>';
 
   h+='<div class="ids-card"><h2>Tramos reservados</h2>';
