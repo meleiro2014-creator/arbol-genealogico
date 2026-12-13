@@ -6,8 +6,8 @@
    · Nadie aislado: toda ficha nueva queda enlazada por padre, madre o cónyuge a una ficha que ya existe.
    · Sin pisar nada: en fichas que ya existen solo se rellenan campos vacíos; las REVISADA no se tocan.
    · Orden del archivo: primero crear, después editar. */
-var IMPGED_VERSION='2026.12.13.4';
-var IG_MIN_ID=30000;
+var IMPGED_VERSION='2026.12.13.9';
+var IG_MIN_ID=40000;
 var IG_PARTICULAS={de:1,del:1,la:1,las:1,los:1,el:1,da:1,"do":1,das:1,dos:1,di:1,van:1,von:1,der:1};
 var IG_PREF_UNIDAD={san:1,santa:1,santo:1,sao:1};
 var IG_MES={JAN:1,FEB:2,MAR:3,APR:4,MAY:5,JUN:6,JUL:7,AUG:8,SEP:9,SET:9,OCT:10,NOV:11,DEC:12,ENE:1,ABR:4,AGO:8,DIC:12};
@@ -143,12 +143,14 @@ function igPersona(n,notas,archivo){
     if(m){given=m[1].trim();surn=m[2].trim();}else given=raw.trim();
     var g=igV(nm,'GIVN'),s=igV(nm,'SURN');if(g)given=g;if(s)surn=s;
   }
-  given=igCaso(given.replace(/\s+/g,' '));
+  /* valores prohibidos: nada de Unknown, ?, paréntesis ni guiones */
+  function limpio(t){return String(t||'').replace(/\([^)]*\)|\[[^\]]*\]/g,' ').replace(/\b(unknown|desconocid[oa]|sin nombre|n\.?n\.?|n\/a)\b|[?"…]/gi,' ').replace(/[-–—.]{2,}|[-–—]/g,' ').replace(/\s+/g,' ').trim();}
+  surn=limpio(surn);given=igCaso(limpio(given));
   var un=igUnidades(igCaso(surn)),ap1=un[0]||'',ap2=un.slice(1).join(' ');
   var sx=igV(n,'SEX').toUpperCase().charAt(0),sexo=sx==='M'?'Hombre':(sx==='F'?'Mujer':'');
   var bi=igH(n,'BIRT'),de=igH(n,'DEAT');
   var gp={xref:n.xref,nombre:given,ap1:ap1,ap2:ap2,surnFull:igCaso(surn).replace(/[,;]/g,' ').replace(/\s+/g,' ').trim(),sexo:sexo,sexoDeducido:false,
-    nac:igFecha(igV(bi,'DATE')),lugarNac:igV(bi,'PLAC'),def:igFecha(igV(de,'DATE')),lugarDef:igV(de,'PLAC'),fallecido:!!de,obs:[]};
+    nac:igFecha(igV(bi,'DATE')),lugarNac:igV(bi,'PLAC'),def:igFecha(igV(de,'DATE')),lugarDef:igV(de,'PLAC'),fallecido:!!de,obs:[],fsid:igV(n,'_FSFTID').trim()};
   var obs=gp.obs;
   function nota(etq,nodo,tag){var h=igH(nodo,tag);if(!h)return;var f=igV(h,'DATE'),l=igV(h,'PLAC');if(f||l)obs.push(etq+' (GEDCOM): '+[f,l].filter(Boolean).join(', ')+'.');}
   if(gp.nac.texto&&!gp.nac.usar)obs.push('Nacimiento (GEDCOM): '+gp.nac.texto+'.');
@@ -158,7 +160,9 @@ function igPersona(n,notas,archivo){
   nota('Bautizo',n,'BAPM');nota('Bautizo',n,'CHR');nota('Entierro',n,'BURI');
   igHs(n,'OCCU').forEach(function(o){if(o.val)obs.push('Oficio: '+o.val+'.');});
   igHs(n,'NOTE').forEach(function(o){var v=o.val;if(/^@[^@]+@$/.test(v))v=notas[v]||'';v=String(v).trim();if(v)obs.push(v);});
-  gp.obsOrigen='Importado del GEDCOM «'+(archivo||'archivo')+'» ('+n.xref+').';
+  var h=new Date(),hoy=h.getFullYear()+'-'+('0'+(h.getMonth()+1)).slice(-2)+'-'+('0'+h.getDate()).slice(-2);
+  gp.lote='GED_'+String(archivo||'archivo').replace(/\.ged$/i,'').replace(/[^A-Za-z0-9ÁÉÍÓÚÑáéíóúñ]+/g,'')+'_'+h.getFullYear()+' el '+hoy+'; ID en GED: '+n.xref.replace(/@/g,'');
+  gp.obsOrigen='Importado de '+gp.lote+(gp.fsid?'; FamilySearch: '+gp.fsid:'');
   return gp;
 }
 
@@ -205,6 +209,61 @@ function igPuntuar(gp,tp,ix,asign,res){
   if(hij){s+=Math.min(hij,6);r.push('mismos hijos');}
   return {s:s,r:r};
 }
+/* Recorre el parentesco a la vez en el GEDCOM y en el árbol: desde cada persona reconocida se reconocen
+   sus padres, cónyuges e hijos, aunque les falten fechas o apellidos. */
+function igPropagar(res,ix,clas){
+  var usado={},cola=[];
+  res.orden.forEach(function(x){if(clas[x].estado==='existe'){usado[clas[x].id]=x;cola.push(x);}});
+  function vale(x,tp){
+    var gp=res.indis[x],a=igTokens(gp.nombre),b=igTokens(tp.NOMBRE||'');
+    if(!a.length||!b.length||(a[0]!==b[0]))return false;
+    if(gp.sexo&&tp.SEXO&&gp.sexo!==tp.SEXO)return false;
+    var s=igSinPart(igTokens(gp.surnFull))[0],t=igSinPart(igTokens(tp.APELLIDO1||''))[0];
+    if(s&&t&&s!==t)return false;
+    return igMismo(gp,tp)&&!igContradice(gp,tp,res,ix.PI);
+  }
+  function probar(gx,ids){
+    gx.forEach(function(x){
+      if(!x||!res.indis[x]||clas[x].estado==='existe')return;
+      var ok=ids.filter(function(id){return id&&ix.PI[id]&&!usado[id]&&vale(x,ix.PI[id]);});
+      if(ok.length!==1)return;
+      var id=String(ok[0]);clas[x].estado='existe';clas[x].id=id;usado[id]=x;cola.push(x);
+      clas[x].cand=[{id:id,s:6,r:['reconocida por parentesco']}].concat((clas[x].cand||[]).filter(function(c){return c.id!==id;})).slice(0,4);
+    });
+  }
+  var hijos={};
+  Object.keys(ix.PI).forEach(function(id){var p=ix.PI[id];[p.PADRE,p.MADRE].forEach(function(q){if(q)(hijos[q]||(hijos[q]=[])).push(id);});});
+  while(cola.length){
+    var x=cola.shift(),gp=res.indis[x],tp=ix.PI[clas[x].id];if(!tp)continue;
+    probar([gp.padreX],[String(tp.PADRE||'')]);probar([gp.madreX],[String(tp.MADRE||'')]);
+    var cony=[1,2,3,4,5,6].map(function(n){return String(tp['M'+n]||'');});
+    gp.parejas.forEach(function(fx){var f=res.fams[fx];probar([f.husb===x?f.wife:f.husb],cony);probar(f.chil,hijos[clas[x].id]||[]);});
+  }
+}
+function igMismo(gp,tp){
+  if(!gp||!tp)return false;
+  var a=igTokens(gp.nombre)[0],b=igTokens(tp.NOMBRE||'')[0],x=igSinPart(igTokens(gp.surnFull))[0],y=igSinPart(igTokens(tp.APELLIDO1||''))[0],n=igInt(tp.NACA);
+  return !!a&&a===b&&!(x&&y&&x!==y)&&!(gp.sexo&&tp.SEXO&&gp.sexo!==tp.SEXO)&&!(gp.nac.a&&n&&Math.abs(gp.nac.a-n)>2);
+}
+/* C: cero contradicciones en padres y cónyuges */
+function igContradice(gp,tp,res,PI){
+  function otro(px,id){var g=res.indis[px],t=PI[id];return !!(g&&t&&g.nombre&&t.NOMBRE&&igTokens(g.nombre)[0]!==igTokens(t.NOMBRE)[0]);}
+  if(otro(gp.padreX,tp.PADRE))return 'padre distinto';
+  if(otro(gp.madreX,tp.MADRE))return 'madre distinta';
+  var mios=[1,2,3,4,5,6].map(function(n){return PI[tp['M'+n]];}).filter(Boolean);
+  var suyos=gp.parejas.map(function(fx){var f=res.fams[fx];return res.indis[f.husb===gp.xref?f.wife:f.husb];}).filter(Boolean);
+  if(mios.length&&suyos.length&&!suyos.some(function(g){return mios.some(function(t){return igMismo(g,t);});}))return 'cónyuge distinto';
+  return '';
+}
+/* A + B + C: nombre y año nunca bastan */
+function igPrueba(gp,tp,res,PI,hijos){
+  if(gp.fsid&&String(tp.OBSERVACIONES||'').indexOf(gp.fsid)>=0)return 'mismo ID de FamilySearch';
+  if(!igMismo(gp,tp)||igContradice(gp,tp,res,PI))return '';
+  if(igMismo(res.indis[gp.padreX],PI[tp.PADRE])&&igMismo(res.indis[gp.madreX],PI[tp.MADRE]))return 'mismos padres';
+  var ok=gp.parejas.some(function(fx){var f=res.fams[fx],c=res.indis[f.husb===gp.xref?f.wife:f.husb];
+    return [1,2,3,4,5,6].some(function(n){return igMismo(c,PI[tp['M'+n]]);})&&f.chil.some(function(h){return (hijos[tp.ID]||[]).some(function(id){return igMismo(res.indis[h],PI[id]);});});});
+  return ok?'mismo cónyuge e hijo':'';
+}
 function igClasificar(res,D){
   var ix=igIndiceArbol(D),asign={},clas={},ronda=0,cambios=1;
   while(cambios&&ronda<6){
@@ -235,8 +294,21 @@ function igClasificar(res,D){
     asign=nuevo;
   }
   res.clas=clas;res.indice=ix;
+  var hijos={},porFs={},usadas={};
+  D.forEach(function(p){
+    [p.PADRE,p.MADRE].forEach(function(q){if(q)(hijos[q]||(hijos[q]=[])).push(p.ID);});
+    (String(p.OBSERVACIONES||'').match(/FamilySearch:\s*[A-Z0-9]{4}-[A-Z0-9]{3,4}/g)||[]).forEach(function(m){porFs[m.split(':')[1].trim()]=p;});
+  });
+  res.orden.forEach(function(x){
+    var c=clas[x],gp=res.indis[x],prueba='',elegido=null;
+    var lista=(porFs[gp.fsid]?[porFs[gp.fsid]]:[]).concat((c.cand||[]).map(function(k){return ix.PI[k.id];}));
+    lista.some(function(tp){if(tp&&!usadas[tp.ID]){prueba=igPrueba(gp,tp,res,ix.PI,hijos);if(prueba)elegido=tp;}return !!prueba;});
+    if(elegido){usadas[elegido.ID]=1;c.estado='existe';c.id=String(elegido.ID);c.cand=[{id:c.id,s:9,r:[prueba]}].concat((c.cand||[]).filter(function(k){return k.id!==c.id;})).slice(0,4);}
+    else if(c.estado==='existe'){c.estado='dudosa';c.id='';}
+  });
+  igPropagar(res,ix,clas);
   res.dec={};
-  res.orden.forEach(function(x){var c=clas[x];res.dec[x]=c.estado==='existe'?('v:'+c.id):(c.estado==='nueva'?'crear':'omitir');});
+  res.orden.forEach(function(x){var c=clas[x];res.dec[x]=c.estado==='existe'?('v:'+c.id):'crear';});
   return res;
 }
 
@@ -280,7 +352,11 @@ function igAplicar(res,PI,L,Cr){
       pon('DEFA',gp.def.a);}
     if(gp.lugarDef)pon('LUGARDEF',gp.lugarDef);
     if(gp.fallecido&&igVacio(leer(x,'FALLECIDO')))poner(x,'FALLECIDO','1');
-    if(creada){var o=gp.obs.concat([gp.obsOrigen]).join('\n');poner(x,'OBSERVACIONES',o);}
+    if(creada){
+      var extra=[],m=res.indis[gp.madreX],d=(res.clas[x].cand||[])[0];
+      if(!gp.ap2&&m&&m.ap1&&gp.ap1){poner(x,'APELLIDO2',m.ap1);extra.push('Apellido 2 tomado de la madre');}
+      if(d)extra.push('POSIBLE DUPLICADO de '+d.id+' (parecido sin prueba de parentesco)');
+      poner(x,'OBSERVACIONES',[gp.obsOrigen].concat(extra,gp.obs).join('; '));}
   });
   /* padres e hijos */
   res.orden.forEach(function(x){
@@ -288,6 +364,8 @@ function igAplicar(res,PI,L,Cr){
     [['PADRE',gp.padreX],['MADRE',gp.madreX]].forEach(function(r){
       var rol=r[0],px=r[1];if(!px||!enJuego(px))return;
       var sp=sexoDe(px);if((rol==='PADRE'&&sp==='Mujer')||(rol==='MADRE'&&sp==='Hombre')){av.push('Se omite el enlace '+rol.toLowerCase()+' de '+nom(x)+': '+nom(px)+' consta con el sexo contrario.');return;}
+      var an=function(y){return (L[y]?igInt(PI[L[y]].NACA):null)||res.indis[y].nac.a;},ah=an(x),ap=an(px);
+      if(ah&&ap&&(ah-ap<14||ah-ap>(rol==='PADRE'?70:55))){av.push('Fuera de límites de edad, no se enlaza '+rol.toLowerCase()+' de '+nom(x)+': '+nom(px)+'.');return;}
       var cur=leer(x,rol),objetivo=ref(px);
       if(!igVacio(cur)&&(cur===objetivo||String(cur)===String(L[px]||''))){edges.push([x,px]);return;}
       if(igVacio(cur)){if(bloq[x]){av.push('No se completa '+rol.toLowerCase()+' de '+nom(x)+': la ficha está REVISADA.');return;}poner(x,rol,objetivo);edges.push([x,px]);return;}
@@ -319,7 +397,8 @@ function igIdsLibres(PI,n){
   reserv={};IG_RESERVA.reservados.forEach(function(v){reserv[v]=1;});
   var out=[],email=(typeof googleIdentidad!=='undefined'&&googleIdentidad&&googleIdentidad.email)||'';
   idsTramosDeEmail(email,IG_RESERVA.tramos).forEach(function(t){for(var k=t.desde;k<=t.hasta&&out.length<n;k++)if(!PI[k]&&!reserv[k])out.push(String(k));});
-  var i=IG_MIN_ID;while(out.length<n){var s=String(i++);if(!PI[s]&&!reserv[s]&&!idsTramoQueContiene(s,IG_RESERVA.tramos))out.push(s);}
+  /* sin tramo suficiente: bloque contiguo libre desde 40000 */
+  if(out.length<n){out=[];for(var i=IG_MIN_ID;out.length<n;i++){var s=String(i);if(!PI[s]&&!reserv[s]&&!idsTramoQueContiene(s,IG_RESERVA.tramos))out.push(s);else out=[];}}
   return out;
 }
 function igPlan(res){
@@ -333,14 +412,18 @@ function igPlan(res){
     else if(d==='crear')Cr[x]=1;
     else omitidas.push(x);
   });
-  var out,ronda=0,quitar,avPrim=[];
-  do{out=igAplicar(res,PI,L,Cr);if(!ronda)avPrim=out.av;quitar=Object.keys(Cr).filter(function(x){return !out.alcanzado[x];});
-    quitar.forEach(function(x){delete Cr[x];aisladas.push(x);});ronda++;}while(quitar.length&&ronda<200);
-  var avTodos=[];avPrim.concat(out.av).forEach(function(a){if(avTodos.indexOf(a)<0)avTodos.push(a);});
+  /* se respetan todos los enlaces del GEDCOM; solo se omite quien no tenga ninguno */
+  var out=igAplicar(res,PI,L,Cr),enlazado={};
+  out.edges.forEach(function(e){enlazado[e[0]]=1;enlazado[e[1]]=1;});
+  Object.keys(Cr).forEach(function(x){if(!enlazado[x]){delete Cr[x];aisladas.push(x);}});
+  var avTodos=out.av.slice();
+  var multi=res.orden.filter(function(x){return (L[x]||Cr[x])&&res.indis[x].parejas.length>1;});
+  if(multi.length)avTodos.push('Revisa cónyuges (2 o más): '+multi.map(function(x){return igNombreGp(res.indis[x]);}).join(', ')+'.');
+  if(!vinc.length&&Object.keys(PI).length)avTodos.unshift('ATENCIÓN: nadie del GEDCOM se ha unido con seguridad a tu árbol. No importes hasta vincular a mano una persona ancla.');
+  var sueltas=Object.keys(Cr).filter(function(x){return !out.alcanzado[x];}).length;
+  if(sueltas)avTodos.unshift(sueltas+' fichas nuevas van enlazadas entre sí pero su grupo no toca ninguna persona de tu árbol. Para unirlo, elige en una de ellas la ficha que ya tienes.');
   var creadas=res.orden.filter(function(x){return Cr[x];});
   var ids=igIdsLibres(PI,creadas.length);
-  var yo=(typeof googleIdentidad!=='undefined'&&googleIdentidad&&googleIdentidad.email)||'',mios=idsTramosDeEmail(yo,IG_RESERVA.tramos);
-  if(mios.length&&ids.some(function(v){var t=idsTramoQueContiene(v,IG_RESERVA.tramos);return !t||t.email!==yo.toLowerCase();}))avTodos.unshift('Tu tramo no tiene huecos suficientes: parte de los IDs quedan fuera de él. Reserva otro tramo antes de generar el archivo.');
   var idDe={};creadas.forEach(function(x,i){idDe[x]=ids[i];});
   function resolver(v){if(typeof v==='string'&&v.indexOf('N:')===0){var x=v.slice(2);return idDe[x]||'';}return v;}
   var ahora=new Date().toISOString(),cambios=[],num=0;
@@ -357,6 +440,9 @@ function igPlan(res){
     var s=out.S[x];if(!s)return;var id=L[x],b=PI[id],campos=[];
     Object.keys(s.ed).forEach(function(c){var d=resolver(s.ed[c]),a=(b[c]===undefined||b[c]===null)?'':b[c];if(JSON.stringify(a)===JSON.stringify(d))return;campos.push({campo:c,antes:a,despues:d});});
     if(!campos.length)return;
+    var antes=String(b.OBSERVACIONES||''),ya=campos.filter(function(c){return c.campo==='OBSERVACIONES';})[0];
+    var nota=(antes?antes+'; ':'')+'Datos añadidos de '+res.indis[x].lote;
+    if(ya)ya.despues=nota;else campos.push({campo:'OBSERVACIONES',antes:antes,despues:nota});
     var nombre=[b.NOMBRE,b.APELLIDO1,b.APELLIDO2].filter(Boolean).join(' ');
     var lista=campos.map(function(c){return c.campo;}).join(', ');
     cambios.push({id:nuevoId(),fecha:ahora,usuario:'IA',tipo:'editar',personaId:id,personaNombre:nombre,campos:campos,descripcion:'IA completó '+nombre+' (ID '+id+') con datos del GEDCOM: '+lista+'.',estado:'pendiente',actualizadoEn:ahora});
@@ -392,7 +478,7 @@ function igValidar(arch,PI){
 }
 function igInforme(res,plan){
   var L=[];
-  L.push('IMPORTACIÓN DE GEDCOM — informe');
+  L.push('IMPORTACIÓN DE GEDCOM — informe (importador '+IMPGED_VERSION+')');
   L.push('Archivo: '+res.archivo+(res.version?'  (GEDCOM '+res.version+')':''));
   L.push('Personas en el GEDCOM: '+res.orden.length+' · familias: '+res.famOrden.length);
   L.push('Se crean: '+plan.creadas.length+' · se completan fichas existentes: '+plan.editadas.length+' · vinculadas con fichas existentes: '+plan.vinculadas.length+' · aisladas (no se crean): '+plan.aisladas.length+' · omitidas: '+plan.omitidas.length);
@@ -403,7 +489,7 @@ function igInforme(res,plan){
   L.push('');
   L.push('FICHAS EXISTENTES VINCULADAS (origen → ID)');
   plan.vinculadas.forEach(function(x){L.push(x+' → '+plan.L[x]+' — '+igNombreGp(res.indis[x])+(plan.editadas.indexOf(x)>=0?' (se completa)':''));});
-  if(plan.aisladas.length){L.push('');L.push('NO SE CREAN POR QUEDAR AISLADAS (sin enlace a ninguna ficha del árbol)');plan.aisladas.forEach(function(x){L.push(x+' — '+igNombreGp(res.indis[x]));});}
+  if(plan.aisladas.length){L.push('');L.push('NO SE CREAN: sin ningún enlace familiar en el GEDCOM');plan.aisladas.forEach(function(x){L.push(x+' — '+igNombreGp(res.indis[x]));});}
   var dud=res.orden.filter(function(x){return res.clas[x].estado==='dudosa'&&res.dec[x]==='omitir';});
   if(dud.length){L.push('');L.push('DUDOSAS NO IMPORTADAS (parecidas a fichas existentes; decide a mano)');dud.forEach(function(x){var c=res.clas[x].cand[0];L.push(x+' — '+igNombreGp(res.indis[x])+(c?' ~ ID '+c.id+' ('+c.r.join(', ')+')':''));});}
   if(plan.avisos.length||res.avisos.length){L.push('');L.push('AVISOS');plan.avisos.concat(res.avisos).forEach(function(a){L.push('- '+a);});}
