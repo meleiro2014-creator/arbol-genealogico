@@ -3,7 +3,7 @@
    almacén de fotos bajo demanda y constructor del prompt de Gemini (GEM_*).
    Script CLÁSICO (no módulo): todo queda en el ámbito global, igual que cuando estaba en index.html.
    Se carga antes del script principal de index.html. Publicar siempre junto con index.html. */
-var NUCLEO_VERSION='2026.12.13.4';
+var NUCLEO_VERSION='2026.12.13.5';
 var DEFAULT_DRIVE_ROOT_FOLDER_ID='1PHLIt4B755m-r0XzEyAC-EU8h4bjSs_6';
 async function frasesCargarDrive(forzar){
 if(FRASES.cargando)return;
@@ -452,7 +452,7 @@ client_id:GOOGLE_CLIENT_ID,
 scope:DRIVE_SCOPE,
 callback:async function(resp){
 if(resp&&resp.access_token){
-driveAccessToken=resp.access_token;driveTokenExpira=Date.now()+((resp.expires_in?parseInt(resp.expires_in,10):3500)*1000);
+driveAccessToken=resp.access_token;driveTokenExpira=Date.now()+((resp.expires_in?parseInt(resp.expires_in,10):3500)*1000);try{localStorage.setItem('libro_driveConsentido','1');}catch(e){}
 guardarSesionDriveLocal();huboSesionDriveActiva=true;
 setTimeout(function(){try{procesarFotosPendientesBorrar();}catch(e){}},4000);
 setTimeout(function(){try{fotosAlConectar();}catch(e){}},9000);
@@ -501,7 +501,18 @@ error_callback:function(err){reject(new Error(err&&err.message?err.message:'Aute
    fallar) antes de mostrar nada, dejando la pastilla en "Conectando..." mucho
    más tiempo del necesario. Ahora se comprueba con tokenDriveValido(), que sí
    tiene en cuenta la caducidad real. */
-try{googleTokenClient.requestAccessToken({prompt:(silencioso||tokenDriveValido())?'':'consent'});}catch(err){reject(err);}
+/* CORREGIDO (2026.12.13.5): antes, con la sesión caducada, se pedía siempre 'consent' y sin indicar la cuenta,
+   por eso Control abría la ventana «Selecciona una cuenta». Ahora se le dice a Google qué cuenta es (hint) y,
+   si ya se conectó antes en este dispositivo, se pide sin forzar el consentimiento: Google solo pregunta si hace falta. */
+var _hintCuenta='';
+try{
+if(googleIdentidad&&googleIdentidad.email)_hintCuenta=googleIdentidad.email;
+else{var _r=JSON.parse(localStorage.getItem(IDENTIDAD_RECORDADA_KEY)||'null');if(_r&&_r.identidad&&_r.identidad.email)_hintCuenta=_r.identidad.email;}
+}catch(e){}
+var _yaConsintio=false;try{_yaConsintio=!!_hintCuenta||localStorage.getItem('libro_driveConsentido')==='1';}catch(e){}
+var _optsTok={prompt:(silencioso||tokenDriveValido()||_yaConsintio)?'':'consent'};
+if(_hintCuenta)_optsTok.hint=_hintCuenta;
+try{googleTokenClient.requestAccessToken(_optsTok);}catch(err){reject(err);}
 });
 }
 function tokenDriveValido(){return !!(driveAccessToken&&driveTokenExpira&&Date.now()<driveTokenExpira-30000);}
