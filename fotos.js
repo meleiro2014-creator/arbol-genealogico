@@ -363,7 +363,18 @@ var inf=fotEl('p','');inf.id='fotRecInfo';w.appendChild(inf);
 var lst=fotEl('div','');lst.id='fotRecLista';lst.style.cssText='max-height:320px;overflow:auto;margin:.5em 0';w.appendChild(lst);
 var go=fotBoton('Recuperar',fotRecEjecutar);go.id='fotRecGo';go.hidden=true;w.appendChild(go);
 var pr=fotEl('p','');pr.id='fotRecProg';w.appendChild(pr);
+var bar=$('#fotRestBarra'),dia=$('#fotRestDia');
+if(bar&&dia){bar.hidden=false;dia.value=fotRecFechaLocal(ay).slice(0,10);}
 dg.appendChild(w);
+}
+/* Botón «Devolver originales de ese día» de la página: rellena la franja con el día entero y busca (después se puede afinar la hora) */
+function fotDevolverOriginales(){
+var dia=$('#fotRestDia')&&$('#fotRestDia').value;
+if(!dia){toast('Elige el día en que se archivaron.',true);return;}
+fotRecPanel();
+$('#fotRecDesde').value=dia+'T00:00';$('#fotRecHasta').value=dia+'T23:59';
+$('#fotRecup').scrollIntoView({block:'nearest'});
+fotRecBuscar();
 }
 function fotRecContar(){var n=fotRecCand.filter(function(c){return c.ok;}).length,b=$('#fotRecGo');b.textContent='Recuperar '+n+' fotos';b.disabled=!n;}
 async function fotRecBuscar(){
