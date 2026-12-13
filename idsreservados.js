@@ -66,17 +66,39 @@ async function idsLiberar(){
   var av=idsEl('idsAvisoSueltos');
   var d=parseInt(idsEl('idsLibDesde').value,10)||1,h=parseInt(idsEl('idsLibHasta').value,10)||Infinity;
   try{
-    var usados={};
-    D.forEach(function(p){usados[parseInt(p.ID,10)]=1;});
+    var ficha={};
+    D.forEach(function(p){ficha[parseInt(p.ID,10)]=1;});
     var c=await impCambiosLeerDrive();
-    c.cambios.forEach(function(x){if(x.estado==='pendiente'&&x.tipo==='crear')usados[parseInt(x.personaId,10)]=1;});
-    var fuera=idsEstado.reservados.filter(function(r){return r>=d&&r<=h&&!usados[r];});
-    if(!fuera.length){av.textContent='No hay IDs sueltos que liberar en ese rango.';return;}
+    var restos={},nombres=[];
+    c.cambios.forEach(function(x){
+      var id=parseInt(x.personaId,10);
+      if(x.estado==='pendiente'&&x.tipo==='crear'&&!ficha[id]&&id>=d&&id<=h){restos[id]=1;nombres.push(id+' '+(x.personaNombre||''));}
+    });
+    var borrar=false;
+    if(nombres.length){
+      borrar=await confirmarApp('Hay '+nombres.length+' propuestas de alta pendientes sin ficha en el árbol:\n\n'+nombres.slice(0,12).join('\n')+(nombres.length>12?'\n… y más':'')+'\n\n¿BORRARLAS y liberar también sus IDs? Se descargará antes una copia. Si cancelas, se conservan.');
+    }
+    var fuera=idsEstado.reservados.filter(function(r){return r>=d&&r<=h&&!ficha[r]&&(borrar||!restos[r]);});
+    if(!fuera.length&&!borrar){av.textContent='No hay IDs sueltos que liberar en ese rango.';return;}
+    if(!(await confirmarApp('¿Liberar '+idsFmt(fuera.length)+' IDs sueltos sin ficha? Asegúrate antes de que este árbol está al día.')))return;
+    if(borrar)await idsBorrarPropuestas(restos);
     var q={};fuera.forEach(function(r){q[r]=1;});
-    var texto='¿Liberar '+idsFmt(fuera.length)+' IDs sueltos sin ficha ni propuesta pendiente? Asegúrate antes de que este árbol está al día.';
-    if(!(await confirmarApp(texto)))return;
     await idsGuardar(idsEstado.tramos,'IDs liberados: '+idsFmt(fuera.length),idsEstado.reservados.filter(function(r){return !q[r];}));
   }catch(e){av.textContent='No se han podido liberar: '+(e&&e.message?e.message:e);}
+}
+
+/* Quita de cambios-arbol.json los cambios pendientes de esas fichas inexistentes, con copia previa e If-Match. */
+async function idsBorrarPropuestas(ids){
+  var c=await impCambiosLeerDrive();
+  function sobra(x){return x.estado==='pendiente'&&ids[parseInt(x.personaId,10)];}
+  var copia=document.createElement('a');
+  copia.href=URL.createObjectURL(new Blob([JSON.stringify({cambios:c.cambios},null,2)],{type:'application/json'}));
+  copia.download='cambios-arbol-copia-'+new Date().toISOString().slice(0,10)+'.json';
+  document.body.appendChild(copia);copia.click();copia.remove();
+  var hdr={Authorization:'Bearer '+driveAccessToken,'Content-Type':'application/json'};
+  if(c.etag)hdr['If-Match']=c.etag;
+  var r=await fetch('https://www.googleapis.com/upload/drive/v3/files/'+c.fileId+'?uploadType=media',{method:'PATCH',headers:hdr,body:JSON.stringify({formato:'Libro de los Ancestros - registro de cambios',version:1,fecha:new Date().toISOString(),cambios:c.cambios.filter(function(x){return !sobra(x);})})});
+  if(!r.ok)throw new Error('no se han podido borrar las propuestas (Drive respondió '+r.status+'); no se ha liberado nada');
 }
 
 /* Primer hueco de n IDs consecutivos, desde «minimo», sin fichas, sin IDs sueltos reservados y sin tramos. */
