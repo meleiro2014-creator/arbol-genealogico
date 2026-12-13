@@ -1,5 +1,5 @@
 /* Gestor de fotos · pasos 8a-8b: «Biblioteca» y «Editar con IA» (sin escritura en Drive). Se carga al abrir su mosaico en index_control. */
-var FOTOS_VERSION='2026.12.13.1';
+var FOTOS_VERSION='2026.12.13.2';
 var FOT_POR_PAGINA=48,FOT_PESADA=250*1024,fotTodas=[],fotPag=0,fotTurno=0;
 var FOT_FILTROS={todas:function(){return true;},
 sinmarca:function(x){return !!x.p&&x.p.TIENEFOTO!=='Sí';},
@@ -218,6 +218,7 @@ var fotDiagTurno=0;
 function fotNombres(ids){return ids.slice(0,20).map(function(id){return PI[id]?fn(PI[id]).trim()+' ('+id+')':id;}).join(', ')+(ids.length>20?'…':'');}
 function fotBoton(txt,fnc){var b=fotEl('button','btn',txt);b.type='button';b.onclick=fnc;return b;}
 async function fotDiagnostico(){
+fotRecPanel();
 var t=++fotDiagTurno,est=$('#fotDiagEstado'),marcas=$('#fotDiagMarcas'),sin=$('#fotDiagSin');
 est.textContent='Comprobando…';marcas.textContent=sin.textContent='';
 try{
@@ -338,6 +339,104 @@ if(completa){try{localStorage.setItem('fotUltimaCopia',new Date().toISOString())
 inf.textContent=(completa?'Copia completa. ':'Copia incompleta. ')+'Descargadas: '+hechas+(iguales?' · ya estaban: '+iguales:'')+(n?' · partes ZIP: '+n:'')+(errores.length?' · con error: '+errores.length+' ('+errores.slice(0,10).join(', ')+')':'')+(pausa?' · se perdió la sesión de Google':'');
 }catch(e){inf.textContent='No se ha podido hacer la copia: '+(e&&e.message?e.message:e);}
 finally{fotCopiando=false;$('#fotCopiaCancelar').hidden=true;fotUltimaCopiaTexto();}
+}
+/* ===== Recuperar originales de FOTO-BORRADAS por día y franja horaria (solo Archivero) ===== */
+/* Cada original archivado lleva en Drive las propiedades origenPersonaId y borradaEl (hora exacta, ISO), aunque su nombre sea fecha_ID.jpg.
+   No mueve ni borra nada de FOTO-BORRADAS: descarga una copia, la reduce (opcional) y la guarda como foto actual de esa persona. */
+var fotRecCand=[];
+function fotRecFechaLocal(d){var p=function(n){return (n<10?'0':'')+n;};return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes());}
+function fotRecPanel(){
+var dg=$('#fotDiag');if(!dg||$('#fotRecup')||!esAdministrador())return;
+var w=fotEl('section','');w.id='fotRecup';
+w.appendChild(fotEl('h3','','Recuperar originales de FOTO-BORRADAS'));
+w.appendChild(fotEl('p','','Busca las fotos archivadas en una franja de fecha y hora (por ejemplo, la reducción de ayer por la tarde) y vuelve a poner el original como foto actual. No saca nada de FOTO-BORRADAS.'));
+var ay=new Date();ay.setDate(ay.getDate()-1);
+var d1=new Date(ay.getFullYear(),ay.getMonth(),ay.getDate(),12,0),d2=new Date(ay.getFullYear(),ay.getMonth(),ay.getDate(),23,59);
+var f1=fotEl('label','','Desde '),i1=fotEl('input');i1.type='datetime-local';i1.id='fotRecDesde';i1.value=fotRecFechaLocal(d1);f1.appendChild(i1);
+var f2=fotEl('label','',' Hasta '),i2=fotEl('input');i2.type='datetime-local';i2.id='fotRecHasta';i2.value=fotRecFechaLocal(d2);f2.appendChild(i2);
+var f3=fotEl('label','',' Al recuperar: '),s=fotEl('select');s.id='fotRecModo';
+[['reducir','recuperar y reducir a '+FOT_LADO_MAX+' px'],['original','solo recuperar el original (sin reducir)']].forEach(function(o){var op=fotEl('option','',o[1]);op.value=o[0];s.appendChild(op);});f3.appendChild(s);
+var d=fotEl('div','');d.appendChild(f1);d.appendChild(f2);d.appendChild(f3);w.appendChild(d);
+var bb=fotBoton('Buscar originales',fotRecBuscar);bb.id='fotRecBuscar';w.appendChild(bb);
+var bp=fotBoton('Parar',function(){fotCopiaCancelar=true;});bp.id='fotRecParar';bp.hidden=true;w.appendChild(bp);
+var inf=fotEl('p','');inf.id='fotRecInfo';w.appendChild(inf);
+var lst=fotEl('div','');lst.id='fotRecLista';lst.style.cssText='max-height:320px;overflow:auto;margin:.5em 0';w.appendChild(lst);
+var go=fotBoton('Recuperar',fotRecEjecutar);go.id='fotRecGo';go.hidden=true;w.appendChild(go);
+var pr=fotEl('p','');pr.id='fotRecProg';w.appendChild(pr);
+dg.appendChild(w);
+}
+function fotRecContar(){var n=fotRecCand.filter(function(c){return c.ok;}).length,b=$('#fotRecGo');b.textContent='Recuperar '+n+' fotos';b.disabled=!n;}
+async function fotRecBuscar(){
+if(!esAdministrador()||fotCopiando||fotSubiendoLote){toast('Ya hay un proceso de fotos en curso.',true);return;}
+var inf=$('#fotRecInfo'),lst=$('#fotRecLista'),go=$('#fotRecGo'),bb=$('#fotRecBuscar');
+var desde=new Date($('#fotRecDesde').value).getTime(),hasta=new Date($('#fotRecHasta').value).getTime();
+lst.textContent='';go.hidden=true;fotRecCand=[];
+if(isNaN(desde)||isNaN(hasta)||hasta<desde){inf.textContent='Elige bien las dos fechas: «Hasta» debe ser posterior a «Desde».';return;}
+if(!driveRootFolderId||!tokenDriveValido()){inf.textContent='Conecta con Google Drive y vuelve a pulsar.';return;}
+bb.disabled=true;
+try{
+inf.textContent='Leyendo FOTO-BORRADAS…';
+var dir=await obtenerCarpetaFotoBorradas(false);
+if(!dir){inf.textContent='No existe la carpeta FOTO-BORRADAS.';return;}
+var todos=[],tok='';
+do{
+var r=await fetch('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent("'"+dir+"' in parents and trashed=false")+'&fields='+encodeURIComponent('nextPageToken,files(id,name,size,properties)')+'&pageSize=1000'+(tok?'&pageToken='+encodeURIComponent(tok):''),{headers:{Authorization:'Bearer '+driveAccessToken}});
+if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+if(!r.ok)throw new Error('Drive respondió '+r.status);
+var j=await r.json();todos=todos.concat(j.files||[]);tok=j.nextPageToken||'';
+inf.textContent='Leyendo FOTO-BORRADAS… '+todos.length+' archivos';
+}while(tok);
+var enFranja=todos.filter(function(f){var p=f.properties||{},b=Date.parse(p.borradaEl);return p.origenPersonaId&&b>=desde&&b<=hasta;});
+/* si una persona tiene varios en la franja, el original es el de mayor tamaño */
+var por={};enFranja.forEach(function(f){var id=f.properties.origenPersonaId;if(!por[id]||Number(f.size)>Number(por[id].size))por[id]=f;});
+var lista=await fotosListaDrive(true),a=lista&&lista.archivos||{};
+var cnt={sinPersona:0,sinActual:0,pequena:0,yaIgual:0,cambiada:0};
+Object.keys(por).forEach(function(id){
+var f=por[id],act=a[id],b=Date.parse(f.properties.borradaEl),tam=Number(f.size)||0;
+if(!PI[id]){cnt.sinPersona++;return;}
+if(!act){cnt.sinActual++;return;}
+if(tam<=FOT_PESADA){cnt.pequena++;return;}
+if(tam<=act.s){cnt.yaIgual++;return;}
+if(Date.parse(act.m)>b+30*60000){cnt.cambiada++;return;}
+fotRecCand.push({id:id,fid:f.id,tam:tam,act:act.s,hora:b,ok:true});});
+fotRecCand.sort(function(x,y){return fn(PI[x.id]).localeCompare(fn(PI[y.id]),'es');});
+inf.textContent='En esa franja hay '+enFranja.length+' archivos en FOTO-BORRADAS ('+Object.keys(por).length+' personas). Se pueden recuperar: '+fotRecCand.length+
+' · ya recuperadas o con foto actual igual o mayor: '+cnt.yaIgual+' · modificadas después (no se tocan): '+cnt.cambiada+' · originales de 250 KB o menos (no son de la reducción): '+cnt.pequena+' · sin foto actual en FOTO: '+cnt.sinActual+' · sin persona: '+cnt.sinPersona+'.';
+fotRecCand.forEach(function(c){
+var l=fotEl('label',''),ch=fotEl('input');ch.type='checkbox';ch.checked=true;ch.onchange=function(){c.ok=ch.checked;fotRecContar();};
+l.appendChild(ch);l.appendChild(document.createTextNode(' '+fn(PI[c.id]).trim()+' · original '+Math.round(c.tam/1024)+' KB · ahora '+Math.round(c.act/1024)+' KB · archivada a las '+new Date(c.hora).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'})));
+l.style.display='block';lst.appendChild(l);});
+go.hidden=!fotRecCand.length;fotRecContar();
+}catch(e){inf.textContent='No se ha podido buscar: '+(e&&e.message?e.message:e);}
+finally{bb.disabled=false;}
+}
+async function fotRecEjecutar(){
+var sel=fotRecCand.filter(function(c){return c.ok;}),pr=$('#fotRecProg'),modo=$('#fotRecModo').value;
+if(!sel.length||!esAdministrador())return;
+if(!(await confirmarApp('Se van a recuperar '+sel.length+' originales ('+(modo==='reducir'?'reducidos a '+FOT_LADO_MAX+' px':'sin reducir')+'). Sustituyen a la foto actual; los originales siguen en FOTO-BORRADAS. ¿Continuar?')))return;
+if(!fotTarea())return;
+var hechas=0,pend=0,errores=[],i=0,pausa=false;
+$('#fotRecGo').hidden=true;$('#fotRecParar').hidden=false;
+try{
+for(;i<sel.length&&!fotCopiaCancelar&&!pausa&&tokenDriveValido();i++){
+var c=sel[i];pr.textContent='Recuperando '+(i+1)+' de '+sel.length+'…';
+try{
+var b=await descargarFotoDriveRobusta(c.fid);
+if(!b||!b.size)throw new Error('vacía');
+var fin=b,len=b.size;
+if(modo==='reducir'){var du=await fotReducir(b),nb=dataURLABlob(du);if(nb.size<b.size){fin=nb;len=du.length;}}
+try{await quitarFotoPendBorrar(c.id);}catch(e){}
+await fotosGuardarLocal(c.id,fin,{origen:'nueva',pendiente:true,noSustituir:false,huerfana:false,obsoleta:false,archivarPrevia:false,lenDU:len,fotoFecha:new Date().toISOString()});
+fotosInvalidarUrl(c.id);delete FOTOS_DU[c.id];
+var ok=false;try{ok=await fotosSubirUna(c.id);}catch(e){console.warn('Subida pendiente '+c.id,e);}
+if(ok)hechas++;else pend++;
+c.ok=false;
+}catch(e){if(e&&e.pausa)pausa=true;else errores.push(c.id);}
+}
+pr.textContent='Recuperadas: '+hechas+(pend?' · pendientes de subir (pulsa «Subir ahora»): '+pend:'')+(errores.length?' · con error: '+errores.length+' ('+errores.slice(0,10).join(', ')+')':'')+(i<sel.length?' · sin procesar: '+(sel.length-i)+(pausa?' (se perdió la sesión de Google)':''):'');
+try{await fotosListaDrive(true);}catch(e){}
+}catch(e){pr.textContent='No se ha podido recuperar: '+(e&&e.message?e.message:e);}
+finally{$('#fotRecParar').hidden=true;fotFinTarea();fotCargar(false);}
 }
 /* ===== Paso 8g: reducir fotos pesadas y descargar para usar sin conexión ===== */
 var FOT_CACHE_N=2000,FOT_CACHE_BYTES=150*1024*1024;
