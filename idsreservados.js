@@ -79,12 +79,33 @@ async function idsLiberar(){
       borrar=await confirmarApp('Hay '+nombres.length+' propuestas de alta pendientes sin ficha en el árbol:\n\n'+nombres.slice(0,12).join('\n')+(nombres.length>12?'\n… y más':'')+'\n\n¿BORRARLAS y liberar también sus IDs? Se descargará antes una copia. Si cancelas, se conservan.');
     }
     var fuera=idsEstado.reservados.filter(function(r){return r>=d&&r<=h&&!ficha[r]&&(borrar||!restos[r]);});
-    if(!fuera.length&&!borrar){av.textContent='No hay IDs sueltos que liberar en ese rango.';return;}
+    if(!fuera.length&&!borrar){var con=idsEstado.reservados.filter(function(r){return r>=d&&r<=h&&ficha[r];});
+      av.textContent=con.length?'No se libera nada: '+idsFmt(con.length)+' ya los usa una persona del árbol. Por ejemplo: '+con.slice(0,5).map(idsQuien).join('; ')+'.':'No hay IDs sueltos que liberar en ese rango.';return;}
     if(!(await confirmarApp('¿Liberar '+idsFmt(fuera.length)+' IDs sueltos sin ficha? Asegúrate antes de que este árbol está al día.')))return;
     if(borrar)await idsBorrarPropuestas(restos);
     var q={};fuera.forEach(function(r){q[r]=1;});
     await idsGuardar(idsEstado.tramos,'IDs liberados: '+idsFmt(fuera.length),idsEstado.reservados.filter(function(r){return !q[r];}));
   }catch(e){av.textContent='No se han podido liberar: '+(e&&e.message?e.message:e);}
+}
+
+function idsQuien(id){
+  for(var i=0;i<D.length;i++)if(parseInt(D[i].ID,10)===id)return id+' = '+[D[i].NOMBRE,D[i].APELLIDO1,D[i].APELLIDO2].filter(Boolean).join(' ');
+  return String(id);
+}
+/* Vacía la lista de sueltos. Solo conserva los de altas pendientes sin ficha, para que no choquen al aprobarlas. */
+async function idsLimpiar(){
+  var av=idsEl('idsAvisoSueltos');
+  try{
+    var ficha={},pend={};
+    D.forEach(function(p){ficha[parseInt(p.ID,10)]=1;});
+    var c=await impCambiosLeerDrive();
+    c.cambios.forEach(function(x){var id=parseInt(x.personaId,10);if(x.estado==='pendiente'&&x.tipo==='crear'&&!ficha[id])pend[id]=1;});
+    var quedan=idsEstado.reservados.filter(function(r){return pend[r];}),n=idsEstado.reservados.length-quedan.length;
+    if(!n&&!quedan.length){av.textContent='La lista ya está vacía.';return;}
+    if(!n){av.textContent='Solo quedan '+idsFmt(quedan.length)+' de altas pendientes. Bórralas con «Liberar sueltos sin ficha».';return;}
+    if(await confirmarApp('¿Quitar '+idsFmt(n)+' reservas sueltas? Las personas del árbol no cambian.'+(quedan.length?' Se conservan '+idsFmt(quedan.length)+' de altas pendientes.':'')))
+      await idsGuardar(idsEstado.tramos,'Reservas quitadas: '+idsFmt(n),quedan);
+  }catch(e){av.textContent='No se han podido quitar: '+(e&&e.message?e.message:e);}
 }
 
 /* Quita de cambios-arbol.json los cambios pendientes de esas fichas inexistentes, con copia previa e If-Match. */
@@ -151,7 +172,7 @@ function idsPintar(){
     if(rg.length>tope)h+='<span>… y '+idsFmt(rg.length-tope)+' grupos más</span>';
     h+='</div></details>';
   }
-  h+='<div class="ids-form"><label>Liberar desde el ID (vacío: todos)<input type="number" id="idsLibDesde" min="1"></label><label>Hasta el ID<input type="number" id="idsLibHasta" min="1"></label><button type="button" class="btn sec" onclick="idsLiberar()">Liberar sueltos sin ficha</button></div><p id="idsAvisoSueltos" role="status"></p>';
+  h+='<div class="ids-form"><label>Liberar desde el ID (vacío: todos)<input type="number" id="idsLibDesde" min="1"></label><label>Hasta el ID<input type="number" id="idsLibHasta" min="1"></label><button type="button" class="btn sec" onclick="idsLiberar()">Liberar sueltos sin ficha</button><button type="button" class="btn sec" onclick="idsLimpiar()">Quitar TODAS las reservas sueltas</button></div><p id="idsAvisoSueltos" role="status"></p>';
   h+='<button type="button" class="btn sec" onclick="idsCargar()">Volver a leer de Drive</button></div>';
 
   h+='<div class="ids-card"><h2>Tramos reservados</h2>';
