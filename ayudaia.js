@@ -1,11 +1,15 @@
 /* Ayuda técnica para la IA · Control. Se carga al abrir su mosaico (solo Archivero).
    Arma un ZIP con: LEEME_PARA_LA_IA.md (se genera aquí), la guía técnica, el índice de símbolos y los archivos del caso elegido.
    Solo lee archivos publicados junto a index_control.html; no toca datos ni Drive. */
-var AYUDAIA_VERSION='2026.12.13.1';
+var AYUDAIA_VERSION='2026.12.13.3';
 var IA_GUIA='4-GUIA_TECNICA.md',IA_INDICE='5-INDICE_SIMBOLOS.md';
+/* Nombres con que el navegador o el repositorio pueden haber dejado la guía y el índice si se descargaron dos veces o se
+   subieron con otro nombre: si el exacto no está publicado, se prueban estos y en el paquete se guardan con el nombre bueno. */
+var IA_ALTERNATIVAS={'4-GUIA_TECNICA.md':['4-GUIA_TECNICA (1).md','4-GUIA_TECNICA_1_.md'],'5-INDICE_SIMBOLOS.md':['5-INDICE_SIMBOLOS (1).md','5-INDICE_SIMBOLOS__1_.md','5-INDICE_SIMBOLOS_1_.md']};
 var IA_OPCIONALES=['indice.py','comprobar.py'];/* se añaden solo si están publicados */
 var IA_ARCHIVOS=[
 {n:'nucleo.js',d:'Datos, Drive, sesión, permisos, fotos y prompt de Gemini'},
+{n:'idsreservados.js',d:'IDs reservados: ver el archivo y reservar tramos a un Cronista o al Archivero'},
 {n:'fotos.js',d:'Gestor de fotos (reducir, sustituir, copia, calidad, recuperar originales)'},
 {n:'index_control.html',d:'Panel de control (pantalla, mosaicos, traspaso de sesión)'},
 {n:'index.html',d:'El Libro (buscar, árbol, ficha, cronología)'},
@@ -36,7 +40,8 @@ var IA_CASOS=[
 {k:'panel',t:'El panel de control: botones, mosaicos, textos, diseño',a:['index_control.html']},
 {k:'libro',t:'El Libro: buscar, árbol, ficha, cronología',a:['index.html','nucleo.js']},
 {k:'galeria',t:'Galería de Ilustres, etiquetas y reinos',a:['index_linajes.html','etiquetas.js','nucleo.js']},
-{k:'cambios',t:'Registro de cambios, conformidad, copia de seguridad del árbol',a:['cambios.js','gestor.js','nucleo.js']},
+{k:'cambios',t:'Registro de cambios, conformidad, errores anotados, copia de seguridad del árbol',a:['cambios.js','gestor.js','nucleo.js']},
+{k:'ids',t:'IDs reservados, tramos de ID y numeración de fichas nuevas',a:['idsreservados.js','nucleo.js','gestor.js','index_control.html']},
 {k:'gestor',t:'Gestor de datos: duplicados, fusiones, fichas sin enlazar',a:['gestor.js','cambios.js','nucleo.js']},
 {k:'motores',t:'Años y lugares estimados (ANOCALC, LUGARCALC)',a:['motores.js','gestor.js','cambios.js','nucleo.js']},
 {k:'informes',t:'Informes y pósters',a:['informes.js','nucleo.js']},
@@ -94,19 +99,28 @@ c.appendChild(card);iaMarcar();iaEstadoGuia();
 /* Comprueba que la guía y el índice están publicados y dice qué edición es */
 async function iaEstadoGuia(){
 var g=$('#iaGuia');if(!g)return;g.textContent='Comprobando la guía publicada…';
+async function hay(nombre){var c=[nombre].concat(IA_ALTERNATIVAS[nombre]||[]);for(var i=0;i<c.length;i++){try{var r=await fetch(encodeURI(c[i])+'?v='+Date.now(),{cache:'no-store'});if(r.ok)return {nombre:c[i],texto:await r.text()};}catch(e){}}return null;}
 try{
-var r=await fetch(IA_GUIA+'?v='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error(IA_GUIA+' no está publicada ('+r.status+')');
-var tx=await r.text(),m=tx.match(/Edición de la guía\s*\|\s*\*\*(\d+)\*\*\s*\(([^)]*)\)/);
-var r2=await fetch(IA_INDICE+'?v='+Date.now(),{cache:'no-store',method:'HEAD'});
-g.textContent='Guía publicada: edición '+(m?m[1]+' ('+m[2]+')':'sin identificar')+(r2.ok?' · índice de símbolos publicado.':' · FALTA publicar '+IA_INDICE+' (la IA trabajaría más despacio).');
+var gu=await hay(IA_GUIA),ix=await hay(IA_INDICE);
+var m=gu&&gu.texto.match(/Edición de la guía\s*\|\s*\*\*(\d+)\*\*\s*\(([^)]*)\)/);
+g.textContent='';
+g.appendChild(document.createTextNode(gu?'Guía publicada: edición '+(m?m[1]+' ('+m[2]+')':'sin identificar')+(gu.nombre!==IA_GUIA?' (con el nombre «'+gu.nombre+'»: renómbrala a '+IA_GUIA+')':'')+'. ':'FALTA publicar '+IA_GUIA+' junto a index_control.html. '));
+g.appendChild(document.createTextNode(ix?'Índice de símbolos publicado'+(ix.nombre!==IA_INDICE?' (con el nombre «'+ix.nombre+'»: renómbralo a '+IA_INDICE+')':'')+'. ':'FALTA publicar '+IA_INDICE+' (la IA trabajaría más despacio). '));
+[[gu,'Descargar la guía'],[ix,'Descargar el índice']].forEach(function(par){if(!par[0])return;var l=iaEl('a','',par[1]);l.href=encodeURI(par[0].nombre);l.download=par[0].nombre===IA_GUIA||par[0].nombre===IA_INDICE?par[0].nombre:(par[1]==='Descargar la guía'?IA_GUIA:IA_INDICE);l.style.marginRight='12px';g.appendChild(l);});
 }catch(e){g.textContent='No se puede leer la guía: '+(e&&e.message?e.message:e)+'. Publica '+IA_GUIA+' y '+IA_INDICE+' junto a index_control.html. (Si abres la página como archivo del ordenador, esto no funciona: solo desde la web publicada.)';}
 }
 function iaBytes(txt){return new TextEncoder().encode(txt);}
 function iaVersion(txt){var m=txt.match(/\b[A-Za-z_]*VERSION\s*=\s*'([^']+)'/);return m?m[1]:'';}
 async function iaLeer(nombre){
-var r=await fetch(nombre+'?v='+Date.now(),{cache:'no-store'});
+var r=await fetch(encodeURI(nombre)+'?v='+Date.now(),{cache:'no-store'});
 if(!r.ok)throw new Error(nombre+' ('+r.status+')');
 return new Uint8Array(await r.arrayBuffer());
+}
+/* Lee el archivo con su nombre; si no está publicado, prueba los nombres alternativos de IA_ALTERNATIVAS. */
+async function iaLeerConAlternativas(nombre){
+var intentos=[nombre].concat(IA_ALTERNATIVAS[nombre]||[]),ultimo=null;
+for(var i=0;i<intentos.length;i++){try{return await iaLeer(intentos[i]);}catch(e){ultimo=e;}}
+throw ultimo||new Error(nombre);
 }
 async function iaDescargar(todo){
 var p=$('#iaProg'),btn=$('#iaBajar');
@@ -118,10 +132,16 @@ try{
 for(var i=0;i<nombres.length;i++){
 var n=nombres[i];p.textContent='Reuniendo '+(i+1)+' de '+nombres.length+': '+n+'…';
 try{
-var b=await iaLeer(n),tx=/\.(js|html|md|py)$/.test(n)?new TextDecoder().decode(b):'';
+var b=await iaLeerConAlternativas(n),tx=/\.(js|html|md|py)$/.test(n)?new TextDecoder().decode(b):'';
 entradas.push({nombre:n,datos:b});
 filas.push({n:n,v:iaVersion(tx),l:tx?tx.split('\n').length:0});
 }catch(e){if(IA_OPCIONALES.indexOf(n)<0)faltan.push(n);}
+}
+var sinGuia=faltan.indexOf(IA_GUIA)>=0,sinIndice=faltan.indexOf(IA_INDICE)>=0;
+if(sinGuia||sinIndice){
+var aviso='No se ha podido leer '+(sinGuia&&sinIndice?'la guía técnica ni el índice de símbolos':sinGuia?'la guía técnica':'el índice de símbolos')+' (¿están publicados junto a index_control.html, con el nombre exacto '+(sinGuia?IA_GUIA:IA_INDICE)+'?). El paquete saldría sin '+(sinGuia&&sinIndice?'ellos':'él')+' y la IA trabajaría a ciegas. ¿Descargarlo igualmente?';
+var seguir=(typeof confirmarApp==='function')?await confirmarApp(aviso):window.confirm(aviso);
+if(!seguir){p.textContent='Descarga cancelada: publica primero '+(sinGuia?IA_GUIA:'')+(sinGuia&&sinIndice?' y ':'')+(sinIndice?IA_INDICE:'')+' junto a index_control.html.';return;}
 }
 var leame=iaLeame(caso,$('#iaTexto').value.trim(),filas,faltan,todo);
 entradas.unshift({nombre:'LEEME_PARA_LA_IA.md',datos:iaBytes(leame)});
@@ -148,6 +168,7 @@ L.push('## Archivos de este paquete','','| Archivo | Versión que declara | Lín
 filas.forEach(function(x){L.push('| `'+x.n+'` | '+(x.v||'—')+' | '+(x.l||'—')+' |');});
 L.push('');
 if(faltan.length)L.push('**No se han podido incluir (no están publicados o falló la descarga):** '+faltan.map(function(x){return '`'+x+'`';}).join(', ')+'. Pídeselos al dueño si los necesitas.','');
+if(faltan.indexOf(IA_GUIA)>=0)L.push('> ⚠ **Falta la guía técnica.** No empieces a leer código: pide al dueño `'+IA_GUIA+'` primero (su §1 dice qué archivos hacen falta para este caso).','');
 var en=filas.map(function(x){return x.n;}),otros=IA_ARCHIVOS.filter(function(a){return en.indexOf(a.n)<0;});
 if(otros.length){L.push('## Archivos que no vienen en el paquete','','Pídelos al dueño solo si el caso lo exige:','');otros.forEach(function(a){L.push('- `'+a.n+'`: '+a.d);});L.push('');}
 L.push('## Avisos','','- Comprueba que la versión publicada es la que te llega (guía §8): si `APP_VERSION` y las versiones de los módulos no coinciden, lo avisa la consola.','- Los números de línea del índice son orientativos: tras cualquier cambio, busca con `grep -n`.','- `MODO_PRUEBA_ACCESO` debe estar en `false` (guía §10).','');

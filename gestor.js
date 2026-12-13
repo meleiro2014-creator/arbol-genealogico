@@ -4,7 +4,7 @@
    Necesita cambios.js (barra de progreso, cuadro de confirmación, registro de cambios): index_control.html carga los dos.
    Lo que en el Libro abre otras pantallas (ficha, panel dividido, búsqueda, estadísticas) lo define index_control.html
    con su propia versión. Se carga solo al abrir el mosaico. Script clásico, no módulo. */
-var GESTOR_VERSION='2026.12.12.11';
+var GESTOR_VERSION='2026.12.13.3';
 /* Gestor de datos: el Archivero ve todas sus categorias; el Cronista solo las dos de
    escritura no homogenea (apellidos y lugares) y, en solo lectura, cónyuges con nombres parecidos; el amigo (o quien no haya conectado) no accede. */
 function puedeUsarGestorDatos(){return esAdministrador()||esColaborador();}
@@ -901,14 +901,24 @@ var ocupados={};
 Object.keys(usadosLocal).forEach(function(k){ocupados[k]=true;});
 var maxTotal=maxUsado;
 (estado.reservados||[]).forEach(function(n){ocupados[n]=true;if(n>maxTotal)maxTotal=n;});
+/* Tramos de ID reservados a personas (nucleo.js 2026.12.13.3): se prefiere un hueco del tramo de esta cuenta y nunca se
+   toma un ID de un tramo ajeno. Si nucleo.js es anterior y no los conoce, todo sigue como antes. */
+var tramos=estado.tramos||[],emailYo=String(googleIdentidad&&googleIdentidad.email||'').trim().toLowerCase();
+var tieneTramos=tramos.length>0&&typeof idEnTramoAjeno==='function';
 var candidato=null;
-for(var i=1;i<=maxTotal+1;i++){if(!ocupados[i]){candidato=i;break;}}
-if(candidato===null)candidato=maxTotal+1;
+if(tieneTramos){
+var propios=idsTramosDeEmail(emailYo,tramos);
+for(var ti=0;ti<propios.length&&candidato===null;ti++){for(var q=propios[ti].desde;q<=propios[ti].hasta;q++){if(!ocupados[q]){candidato=q;break;}}}
+}
+if(candidato===null){
+for(var i=1;i<=maxTotal+1;i++){if(!ocupados[i]&&!(tieneTramos&&idEnTramoAjeno(i,emailYo,tramos))){candidato=i;break;}}
+if(candidato===null){candidato=maxTotal+1;while(tieneTramos&&idEnTramoAjeno(candidato,emailYo,tramos)){candidato=idsTramoQueContiene(candidato,tramos).hasta+1;}}
+}
 var nuevaLista=(estado.reservados||[]).slice();
 nuevaLista.push(candidato);
 actualizarProgresoDrive('Reservando el ID '+candidato+' en Drive antes de que lo coja nadie más...','progresoCrearPersonaWrap');
 var resp;
-try{resp=await guardarIdsReservadosDrive(estado.fileId,estado.etag,nuevaLista);}
+try{resp=await guardarIdsReservadosDrive(estado.fileId,estado.etag,nuevaLista,estado.tramos);}
 catch(err){ocultarProgresoDrive('progresoCrearPersonaWrap');if(err.message==='sesion_caducada'){avisarSesionDriveCaducada();return null;}toast('No se pudo reservar el ID: '+err.message,true);return null;}
 if(resp&&resp.status===412)continue; /* otro Cronista reservó justo a la vez: reintentar con datos frescos */
 ocultarProgresoDrive('progresoCrearPersonaWrap');

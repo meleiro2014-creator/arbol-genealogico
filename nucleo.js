@@ -3,7 +3,7 @@
    almacén de fotos bajo demanda y constructor del prompt de Gemini (GEM_*).
    Script CLÁSICO (no módulo): todo queda en el ámbito global, igual que cuando estaba en index.html.
    Se carga antes del script principal de index.html. Publicar siempre junto con index.html. */
-var NUCLEO_VERSION='2026.12.12.22';
+var NUCLEO_VERSION='2026.12.13.3';
 var DEFAULT_DRIVE_ROOT_FOLDER_ID='1PHLIt4B755m-r0XzEyAC-EU8h4bjSs_6';
 async function frasesCargarDrive(forzar){
 if(FRASES.cargando)return;
@@ -666,24 +666,30 @@ guardarIdsReservadosDrive) solo se acepta la escritura si nadie más lo ha
 modificado desde que se leyó aquí. */
 async function leerIdsReservadosDrive(){
 var archivo=await obtenerArchivoIdsReservadosDrive();
-if(!archivo)return{fileId:null,etag:null,reservados:[]};
+if(!archivo){IDS_TRAMOS_CACHE={fileId:null,tramos:[]};return{fileId:null,etag:null,reservados:[],tramos:[]};}
 var r=await fetch('https://www.googleapis.com/drive/v3/files/'+archivo.id+'?alt=media',{headers:{Authorization:'Bearer '+driveAccessToken}});
 if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
 if(!r.ok)throw new Error('Drive respondió '+r.status+' al leer los IDs reservados');
 var etag=r.headers.get('ETag')||r.headers.get('etag')||null;
 var texto=await r.text();
-var reservados=[];
-try{var x=JSON.parse(texto);if(x&&Array.isArray(x.reservados))reservados=x.reservados.map(function(n){return parseInt(n,10);}).filter(function(n){return !isNaN(n);});}catch(e){}
-return{fileId:archivo.id,etag:etag,reservados:reservados};
+var reservados=[],tramos=[];
+try{var x=JSON.parse(texto);if(x&&Array.isArray(x.reservados))reservados=x.reservados.map(function(n){return parseInt(n,10);}).filter(function(n){return !isNaN(n);});if(x&&Array.isArray(x.tramos))tramos=idsNormalizarTramos(x.tramos);}catch(e){}
+IDS_TRAMOS_CACHE={fileId:archivo.id,tramos:tramos};
+return{fileId:archivo.id,etag:etag,reservados:reservados,tramos:tramos};
 }
 /* Guarda la lista de IDs reservados. Si fileId es null, crea el archivo por
 primera vez. Si ya existe, la escritura va condicionada con la cabecera
 If-Match al ETag leído antes: si otro Cronista escribió entretanto, Drive
 responde 412 (Precondition Failed) y NO se sobrescribe nada — quien lo llame
 debe releer y reintentar (ver reservarIdNuevo). */
-async function guardarIdsReservadosDrive(fileId,etag,reservados){
+async function guardarIdsReservadosDrive(fileId,etag,reservados,tramos){
 var carpeta=await obtenerCarpetaDatosId(true)||driveRootFolderId;
-var contenido=JSON.stringify({formato:'Libro de los Ancestros - IDs reservados',version:1,actualizado:new Date().toISOString(),reservados:reservados});
+/* Los tramos reservados a personas (v2026.12.13.3) viven en el mismo archivo. Quien solo reserva IDs sueltos
+   (reservarIdNuevo, dar conformidad…) no pasa tramos: se conservan los que se leyeron con leerIdsReservadosDrive;
+   si no se leyó este archivo antes, se leen ahora para no borrarlos. */
+if(fileId&&tramos===undefined&&IDS_TRAMOS_CACHE.fileId!==fileId){try{await leerIdsReservadosDrive();}catch(eT){}}
+var tr=idsNormalizarTramos(tramos!==undefined?tramos:IDS_TRAMOS_CACHE.tramos);
+var contenido=JSON.stringify({formato:'Libro de los Ancestros - IDs reservados',version:2,actualizado:new Date().toISOString(),reservados:reservados,tramos:tr});
 if(!fileId){
 var boundary='libroancestros_ids_'+Date.now();
 var delimiter='\r\n--'+boundary+'\r\n',closeDelim='\r\n--'+boundary+'--';
@@ -691,13 +697,47 @@ var metadata={name:IDS_RESERVADOS_ARCHIVO,parents:[carpeta],mimeType:'applicatio
 var multipartBody=delimiter+'Content-Type: application/json; charset=UTF-8\r\n\r\n'+JSON.stringify(metadata)+delimiter+'Content-Type: application/json\r\n\r\n'+contenido+closeDelim;
 var rc=await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart',{method:'POST',headers:{Authorization:'Bearer '+driveAccessToken,'Content-Type':'multipart/related; boundary="'+boundary+'"'},body:multipartBody});
 if(rc.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+if(rc.ok){try{var cr=await rc.clone().json();IDS_TRAMOS_CACHE={fileId:cr.id||null,tramos:tr};}catch(eC){IDS_TRAMOS_CACHE={fileId:null,tramos:tr};}}
 return rc;
 }
 var headers={Authorization:'Bearer '+driveAccessToken,'Content-Type':'application/json'};
 if(etag)headers['If-Match']=etag;
 var r=await fetch('https://www.googleapis.com/upload/drive/v3/files/'+fileId+'?uploadType=media',{method:'PATCH',headers:headers,body:contenido});
 if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+if(r.ok)IDS_TRAMOS_CACHE={fileId:fileId,tramos:tr};
 return r;
+}
+/* ===== TRAMOS DE ID RESERVADOS (v2026.12.13.3) =====
+   ids-reservados.json guarda ahora, además de la lista de IDs sueltos (reservados), una lista de tramos
+   {desde,hasta,email,nota,creado}: el rango desde..hasta (ambos incluidos) está reservado a la cuenta «email»
+   (un Cronista, o el propio Archivero). Se gestionan desde Control → «IDs reservados» (idsreservados.js).
+   Para que ningún otro Cronista consuma IDs de un tramo ajeno, el código que elige un ID nuevo debe saltarse los de
+   idEnTramoAjeno(id,emailActual) y, si la cuenta tiene tramo, preferir idsTramosDeEmail(emailActual). */
+var IDS_TRAMOS_CACHE={fileId:null,tramos:[]};
+function idsNormalizarTramos(lista){
+var out=[];
+(Array.isArray(lista)?lista:[]).forEach(function(t){
+if(!t)return;
+var d=parseInt(t.desde,10),h=parseInt(t.hasta,10);
+if(isNaN(d)||isNaN(h)||d<1||d>h)return;
+out.push({desde:d,hasta:h,email:String(t.email||'').trim().toLowerCase(),nota:String(t.nota||'').slice(0,200),creado:t.creado||null});
+});
+out.sort(function(a,b){return a.desde-b.desde;});
+return out;
+}
+function idsTramoQueContiene(id,tramos){
+var n=parseInt(id,10);if(isNaN(n))return null;
+var l=tramos||IDS_TRAMOS_CACHE.tramos;
+for(var i=0;i<l.length;i++){if(n>=l[i].desde&&n<=l[i].hasta)return l[i];}
+return null;
+}
+function idsTramosDeEmail(email,tramos){
+var e=String(email||'').trim().toLowerCase();
+return (tramos||IDS_TRAMOS_CACHE.tramos).filter(function(t){return t.email===e;});
+}
+function idEnTramoAjeno(id,email,tramos){
+var t=idsTramoQueContiene(id,tramos);
+return !!t&&t.email!==String(email||'').trim().toLowerCase();
 }
 async function impCambiosLeerDrive(){
 var f=await obtenerArchivoCambiosDrive();
