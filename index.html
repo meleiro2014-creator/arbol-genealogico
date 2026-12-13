@@ -1225,7 +1225,7 @@ b.parentNode.insertBefore(d,b);
 },20000);
 })();
 </script>
-<script src="nucleo.js?v=2026.12.12.23" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index.html y recarga la página.')"></script>
+<script src="nucleo.js?v=2026.12.13.4" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index.html y recarga la página.')"></script>
 <script>
 var DB='Genealogia',ST='personas',BK='copias',CFG='configuracion',db=null,D=[],PI={},HD={},cid=null,editSec={},fotoPendiente=undefined,treeDepth=4,treeZoom=1,treePanX=0,treePanY=0,treeViewMode='pedigree',__treeJustDragged=false;
 /* Se pone a true en cuanto la base de datos LOCAL (IndexedDB, sin internet)
@@ -1738,7 +1738,7 @@ st.addEventListener('wheel',function(e){e.preventDefault();lamPausar();lamZoomEn
 }
 
 /* ===== VERSION Y REGISTRO DE CAMBIOS (punto 15) ===== */
-var APP_VERSION = '2026.12.12.23';
+var APP_VERSION = '2026.12.13.4';
 /* PASO 4: el código común está en nucleo.js (cargado justo antes de este script, con ?v= igual a APP_VERSION). */
 if(typeof NUCLEO_VERSION==='undefined'||NUCLEO_VERSION!==APP_VERSION)console.warn('nucleo.js no coincide con index.html:',typeof NUCLEO_VERSION==='undefined'?'(sin cargar)':NUCLEO_VERSION,'≠',APP_VERSION);
 var APP_CHANGELOG = null; /* PASO 3: el registro de novedades está en novedades.js (cargarNovedades()) */
@@ -6942,20 +6942,16 @@ if(!tokenDriveValido()){
 actualizarProgresoDrive('Conectando con Google Drive...','progresoCrearPersonaWrap');
 try{await conectarGoogleDrive();}catch(err){ocultarProgresoDrive('progresoCrearPersonaWrap');toast('No se pudo conectar con Google Drive para reservar el ID: '+err.message,true);return null;}
 }
-var usadosLocal={},maxUsado=0;
-D.forEach(function(p){var n=parseInt(p.ID,10);if(!isNaN(n)&&String(n)===String(p.ID).trim()){usadosLocal[n]=true;if(n>maxUsado)maxUsado=n;}});
+var usadosLocal={};
+D.forEach(function(p){var n=parseInt(p.ID,10);if(!isNaN(n)&&String(n)===String(p.ID).trim())usadosLocal[n]=true;});
 for(var intento=0;intento<IDS_RESERVADOS_MAX_REINTENTOS;intento++){
-actualizarProgresoDrive(intento===0?'Comprobando los IDs ya reservados por otros Cronistas...':'Otro Cronista ha reservado ese hueco justo ahora; buscando el siguiente libre...','progresoCrearPersonaWrap');
+actualizarProgresoDrive(intento===0?'Comprobando los IDs ya reservados...':'El archivo de IDs acaba de cambiar; buscando de nuevo...','progresoCrearPersonaWrap');
 var estado;
 try{estado=await leerIdsReservadosDrive();}
 catch(err){ocultarProgresoDrive('progresoCrearPersonaWrap');if(err.message==='sesion_caducada'){avisarSesionDriveCaducada();return null;}toast('No se pudo comprobar los IDs reservados: '+err.message,true);return null;}
-var ocupados={};
-Object.keys(usadosLocal).forEach(function(k){ocupados[k]=true;});
-var maxTotal=maxUsado;
-(estado.reservados||[]).forEach(function(n){ocupados[n]=true;if(n>maxTotal)maxTotal=n;});
-var candidato=null;
-for(var i=1;i<=maxTotal+1;i++){if(!ocupados[i]){candidato=i;break;}}
-if(candidato===null)candidato=maxTotal+1;
+var elegido=idsElegirNuevo(usadosLocal,estado.reservados||[],estado.tramos||[],googleIdentidad.email);
+var candidato=elegido.id;
+if(candidato===null){ocultarProgresoDrive('progresoCrearPersonaWrap');toast('Tu tramo de IDs está agotado. No se ha creado la ficha: hay que reservarte otro tramo en Control → IDs reservados.',true);return null;}
 var nuevaLista=(estado.reservados||[]).slice();
 nuevaLista.push(candidato);
 actualizarProgresoDrive('Reservando el ID '+candidato+' en Drive antes de que lo coja nadie más...','progresoCrearPersonaWrap');
@@ -6965,6 +6961,7 @@ catch(err){ocultarProgresoDrive('progresoCrearPersonaWrap');if(err.message==='se
 if(resp&&resp.status===412)continue; /* otro Cronista reservó justo a la vez: reintentar con datos frescos */
 ocultarProgresoDrive('progresoCrearPersonaWrap');
 if(!resp||!resp.ok){toast('No se pudo reservar un ID nuevo (Drive respondió '+(resp?resp.status:'sin respuesta')+')',true);return null;}
+if(elegido.tramo)toast('ID '+candidato+' de tu tramo · quedan '+elegido.quedan);
 return String(candidato);
 }
 ocultarProgresoDrive('progresoCrearPersonaWrap');
