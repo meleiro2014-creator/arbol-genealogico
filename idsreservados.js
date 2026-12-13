@@ -2,7 +2,7 @@
    Ver el archivo Datos/ids-reservados.json y reservar tramos de ID a un Cronista o al propio Archivero.
    Script clásico (sin import/export). Necesita nucleo.js 2026.12.13.3 o posterior (leerIdsReservadosDrive,
    guardarIdsReservadosDrive, idsNormalizarTramos) y el árbol cargado en D (cargarArbolControl). */
-var IDSRES_VERSION='2026.12.13.3';
+var IDSRES_VERSION='2026.12.13.4';
 var idsEstado={fileId:null,etag:null,reservados:[],tramos:[],usuarios:[]};
 var idsOcupado=false;
 
@@ -37,19 +37,57 @@ function idsMaxId(){
   return m;
 }
 
+function idsOcupados(){
+  var o={};
+  if(typeof D!=='undefined'&&D)D.forEach(function(p){o[parseInt(p.ID,10)]=1;});
+  idsEstado.reservados.forEach(function(r){o[r]=1;});
+  return o;
+}
+function idsUso(t){
+  var o=idsOcupados(),libres=0;
+  for(var k=t.desde;k<=t.hasta;k++)if(!o[k])libres++;
+  return{libres:libres,usados:Math.max(0,t.cupo-libres)};
+}
+/* Último ID de un tramo con n huecos libres desde «desde»; si antes topa con otro tramo, devuelve {choque}. */
+function idsFin(desde,n,o){
+  for(var k=desde,c=0;;k++){
+    var t=idsTramoQueContiene(k,idsEstado.tramos);
+    if(t)return{choque:t};
+    if(!o[k]&&++c===n)return{hasta:k};
+  }
+}
+function idsInfo(){
+  var email=idsEl('idsPara').value,d=parseInt(idsEl('idsDesde').value,10),n=parseInt(idsEl('idsCuantos').value,10);
+  var h=idsTramosDeEmail(email,idsEstado.tramos).map(function(t){var u=idsUso(t);return 'Ya tiene '+idsFmt(t.desde)+'–'+idsFmt(t.hasta)+': '+idsFmt(u.usados)+' ocupados, quedan '+idsFmt(u.libres)+'.';});
+  if(d>0&&n>0&&n<=100000){var f=idsFin(d,n,idsOcupados());h.push(f.choque?'No caben '+idsFmt(n)+' huecos: se topa con el tramo '+idsFmt(f.choque.desde)+'–'+idsFmt(f.choque.hasta)+'.':'El tramo nuevo terminará en el '+idsFmt(f.hasta)+' ('+idsFmt(n)+' huecos libres).');}
+  idsEl('idsInfo').textContent=h.join(' ');
+}
+async function idsLiberar(){
+  var av=idsEl('idsAvisoSueltos');
+  var d=parseInt(idsEl('idsLibDesde').value,10)||1,h=parseInt(idsEl('idsLibHasta').value,10)||Infinity;
+  try{
+    var usados={};
+    D.forEach(function(p){usados[parseInt(p.ID,10)]=1;});
+    var c=await impCambiosLeerDrive();
+    c.cambios.forEach(function(x){if(x.estado==='pendiente'&&x.tipo==='crear')usados[parseInt(x.personaId,10)]=1;});
+    var fuera=idsEstado.reservados.filter(function(r){return r>=d&&r<=h&&!usados[r];});
+    if(!fuera.length){av.textContent='No hay IDs sueltos que liberar en ese rango.';return;}
+    var q={};fuera.forEach(function(r){q[r]=1;});
+    var texto='¿Liberar '+idsFmt(fuera.length)+' IDs sueltos sin ficha ni propuesta pendiente? Asegúrate antes de que este árbol está al día.';
+    if(!(await confirmarApp(texto)))return;
+    await idsGuardar(idsEstado.tramos,'IDs liberados: '+idsFmt(fuera.length),idsEstado.reservados.filter(function(r){return !q[r];}));
+  }catch(e){av.textContent='No se han podido liberar: '+(e&&e.message?e.message:e);}
+}
+
 /* Primer hueco de n IDs consecutivos, desde «minimo», sin fichas, sin IDs sueltos reservados y sin tramos. */
 function idsBuscarHueco(n,minimo){
-  var iv=[],i;
-  if(typeof D!=='undefined'&&D)for(i=0;i<D.length;i++){var v=parseInt(D[i].ID,10);if(!isNaN(v)&&v>=minimo)iv.push([v,v]);}
-  idsEstado.reservados.forEach(function(r){if(r>=minimo)iv.push([r,r]);});
-  idsEstado.tramos.forEach(function(t){if(t.hasta>=minimo)iv.push([t.desde,t.hasta]);});
-  iv.sort(function(a,b){return a[0]-b[0];});
-  var cur=minimo;
-  for(i=0;i<iv.length;i++){
-    if(iv[i][0]-cur>=n)return cur;
-    if(iv[i][1]+1>cur)cur=iv[i][1]+1;
+  var o=idsOcupados(),k=minimo;
+  for(;;){
+    while(o[k]||idsTramoQueContiene(k,idsEstado.tramos))k++;
+    var f=idsFin(k,n,o);
+    if(!f.choque)return{desde:k,hasta:f.hasta};
+    k=f.choque.hasta+1;
   }
-  return cur;
 }
 
 async function idsCargar(){
@@ -91,15 +129,16 @@ function idsPintar(){
     if(rg.length>tope)h+='<span>… y '+idsFmt(rg.length-tope)+' grupos más</span>';
     h+='</div></details>';
   }
+  h+='<div class="ids-form"><label>Liberar desde el ID (vacío: todos)<input type="number" id="idsLibDesde" min="1"></label><label>Hasta el ID<input type="number" id="idsLibHasta" min="1"></label><button type="button" class="btn sec" onclick="idsLiberar()">Liberar sueltos sin ficha</button></div><p id="idsAvisoSueltos" role="status"></p>';
   h+='<button type="button" class="btn sec" onclick="idsCargar()">Volver a leer de Drive</button></div>';
 
   h+='<div class="ids-card"><h2>Tramos reservados</h2>';
   if(!idsEstado.tramos.length){h+='<p>No hay ningún tramo reservado.</p>';}
   else{
-    h+='<div class="ids-tabla"><table><thead><tr><th>Desde</th><th>Hasta</th><th>IDs</th><th>Reservado a</th><th>Nota</th><th>Fichas ya creadas</th><th></th></tr></thead><tbody>';
+    h+='<div class="ids-tabla"><table><thead><tr><th>Desde</th><th>Hasta</th><th>Cupo</th><th>Reservado a</th><th>Nota</th><th>Ocupados</th><th>Quedan</th><th></th></tr></thead><tbody>';
     idsEstado.tramos.forEach(function(t,k){
-      var tam=t.hasta-t.desde+1,usadas=idsPersonasEnRango(t.desde,t.hasta);
-      h+='<tr><td>'+idsFmt(t.desde)+'</td><td>'+idsFmt(t.hasta)+'</td><td>'+idsFmt(tam)+'</td><td>'+idsNombreUsuario(t.email)+'</td><td>'+esc(t.nota||'')+'</td><td>'+idsFmt(usadas)+' de '+idsFmt(tam)+'</td>';
+      var u=idsUso(t);
+      h+='<tr><td>'+idsFmt(t.desde)+'</td><td>'+idsFmt(t.hasta)+'</td><td>'+idsFmt(t.cupo)+'</td><td>'+idsNombreUsuario(t.email)+'</td><td>'+esc(t.nota||'')+'</td><td>'+idsFmt(u.usados)+'</td><td><b>'+idsFmt(u.libres)+'</b></td>';
       h+='<td><button type="button" class="btn sec" onclick="idsQuitarTramo('+k+')">Quitar</button></td></tr>';
     });
     h+='</tbody></table></div>';
@@ -125,26 +164,30 @@ function idsPintar(){
   h+='</div>';
   h+='<div class="ids-form"><label>Buscar hueco libre a partir del ID<input type="number" id="idsMinimo" min="1" step="1" value="20000" inputmode="numeric"></label>';
   h+='<button type="button" class="btn sec" onclick="idsProponerHueco()">Proponer un hueco libre</button></div>';
+  h+='<p id="idsInfo" role="status"></p>';
   h+='<p id="idsAviso" role="status"></p>';
   h+='<button type="button" class="btn" id="idsAnadir" onclick="idsAnadirTramo()">Reservar tramo</button></div>';
   c.innerHTML=h;
+  ['idsPara','idsDesde','idsCuantos'].forEach(function(x){idsEl(x).oninput=idsInfo;});
+  idsInfo();
 }
 
 function idsProponerHueco(){
   var n=parseInt(idsEl('idsCuantos').value,10),m=parseInt(idsEl('idsMinimo').value,10);
   if(isNaN(n)||n<1||isNaN(m)||m<1){idsEl('idsAviso').textContent='Escribe cuántos IDs necesitas y desde qué ID buscar.';return;}
-  var ini=idsBuscarHueco(n,m);
+  var p=idsBuscarHueco(n,m),ini=p.desde;
   idsEl('idsDesde').value=ini;
-  idsEl('idsAviso').textContent='Hueco libre propuesto: '+idsFmt(ini)+' a '+idsFmt(ini+n-1)+' (sin fichas, sin IDs sueltos reservados y sin otros tramos).';
+  idsEl('idsAviso').textContent='Hueco libre propuesto: '+idsFmt(ini)+' a '+idsFmt(p.hasta)+' ('+idsFmt(n)+' huecos libres).';
+  idsInfo();
 }
 
 /* Escribe en Drive con If-Match: si otra persona cambió el archivo entre medias, no se pisa nada. */
-async function idsGuardar(tramosNuevos,mensajeOk){
+async function idsGuardar(tramosNuevos,mensajeOk,sueltos){
   if(idsOcupado)return;
   idsOcupado=true;
   var av=idsEl('idsAviso');
   try{
-    var r=await guardarIdsReservadosDrive(idsEstado.fileId,idsEstado.etag,idsEstado.reservados,tramosNuevos);
+    var r=await guardarIdsReservadosDrive(idsEstado.fileId,idsEstado.etag,sueltos||idsEstado.reservados,tramosNuevos);
     if(r.status===412){
       await idsCargar();
       toast('El archivo de IDs reservados lo había cambiado otra persona. Se ha vuelto a leer: repite la operación.',true);
@@ -166,21 +209,14 @@ function idsAnadirTramo(){
   if(!email){av.textContent='Elige a quién se reserva.';return;}
   if(isNaN(desde)||desde<1){av.textContent='Escribe el ID desde el que empieza el tramo.';return;}
   if(isNaN(n)||n<1){av.textContent='Escribe cuántos IDs tiene el tramo.';return;}
-  var hasta=desde+n-1;
-  for(var i=0;i<idsEstado.tramos.length;i++){
-    var t=idsEstado.tramos[i];
-    if(desde<=t.hasta&&hasta>=t.desde){av.textContent='Ese rango se cruza con el tramo '+idsFmt(t.desde)+'–'+idsFmt(t.hasta)+' (reservado a '+t.email+').';return;}
-  }
-  var sueltos=idsEstado.reservados.filter(function(r){return r>=desde&&r<=hasta;}).length;
-  var fichas=idsPersonasEnRango(desde,hasta);
-  var aviso='';
-  if(fichas)aviso+=fichas+' ID'+(fichas===1?' ya tiene':'s ya tienen')+' ficha en el árbol. ';
-  if(sueltos)aviso+=sueltos+' ID'+(sueltos===1?' está':'s están')+' reservados como sueltos. ';
-  var texto='¿Reservar del '+idsFmt(desde)+' al '+idsFmt(hasta)+' ('+idsFmt(n)+' IDs) a '+email+'?'+(aviso?'\n\n'+aviso+'Siguen existiendo; solo el resto del tramo queda libre para esa cuenta.':'');
+  var fin=idsFin(desde,n,idsOcupados());
+  if(fin.choque){av.textContent='Se cruza con el tramo '+idsFmt(fin.choque.desde)+'–'+idsFmt(fin.choque.hasta)+' (de '+fin.choque.email+') antes de completar '+idsFmt(n)+' huecos.';return;}
+  var hasta=fin.hasta;
+  var texto='¿Reservar '+idsFmt(n)+' huecos libres, del '+idsFmt(desde)+' al '+idsFmt(hasta)+', a '+email+'?';
   var seguir=(typeof confirmarApp==='function')?confirmarApp(texto):Promise.resolve(window.confirm(texto));
   Promise.resolve(seguir).then(function(ok){
     if(!ok)return;
-    var nuevos=idsEstado.tramos.concat([{desde:desde,hasta:hasta,email:email,nota:nota,creado:new Date().toISOString()}]);
+    var nuevos=idsEstado.tramos.concat([{desde:desde,hasta:hasta,cupo:n,email:email,nota:nota,creado:new Date().toISOString()}]);
     idsGuardar(nuevos,'Tramo reservado');
   });
 }

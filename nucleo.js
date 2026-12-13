@@ -3,7 +3,7 @@
    almacén de fotos bajo demanda y constructor del prompt de Gemini (GEM_*).
    Script CLÁSICO (no módulo): todo queda en el ámbito global, igual que cuando estaba en index.html.
    Se carga antes del script principal de index.html. Publicar siempre junto con index.html. */
-var NUCLEO_VERSION='2026.12.13.3';
+var NUCLEO_VERSION='2026.12.13.4';
 var DEFAULT_DRIVE_ROOT_FOLDER_ID='1PHLIt4B755m-r0XzEyAC-EU8h4bjSs_6';
 async function frasesCargarDrive(forzar){
 if(FRASES.cargando)return;
@@ -714,13 +714,23 @@ return r;
    Para que ningún otro Cronista consuma IDs de un tramo ajeno, el código que elige un ID nuevo debe saltarse los de
    idEnTramoAjeno(id,emailActual) y, si la cuenta tiene tramo, preferir idsTramosDeEmail(emailActual). */
 var IDS_TRAMOS_CACHE={fileId:null,tramos:[]};
+/* Elige el ID de una ficha nueva. Con tramo: solo dentro de él (id null = agotado). Sin tramo: primer libre fuera de todos. */
+function idsElegirNuevo(usados,reservados,tramos,email){
+var res={};reservados.forEach(function(n){res[n]=1;});
+var mios=idsTramosDeEmail(email,tramos),id=null,libres=0,n;
+if(mios.length){
+mios.forEach(function(t){for(var k=t.desde;k<=t.hasta;k++)if(!usados[k]&&!res[k]){if(id===null)id=k;libres++;}});
+return{id:id,tramo:true,quedan:libres?libres-1:0};
+}
+for(n=1;;n++){var t=idsTramoQueContiene(n,tramos);if(t){n=t.hasta;continue;}if(!usados[n]&&!res[n])return{id:n,tramo:false};}
+}
 function idsNormalizarTramos(lista){
 var out=[];
 (Array.isArray(lista)?lista:[]).forEach(function(t){
 if(!t)return;
 var d=parseInt(t.desde,10),h=parseInt(t.hasta,10);
 if(isNaN(d)||isNaN(h)||d<1||d>h)return;
-out.push({desde:d,hasta:h,email:String(t.email||'').trim().toLowerCase(),nota:String(t.nota||'').slice(0,200),creado:t.creado||null});
+out.push({desde:d,hasta:h,email:String(t.email||'').trim().toLowerCase(),nota:String(t.nota||'').slice(0,200),creado:t.creado||null,cupo:parseInt(t.cupo,10)||h-d+1});
 });
 out.sort(function(a,b){return a.desde-b.desde;});
 return out;

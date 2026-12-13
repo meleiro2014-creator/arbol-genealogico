@@ -6,7 +6,7 @@
    · Nadie aislado: toda ficha nueva queda enlazada por padre, madre o cónyuge a una ficha que ya existe.
    · Sin pisar nada: en fichas que ya existen solo se rellenan campos vacíos; las REVISADA no se tocan.
    · Orden del archivo: primero crear, después editar. */
-var IMPGED_VERSION='2026.12.12.22';
+var IMPGED_VERSION='2026.12.13.4';
 var IG_MIN_ID=30000;
 var IG_PARTICULAS={de:1,del:1,la:1,las:1,los:1,el:1,da:1,"do":1,das:1,dos:1,di:1,van:1,von:1,der:1};
 var IG_PREF_UNIDAD={san:1,santa:1,santo:1,sao:1};
@@ -311,11 +311,15 @@ function igAplicar(res,PI,L,Cr){
   while(cola.length){var u=cola.pop();(ady[u]||[]).forEach(function(v){if(!vis[v]){vis[v]=1;cola.push(v);}});}
   return {S:S,edges:edges,av:av,alcanzado:vis,bloq:bloq};
 }
+var IG_RESERVA={reservados:[],tramos:[]};
 function igIdsLibres(PI,n){
   var reserv={};
   try{if(typeof IDS_RESERVADOS_ARCHIVO!=='undefined'&&IDS_RESERVADOS_ARCHIVO){var r=IDS_RESERVADOS_ARCHIVO;
     if(Array.isArray(r))r.forEach(function(v){reserv[String(v)]=1;});else if(typeof r.forEach==='function'&&typeof r.has==='function')r.forEach(function(v){reserv[String(v)]=1;});else Object.keys(r).forEach(function(k){reserv[String(k)]=1;});}}catch(e){}
-  var out=[],i=IG_MIN_ID;while(out.length<n){var s=String(i++);if(!PI[s]&&!reserv[s])out.push(s);}
+  reserv={};IG_RESERVA.reservados.forEach(function(v){reserv[v]=1;});
+  var out=[],email=(typeof googleIdentidad!=='undefined'&&googleIdentidad&&googleIdentidad.email)||'';
+  idsTramosDeEmail(email,IG_RESERVA.tramos).forEach(function(t){for(var k=t.desde;k<=t.hasta&&out.length<n;k++)if(!PI[k]&&!reserv[k])out.push(String(k));});
+  var i=IG_MIN_ID;while(out.length<n){var s=String(i++);if(!PI[s]&&!reserv[s]&&!idsTramoQueContiene(s,IG_RESERVA.tramos))out.push(s);}
   return out;
 }
 function igPlan(res){
@@ -334,7 +338,10 @@ function igPlan(res){
     quitar.forEach(function(x){delete Cr[x];aisladas.push(x);});ronda++;}while(quitar.length&&ronda<200);
   var avTodos=[];avPrim.concat(out.av).forEach(function(a){if(avTodos.indexOf(a)<0)avTodos.push(a);});
   var creadas=res.orden.filter(function(x){return Cr[x];});
-  var ids=igIdsLibres(PI,creadas.length),idDe={};creadas.forEach(function(x,i){idDe[x]=ids[i];});
+  var ids=igIdsLibres(PI,creadas.length);
+  var yo=(typeof googleIdentidad!=='undefined'&&googleIdentidad&&googleIdentidad.email)||'',mios=idsTramosDeEmail(yo,IG_RESERVA.tramos);
+  if(mios.length&&ids.some(function(v){var t=idsTramoQueContiene(v,IG_RESERVA.tramos);return !t||t.email!==yo.toLowerCase();}))avTodos.unshift('Tu tramo no tiene huecos suficientes: parte de los IDs quedan fuera de él. Reserva otro tramo antes de generar el archivo.');
+  var idDe={};creadas.forEach(function(x,i){idDe[x]=ids[i];});
   function resolver(v){if(typeof v==='string'&&v.indexOf('N:')===0){var x=v.slice(2);return idDe[x]||'';}return v;}
   var ahora=new Date().toISOString(),cambios=[],num=0;
   function nuevoId(){num++;return 'ia-'+('0000'+num).slice(-4);}
@@ -419,6 +426,9 @@ function igCargarArchivo(file){
     res.aviso=dec.aviso;
     var arbol=(typeof D!=='undefined'&&D)?D:[];
     return new Promise(function(ok){setTimeout(function(){ok(igClasificar(res,arbol));},30);});
+  }).then(async function(res){
+    try{if(tokenDriveValido()){await exigirIdentidadGoogle();IG_RESERVA=await leerIdsReservadosDrive();}}catch(e){res.aviso=(res.aviso?res.aviso+' ':'')+'No se han podido leer los tramos de IDs de Drive.';}
+    return res;
   }).then(function(res){IG_ESTADO.res=res;IG_ESTADO.filtro='todas';IG_ESTADO.pag=0;IG_ESTADO.busca='';igRecalcular();igPintar();});
 }
 function igRecalcular(){IG_ESTADO.plan=igPlan(IG_ESTADO.res);}

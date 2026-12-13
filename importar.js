@@ -4,7 +4,7 @@
    ofrecerPublicarArbolOficial) y con el árbol ya cargado. Usa de nucleo.js: impCambiosLeerDrive,
    leerIdsReservadosDrive, guardarIdsReservadosDrive, normalizarArchivoCambios, sAll y los getters de Drive.
    Solo declaraciones: nada se ejecuta al cargarlo. */
-var IMPORTAR_VERSION='2026.12.12.11';
+var IMPORTAR_VERSION='2026.12.13.4';
 var IDS_RESERVADOS_MAX_REINTENTOS=8;
 /* Por si cambios.js no los trae (en index.html están junto a aplicarCambioALaBase). */
 if(typeof loteCambiosNuevo!=='function'){window.loteCambiosNuevo=function(){return {elim:{},n:0};};}
@@ -119,6 +119,8 @@ var mios=normalizarArchivoCambios(x).cambios;
 if(!mios.length)throw new Error('el archivo no trae ningún registro de cambios');
 var est=await impCambiosLeerDrive(),res=await leerIdsReservadosDrive();
 var plan=impCambiosPlanificar(mios,est.cambios,res.reservados);
+await exigirIdentidadGoogle();
+plan.reservar.forEach(function(n){if(idEnTramoAjeno(n,googleIdentidad&&googleIdentidad.email,res.tramos))plan.conflictos.push(n+': está en el tramo reservado a otra cuenta');});
 off();
 if(plan.conflictos.length||plan.enlaces.length){
 var m='IMPORTACIÓN CANCELADA: no se ha cambiado nada en el árbol ni se ha reservado ningún ID.\n';
