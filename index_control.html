@@ -139,9 +139,9 @@ html[data-tema="relieve"]{--dead:#9C8C7C;--alive:#A4B3BB}
 #fotImportar,#fotDiag{text-align:center}
 .fot-barra{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;margin:12px 0}
 .fot-barra input,.fot-barra select{font:inherit;padding:8px;flex:1 1 200px;min-width:0}
-.fot-rejilla{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px;margin-top:8px}
+.fot-rejilla{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px;margin-top:8px;align-items:start}
 .fot-rejilla figure{margin:0;text-align:center;overflow-wrap:anywhere}
-.fot-rejilla img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:6px;border:1px solid var(--accent)}
+.fot-rejilla img{width:100%;height:auto;max-height:280px;object-fit:contain;border-radius:6px;border:1px solid var(--accent)} /* proporción real de cada foto, sin recortar */
 .fot-rejilla b,.fot-rejilla small{display:block}
 #vistaInv{max-width:1100px;margin:0 auto;padding:16px}
 #vistaInv .migas{margin-bottom:0}
@@ -806,7 +806,7 @@ html[data-tema="muelle"] .mos.adm .sello,html[data-tema="relieve"] .mos.adm .sel
     <div id="fotCal" hidden>
       <p>Todas las fotos se miden igual: cuadrada, cabeza entera, con margen y no demasiado ampliada, y fondo homogéneo. Los avisos son orientativos.</p>
       <div class="fot-barra"><button type="button" class="btn" id="fotCalBtn" onclick="fotCalIniciar()">Analizar fotos</button><button type="button" class="btn" id="fotCalParar" onclick="fotCalParar=true" hidden>Parar</button>
-      <select id="fotCalFiltro" aria-label="Problema" onchange="fotCalPag=0;fotCalSel={};fotCalPintar()"><option value="todas"></option><option value="cuadrada"></option><option value="cortado"></option><option value="borde"></option><option value="ampliado"></option><option value="fondo"></option><option value="dudosa"></option><option value="sinpersona"></option></select></div>
+      <select id="fotCalFiltro" aria-label="Problema" onchange="fotCalPag=0;fotCalSel={};fotCalPintar()"><option value="todas"></option><option value="cuadrada"></option><option value="cortado"></option><option value="borde"></option><option value="ampliado"></option><option value="fondo"></option><option value="tono"></option><option value="dudosa"></option><option value="sinpersona"></option></select></div>
       <div class="pb" id="fotCalBarra" style="display:none"><div class="pf"></div></div>
       <p id="fotCalEstado" role="status" aria-live="polite"></p>
       <div class="fot-barra" id="fotCalBorrado" hidden><button type="button" class="btn" onclick="fotCalMarcarPagina()">Marcar esta página</button><button type="button" class="btn" id="fotCalEliminar" onclick="fotCalEliminar()" disabled>Eliminar seleccionadas (0)</button></div>
@@ -1851,7 +1851,7 @@ function abrirGestor(){
   gesCargando=true;v.classList.remove('active');est.hidden=false;
   est.textContent='Preparando el Gestor de datos: cargando el árbol y la herramienta…';
   pintarDiagnostico();
-  Promise.all([cargarScriptControl('cambios.js?v='+APP_VERSION),cargarScriptControl('gestor.js?v='+APP_VERSION),cargarArbolControl()]).then(function(){
+  Promise.all([cargarScriptControl('cambios.js?v='+APP_VERSION),cargarScriptControl('gestor.js?v='+APP_VERSION+'-ape1'),cargarArbolControl()]).then(function(){
     gesCargando=false;
     if(typeof GESTOR_VERSION==='undefined'||GESTOR_VERSION!==APP_VERSION)console.warn('gestor.js no coincide con index_control.html:',typeof GESTOR_VERSION==='undefined'?'(sin versión)':GESTOR_VERSION,'≠',APP_VERSION);
     if(!gesListo){
@@ -1946,7 +1946,7 @@ function abrirMotores(){
   motCargando=true;c.hidden=true;est.hidden=false;
   est.textContent='Preparando Motores: cargando el árbol y las herramientas…';
   pintarDiagnostico();
-  Promise.all([cargarScriptControl('cambios.js?v='+APP_VERSION),cargarScriptControl('gestor.js?v='+APP_VERSION),cargarScriptControl('motores.js?v='+APP_VERSION),cargarArbolControl()]).then(function(){
+  Promise.all([cargarScriptControl('cambios.js?v='+APP_VERSION),cargarScriptControl('gestor.js?v='+APP_VERSION+'-ape1'),cargarScriptControl('motores.js?v='+APP_VERSION),cargarArbolControl()]).then(function(){
     motCargando=false;
     if(typeof MOTORES_VERSION==='undefined'||MOTORES_VERSION!==APP_VERSION)console.warn('motores.js no coincide con index_control.html:',typeof MOTORES_VERSION==='undefined'?'(sin versión)':MOTORES_VERSION,'≠',APP_VERSION);
     if(!camListo){camListo=true;engancharConfirmApp();}
@@ -2055,7 +2055,7 @@ function abrirInvestigacion(){
   invCargando=true;c.hidden=true;est.hidden=false;
   est.textContent='Preparando Investigación: cargando el árbol y las herramientas…';
   pintarDiagnostico();
-  Promise.all([cargarScriptControl('cambios.js?v='+APP_VERSION),cargarScriptControl('gestor.js?v='+APP_VERSION),cargarScriptControl('investigacion.js?v='+APP_VERSION),cargarArbolControl()]).then(function(){
+  Promise.all([cargarScriptControl('cambios.js?v='+APP_VERSION),cargarScriptControl('gestor.js?v='+APP_VERSION+'-ape1'),cargarScriptControl('investigacion.js?v='+APP_VERSION),cargarArbolControl()]).then(function(){
     invCargando=false;
     if(typeof INVESTIGACION_VERSION==='undefined'||INVESTIGACION_VERSION!==APP_VERSION)console.warn('investigacion.js no coincide con index_control.html:',typeof INVESTIGACION_VERSION==='undefined'?'(sin versión)':INVESTIGACION_VERSION,'≠',APP_VERSION);
     if(!camListo){camListo=true;engancharConfirmApp();}
@@ -2120,7 +2120,7 @@ function abrirFotos(){
   if(fotListo){est.hidden=true;c.hidden=false;fotCargar(false);return;}
   if(fotCargando)return;
   fotCargando=true;c.hidden=true;est.hidden=false;est.textContent='Preparando el Gestor de fotos…';
-  Promise.all([cargarScriptControl('cambios.js?v='+APP_VERSION),cargarScriptControl('fotos.js?v='+APP_VERSION+'-recup1'),cargarArbolControl()]).then(function(){
+  Promise.all([cargarScriptControl('cambios.js?v='+APP_VERSION),cargarScriptControl('fotos.js?v='+APP_VERSION+'-cal1'),cargarArbolControl()]).then(function(){
     fotCargando=false;fotListo=true;if(!camListo){camListo=true;engancharConfirmApp();}pintarDiagnostico();
     if($('#vistaFot').hidden)return;
     est.hidden=true;c.hidden=false;fotCargar(false);

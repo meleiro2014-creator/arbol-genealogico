@@ -1,5 +1,5 @@
 /* Gestor de fotos · pasos 8a-8b: «Biblioteca» y «Editar con IA» (sin escritura en Drive). Se carga al abrir su mosaico en index_control. */
-var FOTOS_VERSION='2026.12.13.2';
+var FOTOS_VERSION='2026.12.14.1';
 var FOT_POR_PAGINA=48,FOT_PESADA=250*1024,fotTodas=[],fotPag=0,fotTurno=0;
 var FOT_FILTROS={todas:function(){return true;},
 sinmarca:function(x){return !!x.p&&x.p.TIENEFOTO!=='Sí';},
@@ -14,8 +14,9 @@ av.textContent='Leyendo la carpeta FOTO…';
 try{lista=await fotosListaDrive(forzar);}catch(e){fallo=e&&e.message?e.message:String(e);try{lista=await fotosCargarLista();}catch(e2){}}
 var a=lista&&lista.archivos||{};
 fotTodas=Object.keys(a).map(function(id){var p=PI[id]||null;
-return {id:id,p:p,s:a[id].s||0,nom:p?fn(p).trim():'Sin persona · '+(a[id].n||id)};});
-fotTodas.sort(function(x,y){return (!x.p-!y.p)||(x.p&&y.p?sn(x.p).localeCompare(sn(y.p),'es'):x.nom.localeCompare(y.nom,'es'));});
+return {id:id,p:p,s:a[id].s||0,m:a[id].m||'',nom:p?fn(p).trim():'Sin persona · '+(a[id].n||id)};});
+/* más recientes primero (fecha de modificación en Drive); las que no la tienen, al final y por el orden de siempre */
+fotTodas.sort(function(x,y){return (x.m<y.m?1:x.m>y.m?-1:0)||(!x.p-!y.p)||(x.p&&y.p?sn(x.p).localeCompare(sn(y.p),'es'):x.nom.localeCompare(y.nom,'es'));});
 if(!lista)av.textContent='No hay lista de fotos todavía. Conecta con Drive y pulsa «Actualizar lista».'+(fallo?' ('+fallo+')':'');
 else av.textContent='Lista de Drive del '+new Date(lista.fecha).toLocaleString('es-ES')+(tokenDriveValido()?'':' · sin conexión con Drive: solo se ven las fotos guardadas en este equipo')+(fallo?' · no se ha podido actualizar: '+fallo:'');
 Object.keys(FOT_FILTROS).forEach(function(k){var o=$('#fotFiltro option[value="'+k+'"]');o.textContent=o.getAttribute('data-t')+' ('+fotTodas.filter(FOT_FILTROS[k]).length+')';});
@@ -30,7 +31,7 @@ res.slice(fotPag*FOT_POR_PAGINA,(fotPag+1)*FOT_POR_PAGINA).forEach(function(x){
 var c=fotEl('figure','fot'),img=fotEl('img'),cap=fotEl('figcaption'),y=x.p?getYear(x.p):null;
 img.alt=x.nom;img.src=FOTO_PIXEL;
 cap.appendChild(fotEl('b','',x.nom));
-cap.appendChild(fotEl('small','',[y?String(y):'',Math.round(x.s/1024)+' KB',x.p&&x.p.FOTO_RECON?'reconstruida':''].filter(Boolean).join(' · ')));
+cap.appendChild(fotEl('small','',[y?String(y):'',Math.round(x.s/1024)+' KB',x.m?'cambio '+new Date(x.m).toLocaleDateString('es-ES'):'',x.p&&x.p.FOTO_RECON?'reconstruida':''].filter(Boolean).join(' · ')));
 c.appendChild(img);c.appendChild(cap);g.appendChild(c);
 if(x.p){c.tabIndex=0;c.setAttribute('role','button');c.onclick=function(){fotEditar(x.id);};
 c.onkeydown=function(ev){if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();fotEditar(x.id);}};}cola.push({id:x.id,img:img});});
@@ -507,10 +508,12 @@ cabezaMax:0.65,    /* altura máxima de la cabeza respecto a la foto */
 pelo:0.35,barbilla:0.05,oreja:0.10, /* el detector da la cara: se amplía hasta la cabeza */
 rostro:0.5,indicio:0.3,  /* seguridad del rostro: para medir / para no dar la foto por vacía */
 persona:0.03,      /* menos superficie de persona que esto (y sin rostro) = sin persona */
-fondoDesv:40,fondoGrad:12};
+fondoDesv:40,fondoGrad:12,
+tonoMax:12,        /* distancia de color (ΔE) máxima entre el fondo y el crema del programa */
+crema:[251,247,240]}; /* #FBF7F0 */
 var FOT_MP='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14',
 FOT_MODELOS='https://storage.googleapis.com/mediapipe-models/';
-var FOT_MOTIVOS={cuadrada:'No es cuadrada',cortado:'Rostro cortado',borde:'Rostro pegado al borde',ampliado:'Rostro demasiado ampliado',fondo:'Fondo no homogéneo',dudosa:'Sin rostro claro',sinpersona:'Sin personas'};
+var FOT_MOTIVOS={cuadrada:'No es cuadrada',cortado:'Rostro cortado',borde:'Rostro pegado al borde',ampliado:'Rostro demasiado ampliado',fondo:'Fondo no homogéneo',tono:'Fondo de otro tono que el crema',dudosa:'Sin rostro claro',sinpersona:'Sin personas'};
 var fotCalRes={},fotCalSel={},fotCalPag=0,fotCalTurno=0,fotCalActivo=false,fotCalParar=false,fotDetector=null;
 
 /* Función pura: medidas -> motivos. */
@@ -533,8 +536,18 @@ if(cortado)m.push('cortado');else if(borde)m.push('borde');
 if(mayor*(1+C.pelo+C.barbilla)/h>C.cabezaMax)m.push('ampliado');
 }
 if(fondo&&(fondo.desv>C.fondoDesv||fondo.grad>C.fondoGrad))m.push('fondo');
+if(fondo&&fondo.tono>C.tonoMax)m.push('tono');
 return m;
 }
+/* sRGB -> CIE Lab (D65). La distancia de tono es el ΔE76 entre el color medio del fondo y el crema del programa. */
+function fotLab(r,g,b){
+var f=function(c){c/=255;return c<=0.04045?c/12.92:Math.pow((c+0.055)/1.055,2.4);};
+var R=f(r),G=f(g),B=f(b);
+var X=(R*0.4124+G*0.3576+B*0.1805)/0.95047,Y=R*0.2126+G*0.7152+B*0.0722,Z=(R*0.0193+G*0.1192+B*0.9505)/1.08883;
+var t=function(v){return v>0.008856?Math.cbrt(v):7.787*v+16/116;};
+return [116*t(Y)-16,500*(t(X)-t(Y)),200*(t(Y)-t(Z))];
+}
+function fotDeltaE(r,g,b,ref){var a=fotLab(r,g,b),c=fotLab(ref[0],ref[1],ref[2]);return Math.sqrt(Math.pow(a[0]-c[0],2)+Math.pow(a[1]-c[1],2)+Math.pow(a[2]-c[2],2));}
 /* rgba y máscara (probabilidad de persona) del mismo tamaño */
 function fotMedirFondo(px,mask,w,h){
 var n=0,s=[0,0,0],q=[0,0,0],g=0,ng=0,i,k,x,y;
@@ -545,7 +558,7 @@ if(x+1<w&&mask[i+1]<0.2){g+=Math.abs(lum(i)-lum(i+1));ng++;}
 if(y+1<h&&mask[i+w]<0.2){g+=Math.abs(lum(i)-lum(i+w));ng++;}}
 if(n<w*h*0.05)return null;
 var va=0;for(k=0;k<3;k++)va+=Math.max(0,q[k]/n-(s[k]/n)*(s[k]/n));
-return {desv:Math.sqrt(va/3),grad:ng?g/ng:0};
+return {desv:Math.sqrt(va/3),grad:ng?g/ng:0,tono:fotDeltaE(s[0]/n,s[1]/n,s[2]/n,FOT_CRIT.crema)};
 }
 async function fotCargarDetector(){
 if(fotDetector)return fotDetector;
@@ -568,7 +581,9 @@ if(cl){var cx=Math.min(mw-1,Math.max(0,Math.round((cl.x+cl.w/2)*mw/c.width))),cy
 if(mask[cy*mw+cx]<0.5)for(var i=0;i<mask.length;i++)mask[i]=1-mask[i];}
 var t=document.createElement('canvas');t.width=mw;t.height=mh;var tx=t.getContext('2d',{willReadFrequently:true});tx.drawImage(c,0,0,mw,mh);
 var persona=0;for(var j=0;j<mask.length;j++)if(mask[j]>=0.5)persona++;
-return fotEvaluar(c.width,c.height,caras,fotMedirFondo(tx.getImageData(0,0,mw,mh).data,mask,mw,mh),persona/mask.length);
+var fondo=fotMedirFondo(tx.getImageData(0,0,mw,mh).data,mask,mw,mh);
+/* m: motivos · r: alto/ancho de la foto · t: distancia del fondo al crema (null si no hay fondo medible) */
+return {m:fotEvaluar(c.width,c.height,caras,fondo,persona/mask.length),r:Math.round(H/W*1000)/1000,t:fondo?Math.round(fondo.tono*10)/10:null};
 }
 function fotCalLeer(){try{var o=JSON.parse(localStorage.getItem('fotCalidad')||'null');return o&&o.v===FOT_CRIT.version?o.r:{};}catch(e){return {};}}
 function fotCalGuardar(){try{localStorage.setItem('fotCalidad',JSON.stringify({v:FOT_CRIT.version,r:fotCalRes}));}catch(e){}}
@@ -576,6 +591,8 @@ function fotCalClave(a){return a.f+'|'+a.m;}
 async function fotCalAbrir(){
 fotCalRes=fotCalActivo?fotCalRes:fotCalLeer();
 var lista=null;try{lista=await fotosCargarLista();}catch(e){}
+var sinMedir=lista&&lista.archivos?Object.keys(fotCalRes).filter(function(id){return lista.archivos[id]&&fotCalRes[id].r===undefined;}).length:0;
+if(sinMedir&&!fotCalActivo)$('#fotCalEstado').textContent=sinMedir+' fotos se analizaron antes de medir la proporción y el tono del fondo: pulsa «Analizar fotos» para completarlas (solo se repiten esas).';
 fotCalPintar(lista);
 }
 async function fotCalIniciar(){
@@ -592,38 +609,46 @@ await fotCargarDetector();
 est.textContent='Leyendo la carpeta FOTO…';
 lista=await fotosListaDrive(true);if(!lista||!lista.archivos)throw new Error('no se pudo leer la carpeta FOTO');
 Object.keys(fotCalRes).forEach(function(id){var a=lista.archivos[id];if(!a||fotCalRes[id].k!==fotCalClave(a))delete fotCalRes[id];});
-var ids=Object.keys(lista.archivos).filter(function(id){return !fotCalRes[id];});
+var ids=Object.keys(lista.archivos).filter(function(id){return !fotCalRes[id]||fotCalRes[id].r===undefined;});
 pf.className='pf';
 for(var i=0;i<ids.length&&!fotCalParar&&!pausa&&tokenDriveValido();i++){
 var id=ids[i],a=lista.archivos[id];
 est.textContent='Analizando '+(i+1)+' de '+ids.length+'…';pf.style.width=Math.round(100*i/ids.length)+'%';
 try{
 var b=await descargarFotoDriveRobusta(a.f);if(!b||!b.size)throw new Error('vacía');
-fotCalRes[id]={k:fotCalClave(a),m:await fotAnalizar(b)};hechas++;
+var an=await fotAnalizar(b);fotCalRes[id]={k:fotCalClave(a),m:an.m,r:an.r,t:an.t};hechas++;
 }catch(e){if(e&&e.pausa)pausa=true;else{errores++;console.warn('Calidad '+id,e);}}
 if(hechas%25===0){fotCalGuardar();fotCalPintar(lista);}
 await esperarMs(0);
 }
 fotCalGuardar();
-var faltan=Object.keys(lista.archivos).length-Object.keys(fotCalRes).length;
+var faltan=Object.keys(lista.archivos).filter(function(id){return !fotCalRes[id]||fotCalRes[id].r===undefined;}).length;
 est.textContent=(faltan?'Análisis incompleto: quedan '+faltan+' (pulsa de nuevo para seguir)':'Análisis completo')+(errores?' · con error: '+errores:'')+(pausa?' · se perdió la sesión de Google':'');
 }catch(e){est.textContent='No se ha podido analizar: '+(e&&e.message?e.message:e);}
 finally{fotCalActivo=false;btn.disabled=false;parar.hidden=true;barra.style.display='none';if(lista)fotCalPintar(lista);}
 }
+/* Orden de los filtros de Calidad: «No es cuadrada» por lo que se aleja de alto/ancho = 1 (en proporción, así 2:1 y 1:2 pesan igual); fondo, por la distancia al crema. Sin medida, al final. */
+function fotCalDesvRel(id){var r=fotCalRes[id].r;return r>0?Math.abs(Math.log(r)):-1;}
+function fotCalTono(id){var t=fotCalRes[id].t;return typeof t==='number'?t:-1;}
 function fotCalPintar(lista){
 if(lista===undefined)lista=FOTOS_LISTA;
 var a=lista&&lista.archivos||{},g=$('#fotCalRejilla'),sel=$('#fotCalFiltro'),turno=++fotCalTurno;
 var ids=Object.keys(fotCalRes).filter(function(id){return a[id]&&fotCalRes[id].k===fotCalClave(a[id]);});
 var tiene=function(k){return function(id){var m=fotCalRes[id].m;return k==='todas'?m.length>0:m.indexOf(k)>=0;};};
 [].forEach.call(sel.options,function(o){o.textContent=(FOT_MOTIVOS[o.value]||'Con algún problema')+' ('+ids.filter(tiene(o.value)).length+')';});
-var res=ids.filter(tiene(sel.value)),pags=Math.max(1,Math.ceil(res.length/FOT_POR_PAGINA));
+var res=ids.filter(tiene(sel.value)),fv=sel.value,pags=Math.max(1,Math.ceil(res.length/FOT_POR_PAGINA));
+if(fv==='cuadrada')res.sort(function(x,y){return fotCalDesvRel(y)-fotCalDesvRel(x);});
+else if(fv==='fondo'||fv==='tono')res.sort(function(x,y){return fotCalTono(y)-fotCalTono(x);});
 fotCalPag=Math.min(Math.max(fotCalPag,0),pags-1);
 var pagina=res.slice(fotCalPag*FOT_POR_PAGINA,(fotCalPag+1)*FOT_POR_PAGINA),borrable=sel.value==='sinpersona'&&esAdministrador();
 g.textContent='';
 pagina.forEach(function(id){
 var p=PI[id],c=fotEl('figure','fot'),img=fotEl('img'),cap=fotEl('figcaption'),nom=p?fn(p).trim():'Sin ficha · '+(a[id].n||id);
 img.alt=nom;img.src=FOTO_PIXEL;cap.appendChild(fotEl('b','',nom));
-cap.appendChild(fotEl('small','',fotCalRes[id].m.map(function(k){return FOT_MOTIVOS[k];}).join(' · ')));
+var rq=fotCalRes[id],extra=[];
+if(fv==='cuadrada')extra.push(rq.r>0?'alto/ancho '+rq.r.toFixed(2).replace('.',','):'sin medir');
+if(fv==='fondo'||fv==='tono')extra.push(typeof rq.t==='number'?'distancia al crema '+rq.t.toFixed(0):'sin medir');
+cap.appendChild(fotEl('small','',rq.m.map(function(k){return FOT_MOTIVOS[k];}).concat(extra).join(' · ')));
 c.appendChild(img);c.appendChild(cap);
 if(borrable){var l=fotEl('label','',' Eliminar'),ch=fotEl('input');ch.type='checkbox';ch.checked=!!fotCalSel[id];
 ch.onchange=function(){if(ch.checked)fotCalSel[id]=1;else delete fotCalSel[id];fotCalBotones();};l.insertBefore(ch,l.firstChild);c.appendChild(l);}

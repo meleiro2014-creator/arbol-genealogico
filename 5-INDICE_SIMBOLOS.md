@@ -1,6 +1,6 @@
 # El Libro de los Ancestros · Índice de símbolos
 
-Generado automáticamente por `indice.py` el 2026-12-13. **No editar a mano.** Los números de línea son orientativos: tras cualquier cambio, buscar con `grep -n "function NOMBRE" archivo`.
+Generado automáticamente por `indice.py` el 2026-12-13; la sección de `fotos.js` se regeneró el 2026-12-14 con un script equivalente (acorn). Las secciones de `nucleo.js` e `index_control.html` siguen siendo las del 2026-12-13. **No editar a mano.** Los números de línea son orientativos: tras cualquier cambio, buscar con `grep -n "function NOMBRE" archivo`.
 
 ## `nucleo.js` (2747 líneas)
 
@@ -51,16 +51,17 @@ Generado automáticamente por `indice.py` el 2026-12-13. **No editar a mano.** L
 - **PASO 7j · movida tal cual desde index.html y gestor.js (la usan nucleo.js, gestor.js y eti** — `etiquetasArray:2714`
 - **PASO 8c: movido desde index.html** — `obtenerCarpetaFotoBorradas:2716`, `archivarFotoEnBorradas:2731`
 
-## `fotos.js` (563 líneas)
+## `fotos.js` (699 líneas)
 
-- **(sin sección)** — `FOTOS_VERSION:2`, `FOT_POR_PAGINA:3`, `FOT_FILTROS:4`, `fotEl:9`, `fotCargar:10`, `fotPintar:24`, `obrero:41`
-- **Paso 8b: Editar con IA** — `fotPestana:47`, `fotEditar:55`, `fotCopiarFoto:72`, `fotDescargar:81`
-- **Paso 8c: sustituir la foto** — `fotDescartar:89`, `fotReducir:91`, `fotProponer:97`, `fotPegar:106`, `fotBuscarBase:117`, `fotSustituir:125`, `fotRestaurar:149`
-- **Paso 8d: subir fotos desde el ordenador (solo Archivero)** — `fotElegir:168`, `fotSubirLote:191`
-- **Paso 8e: sin persona y diagnóstico** — `fotNombres:217`, `fotBoton:218`, `fotDiagnostico:219`, `fotMarcar:256`, `fotQuitar:269`
-- **Paso 8f: copia de seguridad de la carpeta FOTO (solo Archivero)** — `fotUltimaCopiaTexto:281`, `gfoZip:284`, `fotCopia:301`
-- **Paso 8g: reducir fotos pesadas y descargar para usar sin conexión** — `FOT_CACHE_N:342`, `fotTarea:343`, `fotFinTarea:348`, `fotReducirPesadas:350`, `fotSinConexion:374`
-- **Calidad de las fotos: mismos criterios para todas, y limpieza de fotos sin personas** — `FOT_CRIT:391`, `FOT_MP:400`, `FOT_MOTIVOS:402`, `fotEvaluar:406`, `fotMedirFondo:428`, `fotCargarDetector:439`, `fotAnalizar:446`, `fotCalLeer:462`, `fotCalGuardar:463`, `fotCalClave:464`, `fotCalAbrir:465`, `fotCalIniciar:470`, `fotCalPintar:502`, `fotCalBotones:528`, `fotCalMarcarPagina:529`, `fotCalEliminar:533`
+- **(sin sección)** — `FOTOS_VERSION:2`, `FOT_POR_PAGINA:3`, `FOT_FILTROS:4`, `fotEl:9`, `fotCargar:10`, `fotPintar:25`
+- **Paso 8b: Editar con IA** — `fotId:47`, `fotPestana:48`, `fotEditar:56`, `fotCopiarFoto:73`, `fotDescargar:82`
+- **Paso 8c: sustituir la foto** — `fotNueva:89`, `fotDescartar:90`, `FOT_LADO_MAX:92`, `fotReducir:93`, `fotProponer:99`, `fotPegar:108`, `fotBuscarBase:119`, `fotSustituir:127`, `fotRestaurar:151`
+- **Paso 8d: subir fotos desde el ordenador (solo Archivero)** — `fotCola:169`, `fotElegir:170`, `fotSubirLote:193`
+- **Paso 8e: sin persona y diagnóstico** — `fotDiagTurno:218`, `fotNombres:219`, `fotBoton:220`, `fotDiagnostico:221`, `fotMarcar:259`, `fotQuitar:272`
+- **Paso 8f: copia de seguridad de la carpeta FOTO (solo Archivero)** — `fotCopiando:283`, `fotUltimaCopiaTexto:284`, `gfoZip:287`, `fotCopia:304`
+- **Recuperar originales de FOTO-BORRADAS por día y franja horaria (solo A** — `fotRecCand:347`, `fotRecFechaLocal:348`, `fotRecPanel:349`, `fotDevolverOriginales:372`, `fotRecContar:380`, `fotRecBuscar:381`, `fotRecEjecutar:425`
+- **Paso 8g: reducir fotos pesadas y descargar para usar sin conexión** — `FOT_CACHE_N:454`, `fotTarea:455`, `fotFinTarea:460`, `fotReducirPesadas:462`, `fotSinConexion:486`
+- **Calidad de las fotos: mismos criterios para todas, y limpieza de fotos** — `FOT_CRIT:503`, `FOT_MP:514`, `FOT_MOTIVOS:516`, `fotCalRes:517`, `fotEvaluar:520`, `fotLab:543`, `fotDeltaE:550`, `fotMedirFondo:552`, `fotCargarDetector:563`, `fotAnalizar:570`, `fotCalLeer:588`, `fotCalGuardar:589`, `fotCalClave:590`, `fotCalAbrir:591`, `fotCalIniciar:598`, `fotCalDesvRel:631`, `fotCalTono:632`, `fotCalPintar:633`, `fotCalBotones:664`, `fotCalMarcarPagina:665`, `fotCalEliminar:669`
 
 ## `index_control.html` (2103 líneas)
 

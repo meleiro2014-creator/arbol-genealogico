@@ -4,7 +4,7 @@
    Necesita cambios.js (barra de progreso, cuadro de confirmación, registro de cambios): index_control.html carga los dos.
    Lo que en el Libro abre otras pantallas (ficha, panel dividido, búsqueda, estadísticas) lo define index_control.html
    con su propia versión. Se carga solo al abrir el mosaico. Script clásico, no módulo. */
-var GESTOR_VERSION='2026.12.13.3';
+var GESTOR_VERSION='2026.12.14.1';
 /* Gestor de datos: el Archivero ve todas sus categorias; el Cronista solo las dos de
    escritura no homogenea (apellidos y lugares) y, en solo lectura, cónyuges con nombres parecidos; el amigo (o quien no haya conectado) no accede. */
 function puedeUsarGestorDatos(){return esAdministrador()||esColaborador();}
@@ -2141,6 +2141,69 @@ out.push(apeCapPalabra(r));
 }
 return{texto:ok?out.join(' '):'',completo:ok&&out.length>0};
 }
+/* ===== Apellidos VACIOS deducibles de padre, madre o hijos =====
+   Personas nacidas desde 1800 (año real o calculado). Regla del orden español de apellidos:
+   Primer apellido del padre = Primer apellido del hijo; Primer apellido de la madre = Segundo apellido del hijo.
+   Funciona en los dos sentidos: se rellena el Primer apellido VACIO del padre (o de la madre) a partir de sus hijos, solo si todos
+   los hijos que sirven de base coinciden; y el Primer o Segundo apellido VACIO del hijo a partir del padre o de la madre.
+   No se propone nada si el dato de partida está en otro alfabeto o es un valor de relleno, si hay contexto de Portugal/Brasil
+   (orden inverso), si es la madre y hay contexto anglosajón (un solo apellido), ni con realeza o personas anteriores a 1601.
+   El hijo solo recibe Segundo apellido si ya tiene (o va a recibir) Primer apellido. «No es un error» se recuerda en APC_IGNORADOS. */
+function gesDetectarApellidosVacios(){
+var out=[],MIN=GES_CFG.APE_VACIO_ANIO_MIN,ETQ='Apellido vacío deducible de padre, madre o hijos';
+var NO_VALE={'sd':1,'s d':1,'ns nc':1,'desconocido':1,'desconocida':1,'desconocidos':1,'sin dato':1,'sin datos':1,'no consta':1,'sin apellido':1};
+function limpio(v){return String(v==null?'':v).replace(/\s+/g,' ').trim();}
+function valido(v){var t=limpio(v);return t.length>=2&&/[A-Za-zÀ-ÿ]/.test(t)&&!NO_VALE[normTxt(t)]&&!apeEscritura(t);}
+function rellenar(pp,campo,val){return function(){if(limpio(pp[campo]))return false;pp[campo]=val;return true;};}
+var haciaPadres={};
+function anotarPadre(obj,campo,rel,txt,hijo){
+var k=String(obj.ID)+'|'+campo,e=haciaPadres[k],n=normTxt(txt);
+if(!e)e=haciaPadres[k]={obj:obj,campo:campo,rel:rel,vals:{},hijos:[]};
+if(!e.vals[n])e.vals[n]={};
+e.vals[n][txt]=(e.vals[n][txt]||0)+1;
+e.hijos.push(hijo);
+}
+D.forEach(function(p){
+var y=getYearDesdeSnapshot(p);
+if(y===null||y<MIN)return;
+var f=p.PADRE?PI[p.PADRE]:null,m=p.MADRE?PI[p.MADRE]:null;
+if(!f&&!m)return;
+var a1=limpio(p.APELLIDO1),a2=limpio(p.APELLIDO2);
+var fOk=!!f&&!apeAntiguoORealeza(p,f)&&!apeContextoPais(p,f,APE_PAISES_LUSOS);
+var mOk=!!m&&!apeAntiguoORealeza(p,m)&&!apeContextoPais(p,m,APE_PAISES_LUSOS)&&!apeContextoPais(p,m,APE_PAISES_ANGLO);
+/* del hijo hacia el padre y la madre */
+if(fOk&&!limpio(f.APELLIDO1)&&valido(a1))anotarPadre(f,'APELLIDO1','padre',a1,p);
+if(mOk&&!limpio(m.APELLIDO1)&&valido(a2))anotarPadre(m,'APELLIDO1','madre',a2,p);
+/* del padre y la madre hacia el hijo */
+var deF=fOk&&!a1&&valido(f.APELLIDO1),deM=mOk&&!a2&&valido(m.APELLIDO1)&&(valido(a1)||deF);
+[[deF,'APELLIDO1',f,'padre'],[deM,'APELLIDO2',m,'madre']].forEach(function(c){
+if(!c[0])return;
+var campo=c[1],prog=c[2],rel=c[3],val=limpio(prog.APELLIDO1),clave=apcClaveIgn(p)+'|vacio|'+campo;
+if(APC_IGNORADOS[clave])return;
+var ap=rellenar(p,campo,val);
+out.push({icono:'fa-people-roof',etiqueta:ETQ,
+mensaje:'<b>'+esc(fn(p))+'</b> (n. '+esc(String(y))+') no tiene '+etiquetaCampoApellido(campo).toLowerCase()+', y su '+rel+' <b>'+esc(fn(prog))+'</b> tiene «'+esc(val)+'» como primer apellido: se propone «'+esc(val)+'» en el '+etiquetaCampoApellido(campo).toLowerCase()+' de la persona.',
+verId:p.ID,verId2:prog.ID,ver2:'Ver '+rel,
+aplicar:ap,
+acciones:[{etiqueta:'Rellenar con «'+val+'»',aplicar:ap},{etiqueta:'No es un error',ignorarClave:clave}]});
+});
+});
+Object.keys(haciaPadres).forEach(function(k){
+var e=haciaPadres[k],vs=Object.keys(e.vals);
+if(vs.length!==1)return; /* los hijos no coinciden entre sí: no se propone nada */
+var f=e.vals[vs[0]],txt=Object.keys(f).sort(function(a,b){return f[b]-f[a];})[0];
+var clave=apcClaveIgn(e.obj)+'|vacio|'+e.campo;
+if(APC_IGNORADOS[clave])return;
+var hijo=e.hijos[0],n=e.hijos.length,campoHijo=(e.rel==='padre'?'primer':'segundo')+' apellido';
+var ap=rellenar(e.obj,e.campo,txt);
+out.push({icono:'fa-people-roof',etiqueta:ETQ,
+mensaje:'<b>'+esc(fn(e.obj))+'</b> no tiene '+etiquetaCampoApellido(e.campo).toLowerCase()+' y su hijo/a <b>'+esc(fn(hijo))+'</b> (n. '+esc(String(getYearDesdeSnapshot(hijo)))+') tiene «'+esc(txt)+'» como '+campoHijo+(n>1?' (y coinciden otros '+(n-1)+' hijo(s) más)':'')+': se propone «'+esc(txt)+'» como primer apellido del '+e.rel+'.',
+verId:e.obj.ID,verId2:hijo.ID,ver2:'Ver hijo/a',
+aplicar:ap,
+acciones:[{etiqueta:'Rellenar con «'+txt+'»',aplicar:ap},{etiqueta:'No es un error',ignorarClave:clave}]});
+});
+return out;
+}
 function detectarDiscrepanciasApellidos(){
 var problemas=[];
 var RELLENO_EXACTO={'?':1,'??':1,'x':1,'xx':1,'xxx':1,'-':1,'--':1,'.':1,'...':1};
@@ -2357,6 +2420,8 @@ ver2:'Ver '+rel
 if(p.PADRE&&PI[p.PADRE])compararConProgenitor('APELLIDO1',PI[p.PADRE],'APELLIDO1','padre','Apellido 1 ≠ padre');
 if(p.MADRE&&PI[p.MADRE])compararConProgenitor('APELLIDO2',PI[p.MADRE],'APELLIDO1','madre','Apellido 2 ≠ madre');
 });
+/* apellidos vacíos que se deducen de padre, madre o hijos (nacidos desde 1800) */
+try{problemas=problemas.concat(gesDetectarApellidosVacios());}catch(eVac){console.warn('Apellidos vacíos:',eVac);}
 return problemas;
 }
 /* ===== DUPLICADOS v2 =====
@@ -2586,6 +2651,7 @@ APE_HUB_MIN:8,         /* apellidos nivel C: una grafia es 'frecuente' si aparec
 APE_RATIO:4,           /* apellidos nivel C: la frecuente debe tener al menos tantas veces las fichas de la rara */
 APE_MIN_LEN:5,         /* apellidos nivel C: longitud minima del apellido raro */
 APE_PADRE_MADRE_ANIO_MIN:1800,/* padre + madre juntos en el primer apellido: solo personas nacidas desde este ano */
+APE_VACIO_ANIO_MIN:1800,/* apellido vacio deducible de padre, madre o hijos: solo hijos nacidos desde este ano (real o calculado) */
 APE_PROG_ANIO_MIN:1900,/* apellido muy distinto al del padre/madre: solo personas nacidas desde este ano (siglos XX y XXI) */
 APE_PROG_DIST_MIN:3,   /* ...con al menos tantas ediciones de diferencia (Levenshtein, sin tildes ni espacios)... */
 APE_PROG_RATIO:0.4     /* ...y que esa diferencia sea al menos esta fraccion de la longitud del apellido mas largo */
@@ -3132,6 +3198,7 @@ var apeMetaPorEtq={
 'Primer apellido compuesto, sin segundo y padre sin compuesto':{sev:'revision',icono:'fa-code-branch',desc:'Personas con un Primer apellido compuesto («García López», «Pérez de la Torre»), sin Segundo apellido, cuyo padre NO tiene ese mismo apellido: puede faltar el segundo apellido o estar los dos apellidos juntos en el primero. Es una comprobación más amplia que «Dos apellidos juntos en el primero», así que alguna persona puede salir en las dos. En cada caso, «Fichas A | B» abre las dos fichas una al lado de la otra (A = la persona, B = su padre) para compararlas y corregirlas; también hay «Ver A» y «Ver B» en pestañas nuevas. Si el apellido tiene una división clara se ofrece «Separar»; «No es un error» se recuerda en este dispositivo. Los apellidos árabes (Ben, El, Al, Abd, Ibn, Abu...) se presentan como «es correcto». No se avisa de apellidos con guion ni de personas portuguesas, brasileñas o anglosajonas.'},
 'Padre + madre juntos en el primer apellido':{sev:'revision',icono:'fa-people-arrows',desc:'Personas nacidas desde 1800 (año real o calculado) cuyo Primer apellido es exactamente el primer apellido de su padre seguido del primer apellido de su madre, y que no tienen Segundo apellido: los dos apellidos se han escrito juntos en el primero. Hace falta que tengan padre y madre enlazados. Se propone dejar el primer apellido del padre en Primer apellido y el de la madre en Segundo apellido. «Fichas A | B» abre las dos fichas (A = la persona, B = su padre); «No es un error» se recuerda en este dispositivo. No se avisa de personas portuguesas, brasileñas ni anglosajonas, ni de nombres en otro alfabeto. Es un subconjunto muy fiable de «Dos apellidos juntos en el primero» y de «Primer apellido compuesto, sin segundo y padre sin compuesto», así que una persona puede salir también en ellas.'},
 'Nombre o apellido en otro alfabeto (árabe, etc.)':{sev:'revision',icono:'fa-language',desc:'Nombres o apellidos escritos en alfabeto árabe, hebreo, cirílico, griego o asiático. En otro alfabeto no se pueden comparar con los del padre o la madre ni se buscan bien, así que se ofrece transcribirlos al alfabeto latino cuando es seguro (nombres árabes habituales, cirílico y griego), guardando el original en Observaciones. Si no se puede transcribir solo se ofrece abrir la ficha o marcarlo como correcto. Los apellidos árabes ya escritos en letras latinas (Ben Ali, El Fassi, Al-Idrissi...) no se tocan.'},
+'Apellido vacío deducible de padre, madre o hijos':{sev:'revision',icono:'fa-people-roof',desc:'Personas nacidas desde 1800 (año real o calculado) en las que falta un apellido que se deduce del padre, de la madre o de los hijos con la regla de siempre: Primer apellido del padre = Primer apellido del hijo, y Primer apellido de la madre = Segundo apellido del hijo. En un sentido se propone rellenar el Primer apellido vacío del padre o de la madre a partir de sus hijos (solo si todos los hijos que sirven de base coinciden); en el otro, el Primer o Segundo apellido vacío del hijo a partir de su padre o su madre. No se propone nada con datos de otro alfabeto o de relleno, ni en personas de Portugal o Brasil (apellidos en orden inverso) ni, en el caso de la madre, de países anglosajones (un solo apellido). Puede ser legítimo que falte (un solo apellido, hijo natural, orden elegido por los padres): abre la ficha para comprobarlo o pulsa «No es un error», que se recuerda en este dispositivo.'},
 'Nombre y primer apellido idénticos':{sev:'revision',icono:'fa-clone'},
 'Primer y segundo apellido idénticos':{sev:'revision',icono:'fa-clone'}
 };

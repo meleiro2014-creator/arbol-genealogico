@@ -5,11 +5,11 @@ Objetivo de esta guía: que la IA llegue a la función correcta en 2 o 3 búsque
 
 | Dato | Valor |
 |---|---|
-| Edición de la guía | **6** (13-12-2026) |
+| Edición de la guía | **7** (14-12-2026) |
 | Verificado leyendo código en esta edición | `nucleo.js` 2026.12.12.22 (2.747 líneas), `fotos.js` 2026.12.13.2, `index_control.html` APP_VERSION 2026.12.12.22 (rediseño nuevo, ≈2.150 líneas: sintaxis, IDs, ganchos y cargadores revisados) |
 | Heredado de la edición 1 sin re-verificar | `index.html`, `index_linajes.html`, `sw.js`, resto de módulos `.js`, Anexo A |
 | Publicado | `fotos.js` 2026.12.13.1 (reducción a 1200 px y fondo crema; ver §9) |
-| Cambio preparado y **sin publicar** | `nucleo.js`, `index_control.html`, `cambios.js`, `gestor.js` y `ayudaia.js` 2026.12.13.3 e `idsreservados.js` (mosaico «IDs reservados», errores anotados en el registro de cambios, mosaicos dorados del Archivero, descarga de la guía; ver §1), `fotos.js` 2026.12.13.2 (panel «Recuperar originales de FOTO-BORRADAS»; ver §1 y §5.3), `ayudaia.js` 2026.12.13.1 (mosaico «Ayuda técnica (IA)»), `index_control.html` rediseñado con ese mosaico, esta guía y `5-INDICE_SIMBOLOS.md` regenerado |
+| Cambio preparado y **sin publicar** | `nucleo.js`, `index_control.html`, `cambios.js`, `gestor.js` y `ayudaia.js` 2026.12.13.3 e `idsreservados.js` (mosaico «IDs reservados», errores anotados en el registro de cambios, mosaicos dorados del Archivero, descarga de la guía; ver §1), `fotos.js` 2026.12.13.2 (panel «Recuperar originales de FOTO-BORRADAS»; ver §1 y §5.3), `ayudaia.js` 2026.12.13.1 (mosaico «Ayuda técnica (IA)»), `index_control.html` rediseñado con ese mosaico, esta guía y `5-INDICE_SIMBOLOS.md` regenerado; **14-12-2026:** `fotos.js` y `gestor.js` 2026.12.14.1 e `index_control.html` con los sufijos `-cal1` (fotos) y `-ape1` (gestor) y la opción `tono` del filtro de Calidad (ver §2 y §9) |
 | Archivos compañeros | `5-INDICE_SIMBOLOS.md` (índice generado: función → archivo:línea), `indice.py`, `comprobar.py`. **Los lee el mosaico «Ayuda técnica (IA)»: deben estar publicados junto a `index_control.html`** (ver §1) |
 
 **Marcas de fiabilidad.** ✔ = verificado en el código en la edición indicada. ◻ = heredado de la edición 1, no re-verificado. ⚠ = hueco o hipótesis: tratarlo como pregunta abierta, no como hecho.
@@ -79,6 +79,10 @@ Buscar aquí la etiqueta que cita el usuario. Archivo de la pantalla: `index_con
 | Copiar a una carpeta · Descargar en ZIP (todas) | — | `fotCopia(false)` · `fotCopia(true)` | fotos.js |
 | Subir (fotos desde el ordenador) | `#fotImpSubir` | `fotElegir()`, `fotSubirLote()` | fotos.js |
 | Analizar fotos / filtro de problemas | `#fotCalBtn`, `#fotCalFiltro` | `fotCalIniciar()`, `fotEvaluar()`, `fotMedirFondo()` | fotos.js |
+| Orden de la **Biblioteca** (pestaña) | `#fotRejilla` | `fotCargar()` ordena por `m` (fecha de modificación en Drive, de la lista `fotosListaDrive`), **más recientes primero**; sin fecha, al final y por apellido como antes. `fotPintar()` la muestra como «cambio dd/mm/aaaa» | fotos.js |
+| Filtros de Calidad **«No es cuadrada»**, **«Fondo no homogéneo»**, **«Fondo de otro tono que el crema»** | `#fotCalFiltro` (opciones en index_control.html) | ✔ `fotCalPintar()` ordena «No es cuadrada» por `fotCalDesvRel` (|ln(alto/ancho)|, de la más alejada de 1 a la más cercana) y los filtros de fondo por `fotCalTono` (distancia ΔE76 al crema, de mayor a menor). Cada foto guarda en `fotCalRes[id]` (localStorage `fotCalidad`): `k` clave, `m` motivos, **`r` alto/ancho** y **`t` distancia al crema** (`fotAnalizar` → `fotMedirFondo` → `fotDeltaE`). Las entradas antiguas no tienen `r`: «Analizar fotos» repite solo esas | fotos.js |
+| **Gestor de datos** (no «Gestión de datos») → categorías de apellidos | tarjeta de cada categoría, id `ape_<etiqueta>` | ✔ `construirCategoriasMantenimiento()` (gestor.js) agrupa por `etiqueta` lo que devuelve `detectarDiscrepanciasApellidos()`; el texto de ayuda y el icono salen de `apeMetaPorEtq`. Un problema es `{etiqueta, mensaje, verId, verId2, ver2, aplicar, acciones:[{etiqueta, aplicar}\|{etiqueta, ignorarClave}]}`; «No es un error» guarda en `APC_IGNORADOS` (`apcClaveIgn(p)+'\|…'`) | gestor.js |
+| Categoría **«Apellido vacío deducible de padre, madre o hijos»** (id `ape_apellido_vacio_deducible_de_padre_madre_o_hijos`) | — | ✔ `gesDetectarApellidosVacios()` (gestor.js), llamada al final de `detectarDiscrepanciasApellidos()`. Hijos nacidos desde `GES_CFG.APE_VACIO_ANIO_MIN` (1800; año real o `ANOCALC` guardado). Padre.APELLIDO1 = hijo.APELLIDO1; madre.APELLIDO1 = hijo.APELLIDO2; y al revés. Hacia el padre o la madre solo si todos los hijos coinciden. Excluye otro alfabeto, valores de relleno, Portugal/Brasil, madre anglosajona y realeza | gestor.js |
 | Eliminar seleccionadas (Calidad) | `#fotCalEliminar` | `fotCalEliminar()` | fotos.js |
 | Copiar foto · Descargar · Pegar · Restaurar original | `#fotCopiar`, `#fotBajar` | `fotCopiarFoto()`, `fotDescargar()`, `fotPegar()`, `fotRestaurar()`, `fotProponer()` (reduce y muestra antes/después) | fotos.js |
 | Recuperar originales de FOTO-BORRADAS (pestaña «Sin persona y diagnóstico», abajo) | `#fotRecup`, `#fotRecDesde`, `#fotRecHasta`, `#fotRecModo`, `#fotRecBuscar`, `#fotRecGo` (creados desde JS, no están en el HTML) | `fotRecPanel()`, `fotRecBuscar()`, `fotRecEjecutar()` | fotos.js |
@@ -364,6 +368,8 @@ Para cada flujo, **las funciones por las que pasa** (leer solo esas).
 | Tope sin conexión | `FOT_CACHE_N`, `FOT_CACHE_BYTES` | 2.000 / 150 MB |
 | ZIP | `FOT_ZIP_MAX` | 200 MB |
 | Criterios de calidad | `FOT_CRIT` | cuadrada ±2 %, margen 8 %, cabeza ≤65 % (con pelo +35 %, barbilla +5 %) |
+| Fondo de otro tono | `FOT_CRIT.tonoMax`, `FOT_CRIT.crema` | ΔE76 > **12** respecto a `[251,247,240]` (#FBF7F0) marca «Fondo de otro tono». Referencia: blanco ≈ 5, gris ≈ 44, azul ≈ 65 |
+| Año mínimo de «Apellido vacío deducible…» | `GES_CFG.APE_VACIO_ANIO_MIN` (gestor.js) | 1800 |
 
 **Resolución de impresión:** píxeles necesarios = cm × 118 (a 300 ppp). ⚠ Pendiente de que el Archivero confirme el tamaño real de impresión de los pósters (`informes.js`, no leído).
 
@@ -451,6 +457,7 @@ No existen pruebas automáticas. Flujo mínimo recomendado:
 | Edición | Fecha | Cambio |
 |---|---|---|
 | 1 | 12-12-2026 | Primera redacción |
+| 7 | 14-12-2026 | Biblioteca ordenada por fecha de cambio; Calidad guarda alto/ancho y distancia del fondo al crema, ordena por ellas y añade el filtro «Fondo de otro tono» (fotos.js .14.1); nueva categoría «Apellido vacío deducible de padre, madre o hijos» (gestor.js .14.1); `index_control.html` con sufijos `-cal1`/`-ape1`. §2 localiza las categorías del Gestor de datos (antes costó más de 3 búsquedas). `5-INDICE_SIMBOLOS.md` **por regenerar** (no se dispuso de `indice.py` ni `comprobar.py` en el paquete). |
 | 6 | 13-12-2026 | Errores de aplicación anotados en el registro de cambios (cambios.js); `reservarIdNuevo` respeta los tramos (gestor.js); descarga de la guía con alternativas y avisos (ayudaia.js); mosaicos solo-Archivero en dorado con leyenda (index_control.html). Índice por regenerar. |
 | 5 | 13-12-2026 | Mosaico «IDs reservados» e `idsreservados.js`; `ids-reservados.json` v2 con `tramos`; helpers `idsNormalizarTramos`, `idsTramoQueContiene`, `idsTramosDeEmail`, `idEnTramoAjeno` en nucleo.js. Índice por regenerar. |
 | 4 | 13-12-2026 | Mosaico «Ayuda técnica (IA)» y `ayudaia.js`; revisión del `index_control.html` rediseñado (§4, §8); `fotDevolverOriginales` conectado al panel de recuperación. |
