@@ -781,7 +781,7 @@ html[data-tema="muelle"] .mos.adm .sello,html[data-tema="relieve"] .mos.adm .sel
     <div id="fotBiblio">
     <div class="fot-barra"><input type="search" id="fotBuscar" placeholder="Buscar por nombre o ID" aria-label="Buscar foto" oninput="fotPag=0;fotPintar()">
     <select id="fotFiltro" aria-label="Filtrar fotos" onchange="fotPag=0;fotPintar()"><option value="todas" data-t="Todas">Todas</option><option value="sinmarca" data-t="Ficha sin marcar «Tiene foto»">Ficha sin marcar «Tiene foto»</option><option value="recon" data-t="Reconstruidas">Reconstruidas</option><option value="pesada" data-t="Pesadas (más de 250 KB)">Pesadas (más de 250 KB)</option><option value="huerfana" data-t="Sin persona">Sin persona</option></select>
-    <button type="button" class="btn" onclick="fotCargar(true)">Actualizar lista</button></div>
+    <button type="button" class="btn" onclick="fotCargar(true)">Actualizar lista</button><button type="button" class="btn" id="fotMarcarTodas" onclick="fotMarcarTodas()" hidden>Marcar «Tiene foto»</button></div>
     <p id="fotAviso" role="status"></p>
     <div id="fotRejilla" class="fot-rejilla"></div>
     <div class="fot-barra"><button type="button" class="btn" id="fotAnt" onclick="fotPag--;fotPintar();scrollTo(0,0)">Anterior</button><span id="fotPagina"></span><button type="button" class="btn" id="fotSig" onclick="fotPag++;fotPintar();scrollTo(0,0)">Siguiente</button></div>
@@ -824,7 +824,7 @@ html[data-tema="muelle"] .mos.adm .sello,html[data-tema="relieve"] .mos.adm .sel
       <div id="fotFicha" hidden>
         <h2 id="fotNombre"></h2>
         <img id="fotGrande" alt="">
-        <div class="fot-barra"><button type="button" class="btn" id="fotCopiar" onclick="fotCopiarFoto()">Copiar foto</button><button type="button" class="btn" id="fotBajar" onclick="fotDescargar()">Descargar</button></div>
+        <div class="fot-barra"><button type="button" class="btn" id="fotCopiar" onclick="fotCopiarFoto()">Copiar foto</button><button type="button" class="btn" id="fotBajar" onclick="fotDescargar()">Descargar</button><button type="button" class="btn" id="fotMarcarUna" onclick="fotMarcarUna()" hidden>Marcar «Tiene foto»</button></div>
         <div id="fotPrompt"></div>
         <h3>Foto editada</h3>
         <div class="fot-soltar" ondragover="event.preventDefault()" ondrop="event.preventDefault();fotProponer(event.dataTransfer.files[0],true)">
@@ -1166,7 +1166,7 @@ html[data-tema="muelle"] .mos.adm .sello,html[data-tema="relieve"] .mos.adm .sel
 
 <div class="toast-c" id="toastC" role="status" aria-live="polite" aria-atomic="false"></div>
 
-<script src="nucleo.js?v=2026.12.13.5" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index_control.html y recarga la página.')"></script>
+<script src="nucleo.js?v=2026.12.13.5-anos1" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index_control.html y recarga la página.')"></script>
 <script>
 /* ===== index_control.html — paso 5c (v2026.12.11.11) =====
    Panel de control para Cronista y Archivero. Comparte nucleo.js con index.html.
@@ -1851,7 +1851,7 @@ function abrirGestor(){
   gesCargando=true;v.classList.remove('active');est.hidden=false;
   est.textContent='Preparando el Gestor de datos: cargando el árbol y la herramienta…';
   pintarDiagnostico();
-  Promise.all([cargarScriptControl('cambios.js?v='+APP_VERSION),cargarScriptControl('gestor.js?v='+APP_VERSION+'-ape1'),cargarArbolControl()]).then(function(){
+  Promise.all([cargarScriptControl('cambios.js?v='+APP_VERSION),cargarScriptControl('gestor.js?v='+APP_VERSION+'-ape2'),cargarArbolControl()]).then(function(){
     gesCargando=false;
     if(typeof GESTOR_VERSION==='undefined'||GESTOR_VERSION!==APP_VERSION)console.warn('gestor.js no coincide con index_control.html:',typeof GESTOR_VERSION==='undefined'?'(sin versión)':GESTOR_VERSION,'≠',APP_VERSION);
     if(!gesListo){
@@ -1946,7 +1946,7 @@ function abrirMotores(){
   motCargando=true;c.hidden=true;est.hidden=false;
   est.textContent='Preparando Motores: cargando el árbol y las herramientas…';
   pintarDiagnostico();
-  Promise.all([cargarScriptControl('cambios.js?v='+APP_VERSION),cargarScriptControl('gestor.js?v='+APP_VERSION+'-ape1'),cargarScriptControl('motores.js?v='+APP_VERSION),cargarArbolControl()]).then(function(){
+  Promise.all([cargarScriptControl('cambios.js?v='+APP_VERSION),cargarScriptControl('gestor.js?v='+APP_VERSION+'-ape2'),cargarScriptControl('motores.js?v='+APP_VERSION),cargarArbolControl()]).then(function(){
     motCargando=false;
     if(typeof MOTORES_VERSION==='undefined'||MOTORES_VERSION!==APP_VERSION)console.warn('motores.js no coincide con index_control.html:',typeof MOTORES_VERSION==='undefined'?'(sin versión)':MOTORES_VERSION,'≠',APP_VERSION);
     if(!camListo){camListo=true;engancharConfirmApp();}
@@ -2055,7 +2055,7 @@ function abrirInvestigacion(){
   invCargando=true;c.hidden=true;est.hidden=false;
   est.textContent='Preparando Investigación: cargando el árbol y las herramientas…';
   pintarDiagnostico();
-  Promise.all([cargarScriptControl('cambios.js?v='+APP_VERSION),cargarScriptControl('gestor.js?v='+APP_VERSION+'-ape1'),cargarScriptControl('investigacion.js?v='+APP_VERSION),cargarArbolControl()]).then(function(){
+  Promise.all([cargarScriptControl('cambios.js?v='+APP_VERSION),cargarScriptControl('gestor.js?v='+APP_VERSION+'-ape2'),cargarScriptControl('investigacion.js?v='+APP_VERSION),cargarArbolControl()]).then(function(){
     invCargando=false;
     if(typeof INVESTIGACION_VERSION==='undefined'||INVESTIGACION_VERSION!==APP_VERSION)console.warn('investigacion.js no coincide con index_control.html:',typeof INVESTIGACION_VERSION==='undefined'?'(sin versión)':INVESTIGACION_VERSION,'≠',APP_VERSION);
     if(!camListo){camListo=true;engancharConfirmApp();}
@@ -2120,7 +2120,7 @@ function abrirFotos(){
   if(fotListo){est.hidden=true;c.hidden=false;fotCargar(false);return;}
   if(fotCargando)return;
   fotCargando=true;c.hidden=true;est.hidden=false;est.textContent='Preparando el Gestor de fotos…';
-  Promise.all([cargarScriptControl('cambios.js?v='+APP_VERSION),cargarScriptControl('fotos.js?v='+APP_VERSION+'-cal1'),cargarArbolControl()]).then(function(){
+  Promise.all([cargarScriptControl('cambios.js?v='+APP_VERSION),cargarScriptControl('fotos.js?v='+APP_VERSION+'-cal2'),cargarArbolControl()]).then(function(){
     fotCargando=false;fotListo=true;if(!camListo){camListo=true;engancharConfirmApp();}pintarDiagnostico();
     if($('#vistaFot').hidden)return;
     est.hidden=true;c.hidden=false;fotCargar(false);
