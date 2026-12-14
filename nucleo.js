@@ -1651,6 +1651,8 @@ try{return await r.blob();}
 catch(eBody){if(++iRed>=3)throw{red:true};await esperarMs(1000*iRed);}
 }
 }
+/* Nombre del archivo de años calculados en la carpeta Datos (antes no estaba definido aquí: daba «ANOS_CALCULADOS_ARCHIVO is not defined»). */
+if(typeof ANOS_CALCULADOS_ARCHIVO==='undefined')window.ANOS_CALCULADOS_ARCHIVO='anos-calculados.json';/* propiedad de window: no choca si motores.js la declara también */
 /* Busca (sin descargar) el archivo de años calculados dentro de la carpeta Datos. */
 async function buscarArchivoAniosCalculadosDrive(){
 var carpeta=await obtenerCarpetaDatosId(true)||driveRootFolderId;

@@ -4,7 +4,7 @@
    Necesita cambios.js (barra de progreso, cuadro de confirmación, registro de cambios): index_control.html carga los dos.
    Lo que en el Libro abre otras pantallas (ficha, panel dividido, búsqueda, estadísticas) lo define index_control.html
    con su propia versión. Se carga solo al abrir el mosaico. Script clásico, no módulo. */
-var GESTOR_VERSION='2026.12.14.1';
+var GESTOR_VERSION='2026.12.14.2';
 /* Gestor de datos: el Archivero ve todas sus categorias; el Cronista solo las dos de
    escritura no homogenea (apellidos y lugares) y, en solo lectura, cónyuges con nombres parecidos; el amigo (o quien no haya conectado) no accede. */
 function puedeUsarGestorDatos(){return esAdministrador()||esColaborador();}
@@ -2043,6 +2043,17 @@ var APE_PAISES_ANGLO={'estados unidos':1,'united states':1,'usa':1,'reino unido'
 function apeLugarEnPaises(lugar,set){
 return String(lugar||'').split(',').some(function(x){return set[normTxt(x)]===1;});
 }
+/* Solo España: el orden «padre + madre» de los apellidos es el español. Se exige que algún lugar de la persona (nacimiento o defunción)
+o del progenitor mencione España (o una comunidad/ciudad autónoma) y que ninguno mencione otro país (Portugal, Brasil, anglosajones,
+Francia, Italia, Latinoamérica, Marruecos...). Sin ningún lugar reconocible no se propone nada (GES_CFG.APE_VACIO_EXIGE_ESPANA=false lo relaja). */
+var APE_PAISES_ESPANA={'espana':1,'spain':1,'espanya':1,'espainia':1,'andalucia':1,'aragon':1,'asturias':1,'principado de asturias':1,'islas baleares':1,'baleares':1,'illes balears':1,'canarias':1,'islas canarias':1,'cantabria':1,'castilla y leon':1,'castilla-la mancha':1,'castilla la mancha':1,'cataluna':1,'catalunya':1,'comunidad valenciana':1,'comunitat valenciana':1,'extremadura':1,'galicia':1,'la rioja':1,'comunidad de madrid':1,'region de murcia':1,'navarra':1,'comunidad foral de navarra':1,'pais vasco':1,'euskadi':1,'ceuta':1,'melilla':1};
+var APE_PAISES_OTROS={'francia':1,'france':1,'italia':1,'italy':1,'alemania':1,'germany':1,'andorra':1,'belgica':1,'paises bajos':1,'holanda':1,'suiza':1,'austria':1,'polonia':1,'rusia':1,'ucrania':1,'rumania':1,'grecia':1,'turquia':1,'marruecos':1,'argelia':1,'tunez':1,'egipto':1,'cuba':1,'mexico':1,'argentina':1,'chile':1,'peru':1,'colombia':1,'venezuela':1,'uruguay':1,'paraguay':1,'bolivia':1,'ecuador':1,'puerto rico':1,'republica dominicana':1,'filipinas':1,'guatemala':1,'honduras':1,'el salvador':1,'nicaragua':1,'costa rica':1,'panama':1,'guinea ecuatorial':1,'china':1,'japon':1,'india':1,'israel':1,'suecia':1,'noruega':1,'dinamarca':1,'finlandia':1};
+function apeContextoEspana(p,prog){
+var lugares=[p.LUGARNAC,p.LUGARDEF,prog&&prog.LUGARNAC];
+var es=lugares.some(function(l){return apeLugarEnPaises(l,APE_PAISES_ESPANA);});
+var fuera=lugares.some(function(l){return apeLugarEnPaises(l,APE_PAISES_OTROS)||apeLugarEnPaises(l,APE_PAISES_LUSOS)||apeLugarEnPaises(l,APE_PAISES_ANGLO);});
+return es&&!fuera;
+}
 function apeContextoPais(p,prog,set){
 return apeLugarEnPaises(p.LUGARNAC,set)||apeLugarEnPaises(p.LUGARDEF,set)||(!!prog&&apeLugarEnPaises(prog.LUGARNAC,set));
 }
@@ -2147,7 +2158,7 @@ return{texto:ok?out.join(' '):'',completo:ok&&out.length>0};
    Funciona en los dos sentidos: se rellena el Primer apellido VACIO del padre (o de la madre) a partir de sus hijos, solo si todos
    los hijos que sirven de base coinciden; y el Primer o Segundo apellido VACIO del hijo a partir del padre o de la madre.
    No se propone nada si el dato de partida está en otro alfabeto o es un valor de relleno, si hay contexto de Portugal/Brasil
-   (orden inverso), si es la madre y hay contexto anglosajón (un solo apellido), ni con realeza o personas anteriores a 1601.
+   (orden inverso), si es la madre y hay contexto anglosajón (un solo apellido), si la persona no es española (ver apeContextoEspana), ni con realeza o personas anteriores a 1601.
    El hijo solo recibe Segundo apellido si ya tiene (o va a recibir) Primer apellido. «No es un error» se recuerda en APC_IGNORADOS. */
 function gesDetectarApellidosVacios(){
 var out=[],MIN=GES_CFG.APE_VACIO_ANIO_MIN,ETQ='Apellido vacío deducible de padre, madre o hijos';
@@ -2169,8 +2180,9 @@ if(y===null||y<MIN)return;
 var f=p.PADRE?PI[p.PADRE]:null,m=p.MADRE?PI[p.MADRE]:null;
 if(!f&&!m)return;
 var a1=limpio(p.APELLIDO1),a2=limpio(p.APELLIDO2);
-var fOk=!!f&&!apeAntiguoORealeza(p,f)&&!apeContextoPais(p,f,APE_PAISES_LUSOS);
-var mOk=!!m&&!apeAntiguoORealeza(p,m)&&!apeContextoPais(p,m,APE_PAISES_LUSOS)&&!apeContextoPais(p,m,APE_PAISES_ANGLO);
+var exigeEs=GES_CFG.APE_VACIO_EXIGE_ESPANA!==false;
+var fOk=!!f&&!apeAntiguoORealeza(p,f)&&!apeContextoPais(p,f,APE_PAISES_LUSOS)&&(!exigeEs||apeContextoEspana(p,f));
+var mOk=!!m&&!apeAntiguoORealeza(p,m)&&!apeContextoPais(p,m,APE_PAISES_LUSOS)&&!apeContextoPais(p,m,APE_PAISES_ANGLO)&&(!exigeEs||apeContextoEspana(p,m));
 /* del hijo hacia el padre y la madre */
 if(fOk&&!limpio(f.APELLIDO1)&&valido(a1))anotarPadre(f,'APELLIDO1','padre',a1,p);
 if(mOk&&!limpio(m.APELLIDO1)&&valido(a2))anotarPadre(m,'APELLIDO1','madre',a2,p);
@@ -2651,6 +2663,7 @@ APE_HUB_MIN:8,         /* apellidos nivel C: una grafia es 'frecuente' si aparec
 APE_RATIO:4,           /* apellidos nivel C: la frecuente debe tener al menos tantas veces las fichas de la rara */
 APE_MIN_LEN:5,         /* apellidos nivel C: longitud minima del apellido raro */
 APE_PADRE_MADRE_ANIO_MIN:1800,/* padre + madre juntos en el primer apellido: solo personas nacidas desde este ano */
+APE_VACIO_EXIGE_ESPANA:true,/* apellido vacio deducible: solo personas con lugar de España y ninguno de otro país */
 APE_VACIO_ANIO_MIN:1800,/* apellido vacio deducible de padre, madre o hijos: solo hijos nacidos desde este ano (real o calculado) */
 APE_PROG_ANIO_MIN:1900,/* apellido muy distinto al del padre/madre: solo personas nacidas desde este ano (siglos XX y XXI) */
 APE_PROG_DIST_MIN:3,   /* ...con al menos tantas ediciones de diferencia (Levenshtein, sin tildes ni espacios)... */
@@ -3198,7 +3211,7 @@ var apeMetaPorEtq={
 'Primer apellido compuesto, sin segundo y padre sin compuesto':{sev:'revision',icono:'fa-code-branch',desc:'Personas con un Primer apellido compuesto («García López», «Pérez de la Torre»), sin Segundo apellido, cuyo padre NO tiene ese mismo apellido: puede faltar el segundo apellido o estar los dos apellidos juntos en el primero. Es una comprobación más amplia que «Dos apellidos juntos en el primero», así que alguna persona puede salir en las dos. En cada caso, «Fichas A | B» abre las dos fichas una al lado de la otra (A = la persona, B = su padre) para compararlas y corregirlas; también hay «Ver A» y «Ver B» en pestañas nuevas. Si el apellido tiene una división clara se ofrece «Separar»; «No es un error» se recuerda en este dispositivo. Los apellidos árabes (Ben, El, Al, Abd, Ibn, Abu...) se presentan como «es correcto». No se avisa de apellidos con guion ni de personas portuguesas, brasileñas o anglosajonas.'},
 'Padre + madre juntos en el primer apellido':{sev:'revision',icono:'fa-people-arrows',desc:'Personas nacidas desde 1800 (año real o calculado) cuyo Primer apellido es exactamente el primer apellido de su padre seguido del primer apellido de su madre, y que no tienen Segundo apellido: los dos apellidos se han escrito juntos en el primero. Hace falta que tengan padre y madre enlazados. Se propone dejar el primer apellido del padre en Primer apellido y el de la madre en Segundo apellido. «Fichas A | B» abre las dos fichas (A = la persona, B = su padre); «No es un error» se recuerda en este dispositivo. No se avisa de personas portuguesas, brasileñas ni anglosajonas, ni de nombres en otro alfabeto. Es un subconjunto muy fiable de «Dos apellidos juntos en el primero» y de «Primer apellido compuesto, sin segundo y padre sin compuesto», así que una persona puede salir también en ellas.'},
 'Nombre o apellido en otro alfabeto (árabe, etc.)':{sev:'revision',icono:'fa-language',desc:'Nombres o apellidos escritos en alfabeto árabe, hebreo, cirílico, griego o asiático. En otro alfabeto no se pueden comparar con los del padre o la madre ni se buscan bien, así que se ofrece transcribirlos al alfabeto latino cuando es seguro (nombres árabes habituales, cirílico y griego), guardando el original en Observaciones. Si no se puede transcribir solo se ofrece abrir la ficha o marcarlo como correcto. Los apellidos árabes ya escritos en letras latinas (Ben Ali, El Fassi, Al-Idrissi...) no se tocan.'},
-'Apellido vacío deducible de padre, madre o hijos':{sev:'revision',icono:'fa-people-roof',desc:'Personas nacidas desde 1800 (año real o calculado) en las que falta un apellido que se deduce del padre, de la madre o de los hijos con la regla de siempre: Primer apellido del padre = Primer apellido del hijo, y Primer apellido de la madre = Segundo apellido del hijo. En un sentido se propone rellenar el Primer apellido vacío del padre o de la madre a partir de sus hijos (solo si todos los hijos que sirven de base coinciden); en el otro, el Primer o Segundo apellido vacío del hijo a partir de su padre o su madre. No se propone nada con datos de otro alfabeto o de relleno, ni en personas de Portugal o Brasil (apellidos en orden inverso) ni, en el caso de la madre, de países anglosajones (un solo apellido). Puede ser legítimo que falte (un solo apellido, hijo natural, orden elegido por los padres): abre la ficha para comprobarlo o pulsa «No es un error», que se recuerda en este dispositivo.'},
+'Apellido vacío deducible de padre, madre o hijos':{sev:'revision',icono:'fa-people-roof',desc:'Personas nacidas desde 1800 (año real o calculado) en las que falta un apellido que se deduce del padre, de la madre o de los hijos con la regla de siempre: Primer apellido del padre = Primer apellido del hijo, y Primer apellido de la madre = Segundo apellido del hijo. En un sentido se propone rellenar el Primer apellido vacío del padre o de la madre a partir de sus hijos (solo si todos los hijos que sirven de base coinciden); en el otro, el Primer o Segundo apellido vacío del hijo a partir de su padre o su madre. Solo se propone en personas españolas: hace falta que el lugar de nacimiento o defunción de la persona (o el de nacimiento del padre o la madre) sea de España y que ninguno sea de otro país (Portugal, Brasil, países anglosajones, Francia, Latinoamérica, Marruecos...), porque allí los apellidos se forman de otra manera. Sin ningún lugar reconocible no se propone nada. Tampoco con datos de otro alfabeto o de relleno. Puede ser legítimo que falte (un solo apellido, hijo natural, orden elegido por los padres): abre la ficha para comprobarlo o pulsa «No es un error», que se recuerda en este dispositivo.'},
 'Nombre y primer apellido idénticos':{sev:'revision',icono:'fa-clone'},
 'Primer y segundo apellido idénticos':{sev:'revision',icono:'fa-clone'}
 };

@@ -1,5 +1,5 @@
 /* Gestor de fotos · pasos 8a-8b: «Biblioteca» y «Editar con IA» (sin escritura en Drive). Se carga al abrir su mosaico en index_control. */
-var FOTOS_VERSION='2026.12.14.1';
+var FOTOS_VERSION='2026.12.14.2';
 var FOT_POR_PAGINA=48,FOT_PESADA=250*1024,fotTodas=[],fotPag=0,fotTurno=0;
 var FOT_FILTROS={todas:function(){return true;},
 sinmarca:function(x){return !!x.p&&x.p.TIENEFOTO!=='Sí';},
@@ -20,7 +20,7 @@ fotTodas.sort(function(x,y){return (x.m<y.m?1:x.m>y.m?-1:0)||(!x.p-!y.p)||(x.p&&
 if(!lista)av.textContent='No hay lista de fotos todavía. Conecta con Drive y pulsa «Actualizar lista».'+(fallo?' ('+fallo+')':'');
 else av.textContent='Lista de Drive del '+new Date(lista.fecha).toLocaleString('es-ES')+(tokenDriveValido()?'':' · sin conexión con Drive: solo se ven las fotos guardadas en este equipo')+(fallo?' · no se ha podido actualizar: '+fallo:'');
 Object.keys(FOT_FILTROS).forEach(function(k){var o=$('#fotFiltro option[value="'+k+'"]');o.textContent=o.getAttribute('data-t')+' ('+fotTodas.filter(FOT_FILTROS[k]).length+')';});
-fotPag=0;fotPintar();
+fotPag=0;fotPintar();fotMarcarBtnPintar();
 }
 function fotPintar(){
 var q=normTxt($('#fotBuscar').value.trim()),f=FOT_FILTROS[$('#fotFiltro').value];
@@ -67,7 +67,7 @@ if(pasos.length)pasos[pasos.length-1].textContent='Pasos: 1) «Copiar foto» (o 
 var u=null;try{u=await urlFoto(id);}catch(e){}
 if(fotId!==id)return;/* se eligió otra mientras cargaba */
 if(!u){img.alt='Foto no disponible: conecta con Drive y vuelve a elegirla.';return;}
-img.src=u;img.alt=fn(p).trim();$('#fotCopiar').disabled=$('#fotBajar').disabled=false;
+img.src=u;img.alt=fn(p).trim();$('#fotCopiar').disabled=$('#fotBajar').disabled=false;fotMarcarBtnPintar();
 }
 /* El portapapeles solo admite PNG; la promesa dentro de ClipboardItem es lo que pide Safari */
 function fotCopiarFoto(){
@@ -583,7 +583,7 @@ var t=document.createElement('canvas');t.width=mw;t.height=mh;var tx=t.getContex
 var persona=0;for(var j=0;j<mask.length;j++)if(mask[j]>=0.5)persona++;
 var fondo=fotMedirFondo(tx.getImageData(0,0,mw,mh).data,mask,mw,mh);
 /* m: motivos · r: alto/ancho de la foto · t: distancia del fondo al crema (null si no hay fondo medible) */
-return {m:fotEvaluar(c.width,c.height,caras,fondo,persona/mask.length),r:Math.round(H/W*1000)/1000,t:fondo?Math.round(fondo.tono*10)/10:null};
+return {m:fotEvaluar(c.width,c.height,caras,fondo,persona/mask.length),w:W,h:H,r:Math.round(H/W*1000)/1000,t:fondo?Math.round(fondo.tono*10)/10:null};
 }
 function fotCalLeer(){try{var o=JSON.parse(localStorage.getItem('fotCalidad')||'null');return o&&o.v===FOT_CRIT.version?o.r:{};}catch(e){return {};}}
 function fotCalGuardar(){try{localStorage.setItem('fotCalidad',JSON.stringify({v:FOT_CRIT.version,r:fotCalRes}));}catch(e){}}
@@ -592,7 +592,7 @@ async function fotCalAbrir(){
 fotCalRes=fotCalActivo?fotCalRes:fotCalLeer();
 var lista=null;try{lista=await fotosCargarLista();}catch(e){}
 var sinMedir=lista&&lista.archivos?Object.keys(fotCalRes).filter(function(id){return lista.archivos[id]&&fotCalRes[id].r===undefined;}).length:0;
-if(sinMedir&&!fotCalActivo)$('#fotCalEstado').textContent=sinMedir+' fotos se analizaron antes de medir la proporción y el tono del fondo: pulsa «Analizar fotos» para completarlas (solo se repiten esas).';
+if(sinMedir&&!fotCalActivo)$('#fotCalEstado').textContent=sinMedir+' fotos se analizaron antes de medir la proporción y el tono del fondo, por eso ponen «sin medir»: pulsa «Analizar fotos» para completarlas (solo se repiten esas).';
 fotCalPintar(lista);
 }
 async function fotCalIniciar(){
@@ -616,7 +616,7 @@ var id=ids[i],a=lista.archivos[id];
 est.textContent='Analizando '+(i+1)+' de '+ids.length+'…';pf.style.width=Math.round(100*i/ids.length)+'%';
 try{
 var b=await descargarFotoDriveRobusta(a.f);if(!b||!b.size)throw new Error('vacía');
-var an=await fotAnalizar(b);fotCalRes[id]={k:fotCalClave(a),m:an.m,r:an.r,t:an.t};hechas++;
+var an=await fotAnalizar(b);fotCalRes[id]={k:fotCalClave(a),m:an.m,r:an.r,t:an.t,w:an.w,h:an.h};hechas++;
 }catch(e){if(e&&e.pausa)pausa=true;else{errores++;console.warn('Calidad '+id,e);}}
 if(hechas%25===0){fotCalGuardar();fotCalPintar(lista);}
 await esperarMs(0);
@@ -646,7 +646,7 @@ pagina.forEach(function(id){
 var p=PI[id],c=fotEl('figure','fot'),img=fotEl('img'),cap=fotEl('figcaption'),nom=p?fn(p).trim():'Sin ficha · '+(a[id].n||id);
 img.alt=nom;img.src=FOTO_PIXEL;cap.appendChild(fotEl('b','',nom));
 var rq=fotCalRes[id],extra=[];
-if(fv==='cuadrada')extra.push(rq.r>0?'alto/ancho '+rq.r.toFixed(2).replace('.',','):'sin medir');
+if(fv==='cuadrada')extra.push(rq.r>0?(rq.w&&rq.h?rq.w+'×'+rq.h+' px · ':'')+'alto/ancho '+rq.r.toFixed(2).replace('.',','):'sin medir (se analizó antes de medir la proporción: pulsa «Analizar fotos»)');
 if(fv==='fondo'||fv==='tono')extra.push(typeof rq.t==='number'?'distancia al crema '+rq.t.toFixed(0):'sin medir');
 cap.appendChild(fotEl('small','',rq.m.map(function(k){return FOT_MOTIVOS[k];}).concat(extra).join(' · ')));
 c.appendChild(img);c.appendChild(cap);
@@ -696,3 +696,25 @@ est.textContent='Movidas a FOTO-BORRADAS: '+ok+(mal?' · sin mover: '+mal:'');
 }catch(e){est.textContent='No se ha podido eliminar: '+(e&&e.message?e.message:e);}
 finally{fotCalActivo=false;fotCalGuardar();if(lista)fotCalPintar(lista);fotCalBotones();}
 }
+
+/* ===== «Tiene foto»: marcar desde la Biblioteca y desde la ficha de Editar ===== */
+function fotSinMarca(){return fotTodas.filter(function(x){return x.p&&x.s>0&&x.p.TIENEFOTO!=='Sí';});}
+function fotMarcarBtnPintar(){
+var b=$('#fotMarcarTodas');if(!b)return;
+var n=fotSinMarca().length;b.hidden=!esAdministrador();b.disabled=!n;
+b.textContent=n?'Marcar «Tiene foto» ('+n+' fichas)':'Todas las fichas con foto ya están marcadas';
+var e=$('#fotMarcarUna');if(e){var p=fotId&&PI[fotId];e.hidden=!esAdministrador()||!p;
+if(p){var ya=p.TIENEFOTO==='Sí';e.disabled=ya;e.textContent=ya?'Ya marcada «Tiene foto»':'Marcar «Tiene foto»';}}
+}
+async function fotMarcarLista(ids){
+if(!esAdministrador())return;
+ids=ids.filter(function(id){return PI[id]&&PI[id].TIENEFOTO!=='Sí';});
+if(!ids.length){toast('No hay fichas por marcar.');return;}
+ids.forEach(function(id){PI[id].TIENEFOTO='Sí';});
+try{await sPersonas(ids,{marcarANOCALCSucio:false});toast(ids.length+(ids.length===1?' ficha marcada':' fichas marcadas')+' «Tiene foto».');}
+catch(e){ids.forEach(function(id){PI[id].TIENEFOTO='';});toast('No se ha podido marcar: '+(e.message||e),true);}
+Object.keys(FOT_FILTROS).forEach(function(k){var o=$('#fotFiltro option[value="'+k+'"]');if(o)o.textContent=o.getAttribute('data-t')+' ('+fotTodas.filter(FOT_FILTROS[k]).length+')';});
+fotPintar();fotMarcarBtnPintar();
+}
+function fotMarcarTodas(){fotMarcarLista(fotSinMarca().map(function(x){return x.id;}));}
+function fotMarcarUna(){if(fotId)fotMarcarLista([fotId]);}
