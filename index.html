@@ -2616,19 +2616,26 @@ CAMBIOS_CACHE=fusion;return CAMBIOS_CACHE.slice();
 }
 throw new Error('El registro de cambios está siendo modificado por otras personas; vuelve a intentarlo en unos segundos');
 }
-/* Guardado atómico del registro de cambios: descarga el archivo de Drive con su ETag, aplica «transformar» a la lista
-   REMOTA (sin mezclarla con ninguna copia local, para que un registro fundido o anulado no reaparezca) y lo sube con
-   If-Match; si alguien escribió entre medias (412), repite desde la descarga. */
+/* Lectura-modificación-escritura del registro de cambios (v2026.12.15.1). En cada intento descarga la versión actual de
+   Drive, aplica `transformar(lista)` (debe devolver la lista completa nueva y ser repetible) y la sube con If-Match. Si
+   alguien escribió en medio (412), repite desde la versión nueva. A diferencia de guardarCambiosArbolCompleto, no fusiona
+   por id con «gana el más reciente»: lo que se sube es exactamente lo que devuelve `transformar`, así un registro que
+   el Archivero acaba de resolver nunca se reabre y los registros anulados desaparecen. */
 async function actualizarCambiosArbolAtomico(transformar){
 for(var intento=0;intento<8;intento++){
 var f=await obtenerArchivoCambiosDrive();
-if(!f){var inicial=transformar([]);await subirCambiosDriveDatos(inicial,null);CAMBIOS_CACHE=inicial;return CAMBIOS_CACHE.slice();}
+var actual=[],etag=null;
+if(f){
 var rd=await fetch('https://www.googleapis.com/drive/v3/files/'+f.id+'?alt=media',{headers:{Authorization:'Bearer '+driveAccessToken}});
 if(rd.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
 if(!rd.ok)throw new Error('No se pudo descargar cambios-arbol.json');
-var etag=rd.headers.get('ETag')||rd.headers.get('etag')||null;
-var remoto=normalizarArchivoCambios(await rd.json());
-var nueva=transformar((remoto.cambios||[]).slice());
+etag=rd.headers.get('ETag')||rd.headers.get('etag')||null;
+actual=normalizarArchivoCambios(await rd.json()).cambios;
+}
+var nueva=transformar(actual.slice());
+if(!Array.isArray(nueva))throw new Error('Registro de cambios no válido');
+nueva.sort(function(a,b){var x=String(a.fecha||''),y=String(b.fecha||'');return x<y?-1:(x>y?1:0);});
+if(!f){await subirCambiosDriveDatos(nueva,null);CAMBIOS_CACHE=nueva;return CAMBIOS_CACHE.slice();}
 var contenido=JSON.stringify({formato:'Libro de los Ancestros - registro de cambios',version:1,fecha:new Date().toISOString(),cambios:nueva});
 var hdr={Authorization:'Bearer '+driveAccessToken,'Content-Type':'application/json'};
 if(etag)hdr['If-Match']=etag;
