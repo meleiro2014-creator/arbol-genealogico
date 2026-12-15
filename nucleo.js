@@ -3,7 +3,7 @@
    almacén de fotos bajo demanda y constructor del prompt de Gemini (GEM_*).
    Script CLÁSICO (no módulo): todo queda en el ámbito global, igual que cuando estaba en index.html.
    Se carga antes del script principal de index.html. Publicar siempre junto con index.html. */
-var NUCLEO_VERSION='2026.12.13.5';
+var NUCLEO_VERSION='2026.12.15.2';
 var DEFAULT_DRIVE_ROOT_FOLDER_ID='1PHLIt4B755m-r0XzEyAC-EU8h4bjSs_6';
 async function frasesCargarDrive(forzar){
 if(FRASES.cargando)return;
@@ -1182,7 +1182,7 @@ if(err&&err.message!=='sesion_caducada')toast('La foto de la ficha '+id+' NO se 
 var FOTOS_DB_NOMBRE='GenealogiaFotos',FOTOS_ST_BLOB='blobs',FOTOS_ST_META='meta',FOTOS_ST_LISTA='lista';
 var fotosDb=null,fotosDbAbriendo=null,FOTOS_META=null,FOTOS_LISTA=null;
 var fotosUrlCache=new Map(),FOTOS_URL_MAX=300,fotosSubiendo={},fotosTicEnCurso=false,fotosTicTimer=null;
-var FOTOS_LISTA_VIGENCIA_MS=30*60*1000;
+var FOTOS_LISTA_VIGENCIA_MS=10*60*1000;
 function fotosAbrirDb(){
 if(fotosDb)return Promise.resolve(fotosDb);
 if(fotosDbAbriendo)return fotosDbAbriendo;
@@ -1294,6 +1294,76 @@ var nueva={id:'FOTO',fecha:Date.now(),folderId:folderId,total:total,archivos:arc
 await fotosTx([FOTOS_ST_LISTA],'readwrite',function(tx){tx.objectStore(FOTOS_ST_LISTA).put(nueva);});
 FOTOS_LISTA=nueva;
 return nueva;
+}
+/* ===== «Tiene foto» AUTOMÁTICO =====
+   La carpeta FOTO de Drive es la verdad: si existe <ID>.jpg, la ficha tiene foto, la haya subido quien la haya subido
+   y sin que nadie tenga que marcar nada. fotoEnLista(id) lo dice al instante con la lista ya cargada (también
+   cuenta una foto pendiente de subir desde este dispositivo). tieneFotoP y fotoDU la usan además de TIENEFOTO. */
+function fotoEnLista(id){
+if(id==null)return false;
+id=String(id);
+var a=FOTOS_LISTA&&FOTOS_LISTA.archivos?FOTOS_LISTA.archivos[id]:null;
+if(a&&a.s>0)return true;
+var m=FOTOS_META?FOTOS_META[id]:null;
+return !!(m&&m.pendiente&&!m.huerfana);
+}
+/* Pone TIENEFOTO='Sí' en las fichas (de este dispositivo) que tienen archivo en FOTO. Solo añade marcas, nunca las quita.
+   No genera registros de cambios (TIENEFOTO está en CAMBIOS_IGNORAR) y lo hace cualquier perfil. */
+async function fotosMarcarDesdeLista(){
+if(typeof D==='undefined'||!D||!D.length||typeof PI==='undefined'||typeof db==='undefined'||!db)return 0;
+var l=FOTOS_LISTA;if(!l||!l.archivos)return 0;
+var ids=[];
+for(var i=0;i<D.length;i++){var p=D[i];if(!p||p.ID==null)continue;var a=l.archivos[String(p.ID)];
+if(a&&a.s>0&&p.TIENEFOTO!=='Sí'){p.TIENEFOTO='Sí';ids.push(p.ID);}}
+var hechas=0;
+for(var j=0;j<ids.length;j+=500){
+var lote=ids.slice(j,j+500);
+try{await sPersonas(lote,{marcarANOCALCSucio:false});hechas+=lote.length;}
+catch(e){lote.forEach(function(id){var q=PI[id];if(q)q.TIENEFOTO='';});console.warn('Fotos: no se pudo marcar «Tiene foto»:',e&&e.message||e);}
+}
+if(hechas)console.log('Fotos: marcadas «Tiene foto» '+hechas+' fichas según la carpeta FOTO.');
+return hechas;
+}
+/* Cambia en pantalla las iniciales o siluetas (data-sinfoto) de quien ya tiene foto en la lista, sin repintar la página. */
+function fotosAparecenEnPantalla(){
+var n=0;
+try{
+var l=document.querySelectorAll('[data-sinfoto]');
+for(var i=0;i<l.length;i++){
+var el=l[i],id=el.getAttribute('data-sinfoto');
+if(!fotoEnLista(id))continue;
+el.removeAttribute('data-sinfoto');
+el.className=el.className.replace(/\bdib\b/,'').replace(/\s+/g,' ').trim()+' foto';
+var pp=(typeof PI!=='undefined'&&PI)?PI[id]:null;
+el.innerHTML='<img'+fotoImgAttrs(id)+' alt="" loading="lazy">'+(pp&&pp.FOTO_RECON?'<span class="foto-recon" title="Imagen reconstruida: no es una fotografía real"><i class="fa-solid fa-wand-magic-sparkles"></i></span>':'');
+fotosRellenar(el);n++;
+}
+}catch(e){}
+return n;
+}
+/* Tras renovar la lista: marca fichas, cambia avatares y reintenta las fotos que antes salieron vacías. */
+async function fotosAplicarLista(){
+var marcadas=0;
+try{marcadas=await fotosMarcarDesdeLista();}catch(e){}
+var pintadas=fotosAparecenEnPantalla();
+try{fotosReintentarVacias();}catch(e){}
+if(typeof fotosListaActualizada==='function'){try{fotosListaActualizada();}catch(e){}}
+return {marcadas:marcadas,pintadas:pintadas};
+}
+/* Botón «Actualizar fotos»: fuerza la lista de Drive y lo aplica. Devuelve {texto, ok}. */
+var fotosActualizando=false;
+async function fotosActualizarAhora(){
+if(fotosActualizando)return {ok:false,texto:'Ya se está actualizando.'};
+if(!driveRootFolderId||!tokenDriveValido())return {ok:false,texto:'Conecta con Google Drive para ver las fotos nuevas.'};
+fotosActualizando=true;
+try{
+var antes=FOTOS_LISTA&&FOTOS_LISTA.archivos?FOTOS_LISTA.archivos:{};
+var l=await fotosListaDrive(true);
+var ap=await fotosAplicarLista();
+var nuevas=0;Object.keys((l&&l.archivos)||{}).forEach(function(id){if(!antes[id]||antes[id].m!==l.archivos[id].m)nuevas++;});
+return {ok:true,nuevas:nuevas,texto:nuevas?('Fotos actualizadas: '+nuevas+(nuevas===1?' foto nueva o cambiada.':' fotos nuevas o cambiadas.')):'Fotos al día: no hay nada nuevo.'};
+}catch(e){return {ok:false,texto:(e&&e.message==='sesion_caducada')?'Se perdió la sesión de Google. Vuelve a conectar.':'No se han podido actualizar las fotos: '+(e&&e.message||e)};}
+finally{fotosActualizando=false;}
 }
 /* Cruza el almacén con la lista de Drive: qué está al día, qué está anticuado y qué falta en Drive. */
 async function fotosRevisarContraLista(){
@@ -1488,7 +1558,7 @@ if(!p)return '';
 var id=String(p.ID);
 if(FOTOS_DU[id])return FOTOS_DU[id];
 if(p.FOTO)return p.FOTO;
-if(p.TIENEFOTO==='Sí'&&FOTOS_DU_FALTAN){FOTOS_DU_FALTAN[id]=1;return FOTO_PIXEL;}
+if((p.TIENEFOTO==='Sí'||fotoEnLista(id))&&FOTOS_DU_FALTAN){FOTOS_DU_FALTAN[id]=1;return FOTO_PIXEL;}
 return '';
 }
 function fotoComoDataURL(id){
@@ -1525,10 +1595,15 @@ async function fotosTic(forzarLista){
 if(fotosTicEnCurso)return;
 fotosTicEnCurso=true;
 try{
+/* lista guardada en este dispositivo: ya sirve para pintar «Tiene foto» antes de hablar con Drive */
+try{await fotosCargarLista();fotosAparecenEnPantalla();}catch(e0){}
 await fotosMigrarDesdeFOTO();
+var fechaLista=FOTOS_LISTA?FOTOS_LISTA.fecha:0;
 if(driveRootFolderId&&tokenDriveValido()){
 try{await fotosListaDrive(!!forzarLista);}catch(eL){console.warn('Almacén de fotos: no se pudo leer la lista de FOTO:',eL&&eL.message);}
 }
+if(FOTOS_LISTA&&FOTOS_LISTA.fecha!==fechaLista)await fotosAplicarLista();
+else if(FOTOS_LISTA)await fotosMarcarDesdeLista(); /* p. ej. tras cargar un árbol oficial sin marcas */
 await fotosRevisarContraLista();
 var r=await fotosProcesarSalida();
 if(r.subidas)console.log('Almacén de fotos: subidas '+r.subidas+' fotos pendientes.');
@@ -2398,8 +2473,8 @@ function avatarHTML(p,mini,dibujo){
 var al=isAl(p);
 var cls='ra'+(mini?' mini':'')+' ';
 if(tieneFotoP(p))return '<div class="'+cls+'foto '+(al?'al':'de')+'"><img'+fotoImgAttrs(p.ID)+' alt="" loading="lazy">'+(p.FOTO_RECON?'<span class="foto-recon" title="Imagen reconstruida: no es una fotografía real"><i class="fa-solid fa-wand-magic-sparkles"></i></span>':'')+'</div>';
-if(dibujo)return '<div class="'+cls+'dib '+(al?'al':'de')+'">'+avatarDibujoSVG(p)+'</div>';
-return '<div class="'+cls+(al?'al':'de')+'">'+ini(p)+'</div>';
+if(dibujo)return '<div class="'+cls+'dib '+(al?'al':'de')+'" data-sinfoto="'+escAttr(String(p.ID))+'">'+avatarDibujoSVG(p)+'</div>';
+return '<div class="'+cls+(al?'al':'de')+'" data-sinfoto="'+escAttr(String(p.ID))+'">'+ini(p)+'</div>';
 }
 function getYear(p){if(!p)return null;if(p.NACA!==undefined&&p.NACA!==null&&p.NACA!==''){var n=parseInt(p.NACA,10);if(!isNaN(n))return n;}if(p.ANOCALC!==undefined&&p.ANOCALC!==null&&p.ANOCALC!==''){var n3=parseInt(p.ANOCALC,10);if(!isNaN(n3))return n3;}return null;}
 /* ===== MOTOR DE AÑOS ESTIMADOS (ANOCALC) — v2 =====
@@ -2490,7 +2565,7 @@ if(et==='nino')cuerpo='<g transform="translate(50 101) scale(.84) translate(-50 
 var desc=(sexo==='m'?'Mujer':(sexo==='h'?'Hombre':'Persona'))+' sin foto';
 return '<svg class="av-dib" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="'+desc+'"><rect width="100" height="100" fill="#FBF7F0"/>'+cuerpo+'</svg>';
 }
-function tieneFotoP(p){return !!(p&&(p.FOTO||p.TIENEFOTO==='Sí'));}
+function tieneFotoP(p){return !!(p&&(p.FOTO||p.TIENEFOTO==='Sí'||fotoEnLista(p.ID)));}
 /* ===== POSIBLES DUPLICADOS ===== */
 function normTxt(s){return String(s||'').toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replace(/[\u00aa\u00ba]/g,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim();}
 /* ===== MEJORA: búsqueda de personas más flexible en todos los buscadores de
