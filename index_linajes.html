@@ -438,7 +438,7 @@ button,.pill,.retrato,.cel,.dia{touch-action:manipulation;-webkit-tap-highlight-
     <button role="tab" aria-selected="false" data-view="reyes"><i class="fa-solid fa-landmark" aria-hidden="true"></i> <span class="mh">Monarcas y Jefes</span></button>
     <button role="tab" aria-selected="false" data-view="estirpe"><i class="fa-solid fa-timeline" aria-hidden="true"></i> <span class="mh">Estirpe</span></button>
   </nav>
-  <button type="button" class="nav-hist-btn" id="btnAct" title="Actualizar con los cambios hechos en la app" aria-label="Actualizar con los cambios hechos en la app"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i></button>
+  <button type="button" class="nav-hist-btn" id="btnAct" title="Actualizar con los cambios hechos en la app y las fotos nuevas" aria-label="Actualizar con los cambios hechos en la app y las fotos nuevas"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i></button>
 </header>
 <div class="drv-aviso" id="drvAviso" role="status" hidden><span id="drvTxt"></span><button type="button" class="pill" id="drvBtn"><i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i> Conectar con Drive</button></div>
 <div class="act-bar" id="actBar" role="status" aria-live="polite" hidden><span id="actTxt"></span><span class="est-bee" id="actBee"></span></div>
@@ -532,7 +532,32 @@ button,.pill,.retrato,.cel,.dia{touch-action:manipulation;-webkit-tap-highlight-
    es la dataURL antigua (si aún existe) o «id:ID» cuando la ficha tiene foto (TIENEFOTO). Las «id:» se pintan
    con un píxel y se rellenan al aparecer, leyendo el almacén GenealogiaFotos del navegador o, si la app está
    abierta, pidiéndosela a ella (que la baja de Drive si hace falta). */
-function fotoRef(p){if(!p)return '';if(typeof p.FOTO==='string'&&p.FOTO.indexOf('data:image')===0)return p.FOTO;return String(p.TIENEFOTO)==='Sí'&&p.ID!=null?'id:'+p.ID:'';}
+function fotoRef(p){if(!p)return '';if(typeof p.FOTO==='string'&&p.FOTO.indexOf('data:image')===0)return p.FOTO;return (String(p.TIENEFOTO)==='Sí'||lfEnLista(p.ID))&&p.ID!=null?'id:'+p.ID:'';}
+/* «Tiene foto» automático: la carpeta FOTO de Drive manda. LF_LISTA es su lista (la de la app abierta o la guardada en este
+   navegador); si el archivo <ID>.jpg está en ella, la ficha tiene foto aunque nadie haya marcado TIENEFOTO. */
+var LF_LISTA=null;
+function lfEnLista(id){var a=(id!=null&&LF_LISTA&&LF_LISTA.archivos)?LF_LISTA.archivos[String(id)]:null;return !!(a&&a.s>0);}
+/* forzar=false: la lista guardada (rápida). forzar=true: con la app abierta y conectada, la vuelve a pedir a Drive. Nunca falla. */
+function lfCargarLista(forzar){
+  var o=opener_();
+  if(o&&typeof o.fotosCargarLista==='function'){
+    return Promise.resolve().then(function(){
+      if(forzar&&typeof o.fotosListaDrive==='function'){
+        return o.fotosListaDrive(true).then(function(l){
+          if(typeof o.fotosAplicarLista==='function'){try{o.fotosAplicarLista();}catch(e){}}   /* la app también se pone al día */
+          return l;
+        });
+      }
+      return o.fotosCargarLista();
+    }).catch(function(){try{return o.fotosCargarLista();}catch(e){return null;}}).then(function(l){if(l&&l.archivos)LF_LISTA=l;return LF_LISTA;}).catch(function(){return LF_LISTA;});
+  }
+  return lfDb().then(function(db){
+    if(!db||!db.objectStoreNames.contains('lista'))return LF_LISTA;
+    return new Promise(function(res){
+      try{var q=db.transaction('lista','readonly').objectStore('lista').get('FOTO');q.onsuccess=function(){if(q.result&&q.result.archivos)LF_LISTA=q.result;res(LF_LISTA);};q.onerror=function(){res(LF_LISTA);};}catch(e){res(LF_LISTA);}
+    });
+  }).catch(function(){return LF_LISTA;});
+}
 var LF_PIXEL='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',LF_URL={},LF_DB=null,LF_COLA=[],LF_ACTIVAS=0;
 function lfDb(){if(LF_DB)return LF_DB;LF_DB=new Promise(function(res){var r;try{r=indexedDB.open('GenealogiaFotos');}catch(e){res(null);return;}r.onupgradeneeded=function(e){try{e.target.transaction.abort();}catch(x){}};r.onerror=r.onblocked=function(){res(null);};r.onsuccess=function(){var db=r.result;if(!db.objectStoreNames.contains('blobs')){db.close();res(null);return;}res(db);};});return LF_DB;}
 function lfBlobDb(id){return lfDb().then(function(db){if(!db)return null;return new Promise(function(res){try{var q=db.transaction('blobs','readonly').objectStore('blobs').get(String(id));q.onsuccess=function(){res(q.result&&q.result.blob||null);};q.onerror=function(){res(null);};}catch(e){res(null);}});});}
@@ -2431,7 +2456,8 @@ return s;
         setTimeout(function(){if(!REFRESCANDO)bar.hidden=true;},2600);
       },resto);
     }
-    cargarPersonas().then(function(p){
+    Promise.all([cargarPersonas(),lfCargarLista(true)]).then(function(r){
+      var p=r[0];
       if(!p.length&&(PERS.length||Object.keys(REINOS).length)){fin('No se pudo leer la app: se mantienen los datos anteriores.');return;}
       var nR=Object.keys(recoger(p)).length;
       var cargas=terminar(p);
@@ -2471,7 +2497,7 @@ return s;
       return cargarBiografias().catch(function(){}).then(function(){if(avisa&&!REFRESCANDO&&!ESC_BARRA){$('actBee').innerHTML='';$('actBar').hidden=true;}});
     });
   }
-  cargarPersonas().then(arranque).catch(function(){CARGADO=true;PERS=[];REINOS={};render();});
+  Promise.all([cargarPersonas(),lfCargarLista(false)]).then(function(r){return arranque(r[0]);}).catch(function(){CARGADO=true;PERS=[];REINOS={};render();});
   actualizarDrive();
   cargarCacheEscudos();                                   /* escudos guardados en el navegador: listos antes de abrir Reyes */
   setTimeout(function(){pedirEscudos(true);},2500);       /* y Drive los renueva por detrás, sin esperar a entrar en Reyes */
