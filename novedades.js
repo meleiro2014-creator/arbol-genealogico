@@ -2,6 +2,10 @@
    Se carga solo al abrirlo desde index.html (cargarNovedades()). Script clásico, no módulo.
    Publicar siempre junto con index.html. */
 var APP_CHANGELOG = [
+  { version:'2026.12.15.1', fecha:'2026-12-15', cambios:[
+    'Registro de cambios: lo que un Cronista cambia en una misma ficha (ediciones, vínculos, fusiones) se agrupa en un solo registro mientras está pendiente, y un solo «Conforme» lo aplica todo.',
+    'El archivo cambios-arbol.json pesa mucho menos: ya no guarda campos internos de búsqueda.'
+  ]},
   { version:'2026.12.12.22', fecha:'2026-12-12', cambios:[
     'Las estimaciones de años y lugares se recalculan ya solo en Control (Motores).'
   ]},
