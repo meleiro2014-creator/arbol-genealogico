@@ -3,7 +3,7 @@
    en el mismo orden. index.html conserva su copia hasta que se confirme que aquí funciona (fase 9).
    Lo que en el Libro abre otras pantallas (ficha, fichas A | B, repintar el árbol, estadísticas de Inicio) lo define
    index_control.html con su propia versión. Se carga solo al abrir el mosaico. Script clásico, no módulo. */
-var CAMBIOS_VERSION='2026.12.13.3';
+var CAMBIOS_VERSION='2026.12.15.1';
 var DRIVE_BACKUP_FILENAME='backup-arbol.json';
 var BACKUP_HISTORICO_PREFIJO='backup-arbol-';
 var BACKUP_HISTORICO_MAX=5;
@@ -106,6 +106,37 @@ if(rp.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
 if(rp.status===412){await new Promise(function(ok){setTimeout(ok,250+Math.random()*500);});continue;}
 if(!rp.ok)throw new Error('Drive respondió '+rp.status);
 CAMBIOS_CACHE=fusion;return CAMBIOS_CACHE.slice();
+}
+throw new Error('El registro de cambios está siendo modificado por otras personas; vuelve a intentarlo en unos segundos');
+}
+/* Lectura-modificación-escritura del registro de cambios (v2026.12.15.1). En cada intento descarga la versión actual de
+   Drive, aplica `transformar(lista)` (debe devolver la lista completa nueva y ser repetible) y la sube con If-Match. Si
+   alguien escribió en medio (412), repite desde la versión nueva. A diferencia de guardarCambiosArbolCompleto, no fusiona
+   por id con «gana el más reciente»: lo que se sube es exactamente lo que devuelve `transformar`, así un registro que
+   el Archivero acaba de resolver nunca se reabre y los registros anulados desaparecen. */
+async function actualizarCambiosArbolAtomico(transformar){
+for(var intento=0;intento<8;intento++){
+var f=await obtenerArchivoCambiosDrive();
+var actual=[],etag=null;
+if(f){
+var rd=await fetch('https://www.googleapis.com/drive/v3/files/'+f.id+'?alt=media',{headers:{Authorization:'Bearer '+driveAccessToken}});
+if(rd.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+if(!rd.ok)throw new Error('No se pudo descargar cambios-arbol.json');
+etag=rd.headers.get('ETag')||rd.headers.get('etag')||null;
+actual=normalizarArchivoCambios(await rd.json()).cambios;
+}
+var nueva=transformar(actual.slice());
+if(!Array.isArray(nueva))throw new Error('Registro de cambios no válido');
+nueva.sort(function(a,b){var x=String(a.fecha||''),y=String(b.fecha||'');return x<y?-1:(x>y?1:0);});
+if(!f){await subirCambiosDriveDatos(nueva,null);CAMBIOS_CACHE=nueva;return CAMBIOS_CACHE.slice();}
+var contenido=JSON.stringify({formato:'Libro de los Ancestros - registro de cambios',version:1,fecha:new Date().toISOString(),cambios:nueva});
+var hdr={Authorization:'Bearer '+driveAccessToken,'Content-Type':'application/json'};
+if(etag)hdr['If-Match']=etag;
+var rp=await fetch('https://www.googleapis.com/upload/drive/v3/files/'+f.id+'?uploadType=media',{method:'PATCH',headers:hdr,body:contenido});
+if(rp.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+if(rp.status===412){await new Promise(function(ok){setTimeout(ok,250+Math.random()*500);});continue;}
+if(!rp.ok)throw new Error('Drive respondió '+rp.status);
+CAMBIOS_CACHE=nueva;return CAMBIOS_CACHE.slice();
 }
 throw new Error('El registro de cambios está siendo modificado por otras personas; vuelve a intentarlo en unos segundos');
 }

@@ -4,7 +4,7 @@
    Necesita cambios.js (barra de progreso, cuadro de confirmación, registro de cambios): index_control.html carga los dos.
    Lo que en el Libro abre otras pantallas (ficha, panel dividido, búsqueda, estadísticas) lo define index_control.html
    con su propia versión. Se carga solo al abrir el mosaico. Script clásico, no módulo. */
-var GESTOR_VERSION='2026.12.14.2';
+var GESTOR_VERSION='2026.12.15.1';
 /* Gestor de datos: el Archivero ve todas sus categorias; el Cronista solo las dos de
    escritura no homogenea (apellidos y lugares) y, en solo lectura, cónyuges con nombres parecidos; el amigo (o quien no haya conectado) no accede. */
 function puedeUsarGestorDatos(){return esAdministrador()||esColaborador();}
@@ -26,9 +26,56 @@ function clonarPersona(p){if(!p)return null;var o={};Object.keys(p).forEach(func
 function mapaPersonas(arr){var m={};(arr||[]).forEach(function(p){if(p&&p.ID)m[p.ID]=clonarPersona(p);});return m;}
 function valorCambio(v,campo){if(v===null||v===undefined||v==='')return campo==='FOTO'?'sin foto':'(vacío)';if(typeof v==='boolean')return v?'Sí':'No';if(campo==='FOTO'||/^data:image\//i.test(String(v)))return 'foto';var t=String(v).replace(/\s+/g,' ').trim();if(!t)return '(vacío)';return t.length>80?t.slice(0,80)+'…':t;}
 function nombrePersonaSnapshot(p){return p?fn(p).replace(/\s+/g,' ').trim()||('ID '+p.ID):'';}
-function camposDiferentes(a,b){var keys={},r=[];Object.keys(a||{}).forEach(function(k){keys[k]=1;});Object.keys(b||{}).forEach(function(k){keys[k]=1;});Object.keys(keys).forEach(function(k){if(CAMBIOS_IGNORAR.indexOf(k)>=0)return;var va=a?a[k]:undefined,vb=b?b[k]:undefined;if(JSON.stringify(va)!==JSON.stringify(vb))r.push({campo:k,antes:va===undefined?'':va,despues:vb===undefined?'':vb});});return r;}
+function camposDiferentes(a,b){var keys={},r=[];Object.keys(a||{}).forEach(function(k){keys[k]=1;});Object.keys(b||{}).forEach(function(k){keys[k]=1;});Object.keys(keys).forEach(function(k){if(k.charAt(0)==='_'||CAMBIOS_IGNORAR.indexOf(k)>=0)return;var va=a?a[k]:undefined,vb=b?b[k]:undefined;if(JSON.stringify(va)!==JSON.stringify(vb))r.push({campo:k,antes:va===undefined?'':va,despues:vb===undefined?'':vb});});return r;}
 function construirDescripcion(usuario,tipo,p,campos){var nombre=nombrePersonaSnapshot(p)||'persona';var accion={editar:'editó',crear:'creó',eliminar:'eliminó',fusionar:'fusionó',vincular:'modificó vínculos de'}[tipo]||'modificó';if(!campos.length)return usuario+' '+accion+' '+nombre+'.';var partes=campos.slice(0,12).map(function(c){if(c.campo==='FOTO')return (CAMBIOS_LABELS.FOTO||'Fotografía')+': '+(c.despues?(c.antes?'foto cambiada':'foto nueva'):'foto quitada');return (CAMBIOS_LABELS[c.campo]||c.campo)+': '+valorCambio(c.antes,c.campo)+' → «'+valorCambio(c.despues,c.campo)+'»';});if(campos.length>12)partes.push('… y '+(campos.length-12)+' cambio(s) más');return usuario+' '+accion+' '+nombre+' (ID '+p.ID+'): '+partes.join('; ')+'.';}
-async function registrarCambiosDesdeSnapshots(antes,despues,tipo){if(esAdministrador())return 0;var usuario=usuarioActualParaCambios();var esAdmin=esAdministrador();var ahora=new Date().toISOString();var ma=mapaPersonas(Array.isArray(antes)?antes:Object.keys(antes||{}).map(function(k){return antes[k];})),mb=mapaPersonas(Array.isArray(despues)?despues:Object.keys(despues||{}).map(function(k){return despues[k];}));var ids={},registros=[];Object.keys(ma).forEach(function(id){ids[id]=1;});Object.keys(mb).forEach(function(id){ids[id]=1;});Object.keys(ids).forEach(function(id){var a=ma[id],b=mb[id],campos=camposDiferentes(a,b);if(!campos.length)return;var persona=b||a;var subtipo=(!a&&b)?'crear':(!b&&a)?'eliminar':tipo;var reg={id:crypto.randomUUID?crypto.randomUUID():('c-'+Date.now()+'-'+Math.random().toString(36).slice(2)),fecha:ahora,usuario:usuario,tipo:subtipo,personaId:id,personaNombre:nombrePersonaSnapshot(persona),campos:campos,descripcion:construirDescripcion(usuario,subtipo,persona,campos),estado:esAdmin?'conforme':CAMBIOS_ESTADO,actualizadoEn:ahora};if(esAdmin){reg.resueltoPor=usuario;reg.resueltoEn=ahora;}registros.push(reg);});if(!registros.length)return 0;try{var actuales=await refrescarCambiosDesdeDrive();await guardarCambiosArbolCompleto(actuales.concat(registros));}catch(err){toast('No se pudo guardar el cambio en Drive: '+err.message,true);return 0;}actualizarContadorCambios();if(document.getElementById('vCam').classList.contains('active'))mostrarCambios('pendientes');return registros.length;}
+/* ===== UNA FICHA, UN REGISTRO (v2026.12.15.1) =====
+   Mientras el registro de un Cronista sobre una ficha siga «pendiente», sus cambios posteriores sobre esa misma ficha
+   (editar, vincular, fusionar, crear, eliminar) se funden en ese registro en vez de crear otro. Un solo «Conforme» los aplica
+   todos. Por campo se conserva el primer «antes» y el último «después»; si un campo vuelve a su valor original, desaparece.
+   Tipo resultante: el más fuerte (eliminar > crear > fusionar > vincular > editar). crear + eliminar se anulan. Si el
+   registro ya está conforme/rechazado, o es un «eliminar», el cambio nuevo va en un registro aparte. Un registro por Cronista. */
+var CAMBIOS_RANGO_TIPO={editar:1,vincular:2,fusionar:3,crear:4,eliminar:5};
+function fundirRegistroPendiente(prev,nuevo,persona){
+  if(!prev||prev.estado!=='pendiente'||prev.usuario!==nuevo.usuario||String(prev.personaId)!==String(nuevo.personaId))return {modo:'aparte'};
+  if(prev.tipo==='eliminar')return {modo:'aparte'};
+  if(prev.tipo==='crear'&&nuevo.tipo==='eliminar')return {modo:'anular'};
+  var orden=[],mapa={};
+  (prev.campos||[]).concat(nuevo.campos||[]).forEach(function(k){
+    if(!k||!k.campo)return;
+    var m=mapa[k.campo];
+    if(!m){mapa[k.campo]={campo:k.campo,antes:k.antes,despues:k.despues};orden.push(k.campo);}
+    else m.despues=k.despues;
+  });
+  var tipo=(CAMBIOS_RANGO_TIPO[nuevo.tipo]||0)>=(CAMBIOS_RANGO_TIPO[prev.tipo]||0)?nuevo.tipo:prev.tipo;
+  var campos=orden.map(function(c){return mapa[c];});
+  if(tipo!=='crear'&&tipo!=='eliminar'){
+    campos=campos.filter(function(k){return JSON.stringify(k.antes)!==JSON.stringify(k.despues);});
+    if(!campos.length)return {modo:'anular'};
+  }
+  var reg={};Object.keys(prev).forEach(function(k){reg[k]=prev[k];});
+  delete reg.error;delete reg.errorEn;
+  reg.tipo=tipo;reg.campos=campos;
+  reg.fechaInicio=prev.fechaInicio||prev.fecha;
+  reg.fecha=nuevo.fecha;reg.actualizadoEn=nuevo.actualizadoEn;
+  reg.personaNombre=nuevo.personaNombre||prev.personaNombre;
+  reg.descripcion=construirDescripcion(nuevo.usuario,tipo,persona,campos);
+  return {modo:'fundir',reg:reg};
+}
+function unirRegistrosNuevos(actuales,registros,personas){
+  var lista=(actuales||[]).slice();
+  (registros||[]).forEach(function(nuevo){
+    var idx=-1,i;
+    for(i=lista.length-1;i>=0;i--){var c=lista[i];if(c&&c.estado==='pendiente'&&c.usuario===nuevo.usuario&&String(c.personaId)===String(nuevo.personaId)){idx=i;break;}}
+    if(idx<0){lista.push(nuevo);return;}
+    var r=fundirRegistroPendiente(lista[idx],nuevo,(personas||{})[nuevo.personaId]);
+    if(r.modo==='aparte')lista.push(nuevo);
+    else if(r.modo==='anular')lista.splice(idx,1);
+    else lista[idx]=r.reg;
+  });
+  return lista;
+}
+
+async function registrarCambiosDesdeSnapshots(antes,despues,tipo){if(esAdministrador())return 0;var usuario=usuarioActualParaCambios();var esAdmin=esAdministrador();var ahora=new Date().toISOString();var ma=mapaPersonas(Array.isArray(antes)?antes:Object.keys(antes||{}).map(function(k){return antes[k];})),mb=mapaPersonas(Array.isArray(despues)?despues:Object.keys(despues||{}).map(function(k){return despues[k];}));var ids={},registros=[],personasReg={};Object.keys(ma).forEach(function(id){ids[id]=1;});Object.keys(mb).forEach(function(id){ids[id]=1;});Object.keys(ids).forEach(function(id){var a=ma[id],b=mb[id],campos=camposDiferentes(a,b);if(!campos.length)return;var persona=b||a;var subtipo=(!a&&b)?'crear':(!b&&a)?'eliminar':tipo;var reg={id:crypto.randomUUID?crypto.randomUUID():('c-'+Date.now()+'-'+Math.random().toString(36).slice(2)),fecha:ahora,usuario:usuario,tipo:subtipo,personaId:id,personaNombre:nombrePersonaSnapshot(persona),campos:campos,descripcion:construirDescripcion(usuario,subtipo,persona,campos),estado:esAdmin?'conforme':CAMBIOS_ESTADO,actualizadoEn:ahora};if(esAdmin){reg.resueltoPor=usuario;reg.resueltoEn=ahora;}registros.push(reg);personasReg[id]=persona;});if(!registros.length)return 0;try{if(typeof actualizarCambiosArbolAtomico==='function'){await actualizarCambiosArbolAtomico(function(actuales){return unirRegistrosNuevos(actuales,registros,personasReg);});}else{var actuales=await refrescarCambiosDesdeDrive();await guardarCambiosArbolCompleto(actuales.concat(registros));}}catch(err){toast('No se pudo guardar el cambio en Drive: '+err.message,true);return 0;}actualizarContadorCambios();if(document.getElementById('vCam').classList.contains('active'))mostrarCambios('pendientes');return registros.length;}
 /* ===== ETIQUETAS/NOTAS POR PERSONA ===== Se guardan en el campo ETIQUETAS como texto
 separado por "|" (evita conflictos con comas en nombres de etiqueta). */
 /* etiquetasArray: movida a nucleo.js en el paso 7j */
