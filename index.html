@@ -2616,7 +2616,78 @@ CAMBIOS_CACHE=fusion;return CAMBIOS_CACHE.slice();
 }
 throw new Error('El registro de cambios está siendo modificado por otras personas; vuelve a intentarlo en unos segundos');
 }
-async function registrarCambiosDesdeSnapshots(antes,despues,tipo){if(esAdministrador())return 0;var usuario=usuarioActualParaCambios();var esAdmin=esAdministrador();var ahora=new Date().toISOString();var ma=mapaPersonas(Array.isArray(antes)?antes:Object.keys(antes||{}).map(function(k){return antes[k];})),mb=mapaPersonas(Array.isArray(despues)?despues:Object.keys(despues||{}).map(function(k){return despues[k];}));var ids={},registros=[];Object.keys(ma).forEach(function(id){ids[id]=1;});Object.keys(mb).forEach(function(id){ids[id]=1;});Object.keys(ids).forEach(function(id){var a=ma[id],b=mb[id],campos=camposDiferentes(a,b);if(!campos.length)return;var persona=b||a;var subtipo=(!a&&b)?'crear':(!b&&a)?'eliminar':tipo;var reg={id:crypto.randomUUID?crypto.randomUUID():('c-'+Date.now()+'-'+Math.random().toString(36).slice(2)),fecha:ahora,usuario:usuario,tipo:subtipo,personaId:id,personaNombre:nombrePersonaSnapshot(persona),campos:campos,descripcion:construirDescripcion(usuario,subtipo,persona,campos),estado:esAdmin?'conforme':CAMBIOS_ESTADO,actualizadoEn:ahora};if(esAdmin){reg.resueltoPor=usuario;reg.resueltoEn=ahora;}registros.push(reg);});if(!registros.length)return 0;try{var actuales=await refrescarCambiosDesdeDrive();await guardarCambiosArbolCompleto(actuales.concat(registros));}catch(err){toast('No se pudo guardar el cambio en Drive: '+err.message,true);return 0;}actualizarContadorCambios();return registros.length;}
+/* Guardado atómico del registro de cambios: descarga el archivo de Drive con su ETag, aplica «transformar» a la lista
+   REMOTA (sin mezclarla con ninguna copia local, para que un registro fundido o anulado no reaparezca) y lo sube con
+   If-Match; si alguien escribió entre medias (412), repite desde la descarga. */
+async function actualizarCambiosArbolAtomico(transformar){
+for(var intento=0;intento<8;intento++){
+var f=await obtenerArchivoCambiosDrive();
+if(!f){var inicial=transformar([]);await subirCambiosDriveDatos(inicial,null);CAMBIOS_CACHE=inicial;return CAMBIOS_CACHE.slice();}
+var rd=await fetch('https://www.googleapis.com/drive/v3/files/'+f.id+'?alt=media',{headers:{Authorization:'Bearer '+driveAccessToken}});
+if(rd.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+if(!rd.ok)throw new Error('No se pudo descargar cambios-arbol.json');
+var etag=rd.headers.get('ETag')||rd.headers.get('etag')||null;
+var remoto=normalizarArchivoCambios(await rd.json());
+var nueva=transformar((remoto.cambios||[]).slice());
+var contenido=JSON.stringify({formato:'Libro de los Ancestros - registro de cambios',version:1,fecha:new Date().toISOString(),cambios:nueva});
+var hdr={Authorization:'Bearer '+driveAccessToken,'Content-Type':'application/json'};
+if(etag)hdr['If-Match']=etag;
+var rp=await fetch('https://www.googleapis.com/upload/drive/v3/files/'+f.id+'?uploadType=media',{method:'PATCH',headers:hdr,body:contenido});
+if(rp.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+if(rp.status===412){await new Promise(function(ok){setTimeout(ok,250+Math.random()*500);});continue;}
+if(!rp.ok)throw new Error('Drive respondió '+rp.status);
+CAMBIOS_CACHE=nueva;return CAMBIOS_CACHE.slice();
+}
+throw new Error('El registro de cambios está siendo modificado por otras personas; vuelve a intentarlo en unos segundos');
+}
+/* ===== UNA FICHA, UN REGISTRO (v2026.12.15.1) =====
+   Mientras el registro de un Cronista sobre una ficha siga «pendiente», sus cambios posteriores sobre esa misma ficha
+   (editar, vincular, fusionar, crear, eliminar) se funden en ese registro en vez de crear otro. Un solo «Conforme» los aplica
+   todos. Por campo se conserva el primer «antes» y el último «después»; si un campo vuelve a su valor original, desaparece.
+   Tipo resultante: el más fuerte (eliminar > crear > fusionar > vincular > editar). crear + eliminar se anulan. Si el
+   registro ya está conforme/rechazado, o es un «eliminar», el cambio nuevo va en un registro aparte. Un registro por Cronista. */
+var CAMBIOS_RANGO_TIPO={editar:1,vincular:2,fusionar:3,crear:4,eliminar:5};
+function fundirRegistroPendiente(prev,nuevo,persona){
+  if(!prev||prev.estado!=='pendiente'||prev.usuario!==nuevo.usuario||String(prev.personaId)!==String(nuevo.personaId))return {modo:'aparte'};
+  if(prev.tipo==='eliminar')return {modo:'aparte'};
+  if(prev.tipo==='crear'&&nuevo.tipo==='eliminar')return {modo:'anular'};
+  var orden=[],mapa={};
+  (prev.campos||[]).concat(nuevo.campos||[]).forEach(function(k){
+    if(!k||!k.campo)return;
+    var m=mapa[k.campo];
+    if(!m){mapa[k.campo]={campo:k.campo,antes:k.antes,despues:k.despues};orden.push(k.campo);}
+    else m.despues=k.despues;
+  });
+  var tipo=(CAMBIOS_RANGO_TIPO[nuevo.tipo]||0)>=(CAMBIOS_RANGO_TIPO[prev.tipo]||0)?nuevo.tipo:prev.tipo;
+  var campos=orden.map(function(c){return mapa[c];});
+  if(tipo!=='crear'&&tipo!=='eliminar'){
+    campos=campos.filter(function(k){return JSON.stringify(k.antes)!==JSON.stringify(k.despues);});
+    if(!campos.length)return {modo:'anular'};
+  }
+  var reg={};Object.keys(prev).forEach(function(k){reg[k]=prev[k];});
+  delete reg.error;delete reg.errorEn;
+  reg.tipo=tipo;reg.campos=campos;
+  reg.fechaInicio=prev.fechaInicio||prev.fecha;
+  reg.fecha=nuevo.fecha;reg.actualizadoEn=nuevo.actualizadoEn;
+  reg.personaNombre=nuevo.personaNombre||prev.personaNombre;
+  reg.descripcion=construirDescripcion(nuevo.usuario,tipo,persona,campos);
+  return {modo:'fundir',reg:reg};
+}
+function unirRegistrosNuevos(actuales,registros,personas){
+  var lista=(actuales||[]).slice();
+  (registros||[]).forEach(function(nuevo){
+    var idx=-1,i;
+    for(i=lista.length-1;i>=0;i--){var c=lista[i];if(c&&c.estado==='pendiente'&&c.usuario===nuevo.usuario&&String(c.personaId)===String(nuevo.personaId)){idx=i;break;}}
+    if(idx<0){lista.push(nuevo);return;}
+    var r=fundirRegistroPendiente(lista[idx],nuevo,(personas||{})[nuevo.personaId]);
+    if(r.modo==='aparte')lista.push(nuevo);
+    else if(r.modo==='anular')lista.splice(idx,1);
+    else lista[idx]=r.reg;
+  });
+  return lista;
+}
+
+async function registrarCambiosDesdeSnapshots(antes,despues,tipo){if(esAdministrador())return 0;var usuario=usuarioActualParaCambios();var esAdmin=esAdministrador();var ahora=new Date().toISOString();var ma=mapaPersonas(Array.isArray(antes)?antes:Object.keys(antes||{}).map(function(k){return antes[k];})),mb=mapaPersonas(Array.isArray(despues)?despues:Object.keys(despues||{}).map(function(k){return despues[k];}));var ids={},registros=[],personasReg={};Object.keys(ma).forEach(function(id){ids[id]=1;});Object.keys(mb).forEach(function(id){ids[id]=1;});Object.keys(ids).forEach(function(id){var a=ma[id],b=mb[id],campos=camposDiferentes(a,b);if(!campos.length)return;var persona=b||a;var subtipo=(!a&&b)?'crear':(!b&&a)?'eliminar':tipo;var reg={id:crypto.randomUUID?crypto.randomUUID():('c-'+Date.now()+'-'+Math.random().toString(36).slice(2)),fecha:ahora,usuario:usuario,tipo:subtipo,personaId:id,personaNombre:nombrePersonaSnapshot(persona),campos:campos,descripcion:construirDescripcion(usuario,subtipo,persona,campos),estado:esAdmin?'conforme':CAMBIOS_ESTADO,actualizadoEn:ahora};if(esAdmin){reg.resueltoPor=usuario;reg.resueltoEn=ahora;}registros.push(reg);personasReg[id]=persona;});if(!registros.length)return 0;try{if(typeof actualizarCambiosArbolAtomico==='function'){await actualizarCambiosArbolAtomico(function(actuales){return unirRegistrosNuevos(actuales,registros,personasReg);});}else{var actuales=await refrescarCambiosDesdeDrive();await guardarCambiosArbolCompleto(actuales.concat(registros));}}catch(err){toast('No se pudo guardar el cambio en Drive: '+err.message,true);return 0;}actualizarContadorCambios();return registros.length;}
 /* actualizarContadorCambios: pasa a nucleo.js (paso 5c) */
 function formatoFechaCambio(f){try{return new Date(f).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'short'});}catch(e){return f||'';}}
 function verPersonaCambio(id){if(!PI[id]){toast('La persona ya no existe en esta base de datos',true);return;}if(!puedeVerPersona(id)){toast('No tienes acceso a esa ficha',true);return;}cid=id;editSec={};sv('fic');}
