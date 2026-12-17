@@ -4,7 +4,7 @@
    Necesita cambios.js (barra de progreso, cuadro de confirmación, registro de cambios): index_control.html carga los dos.
    Lo que en el Libro abre otras pantallas (ficha, panel dividido, búsqueda, estadísticas) lo define index_control.html
    con su propia versión. Se carga solo al abrir el mosaico. Script clásico, no módulo. */
-var GESTOR_VERSION='2026.12.15.1';
+var GESTOR_VERSION='2026.12.17.1';
 /* Gestor de datos: el Archivero ve todas sus categorias; el Cronista solo las dos de
    escritura no homogenea (apellidos y lugares) y, en solo lectura, cónyuges con nombres parecidos; el amigo (o quien no haya conectado) no accede. */
 function puedeUsarGestorDatos(){return esAdministrador()||esColaborador();}
@@ -2199,6 +2199,118 @@ out.push(apeCapPalabra(r));
 }
 return{texto:ok?out.join(' '):'',completo:ok&&out.length>0};
 }
+/* ===== Apellido escrito DENTRO del campo Nombre (nacidos desde 1800, año real o calculado) =====
+   Se compara el final del Nombre con los apellidos de la familia (padre, madre, hermanos e hijos). Sin familia que lo
+   confirme, solo se propone (evidencia baja) si la última palabra es mucho más apellido que nombre en el árbol. */
+var APE_ETQ_EN_NOMBRE='Apellido escrito dentro del nombre';
+function gesDetectarApellidoEnNombre(){
+var out=[],MIN=GES_CFG.APE_VACIO_ANIO_MIN,porPadre={},porMadre={},hijos={},nApe={},nNom={};
+function limpio(v){return String(v==null?'':v).replace(/\s+/g,' ').trim();}
+D.forEach(function(x){
+if(x.PADRE){(porPadre[x.PADRE]=porPadre[x.PADRE]||[]).push(x);(hijos[x.PADRE]=hijos[x.PADRE]||[]).push(x);}
+if(x.MADRE){(porMadre[x.MADRE]=porMadre[x.MADRE]||[]).push(x);(hijos[x.MADRE]=hijos[x.MADRE]||[]).push(x);}
+var a=normTxt(limpio(x.APELLIDO1));if(a)nApe[a]=(nApe[a]||0)+1;
+var t=normTxt(limpio(x.NOMBRE)).split(' ')[0];if(t)nNom[t]=(nNom[t]||0)+1;
+});
+function primero(lista){for(var i=0;i<lista.length;i++){var v=limpio(lista[i]);if(v&&!apeEscritura(v))return v;}return '';}
+/* Si el nombre termina en el apellido (y queda algo delante) devuelve el nombre sin él; si no, null. */
+function quitar(nombre,ape){
+if(!ape)return null;
+var t=nombre.split(' '),n=ape.split(' ').length;
+if(t.length<=n||normTxt(t.slice(-n).join(' '))!==normTxt(ape))return null;
+return t.slice(0,-n).join(' ');
+}
+D.forEach(function(p){
+var y=getYearDesdeSnapshot(p);
+if(y===null||y<MIN)return;
+var nom=limpio(p.NOMBRE),a1=limpio(p.APELLIDO1),a2=limpio(p.APELLIDO2);
+if(nom.indexOf(' ')<0)return;
+var f=p.PADRE?PI[p.PADRE]:null,m=p.MADRE?PI[p.MADRE]:null;
+if(apeAntiguoORealeza(p,f)||apeContextoPais(p,f,APE_PAISES_LUSOS))return;
+var mios=hijos[p.ID]||[],delHijo=p.SEXO==='Mujer'?'APELLIDO2':'APELLIDO1';
+var ap=primero([f&&f.APELLIDO1].concat((porPadre[p.PADRE]||[]).map(function(x){return x.APELLIDO1;}),mios.map(function(x){return x[delHijo];})));
+var am=primero([m&&m.APELLIDO1].concat((porMadre[p.MADRE]||[]).map(function(x){return x.APELLIDO2;})));
+var res=null,nivel='alta',r,r2;
+if(a1){
+r=quitar(nom,a1);
+if(r!==null)res={n:r,a1:a1,a2:a2};
+}else{
+if(!a2&&am&&(r=quitar(nom,am))!==null&&(r2=quitar(r,ap))!==null)res={n:r2,a1:ap,a2:am};
+else if((r=quitar(nom,ap))!==null)res={n:r,a1:ap,a2:a2};
+else if(!a2&&(r=quitar(nom,am))!==null&&ap)res={n:r,a1:ap,a2:am};
+else{
+var ult=nom.split(' ').pop(),u=normTxt(ult);
+if(ult.length>2&&(nApe[u]||0)>=10&&(nApe[u]||0)>5*(nNom[u]||0)){r=quitar(nom,ult);if(r!==null&&!/ (de|del|la|los|las|y)$/i.test(r)){res={n:r,a1:ult,a2:a2};nivel='baja';}}
+}
+}
+if(!res)return;
+var clave=apcClaveIgn(p)+'|ennombre|'+normTxt(nom);
+if(APC_IGNORADOS[clave])return;
+function ver(n,x,z){return 'Nombre «'+esc(n)+'» · 1.er apellido «'+esc(x||'—')+'» · 2.º «'+esc(z||'—')+'»';}
+var aplicar=(function(pp,v,antes){return function(){
+if(limpio(pp.NOMBRE)!==antes)return false;
+pp.NOMBRE=v.n;pp.APELLIDO1=v.a1;pp.APELLIDO2=v.a2;return true;
+};})(p,res,nom);
+out.push({icono:'fa-signature',etiqueta:APE_ETQ_EN_NOMBRE,clave:clave,pid:p.ID,nivel:nivel,
+mensaje:'<b>'+esc(fn(p))+'</b> (n. '+esc(String(y))+', ID '+esc(String(p.ID))+') · evidencia '+nivel+'<br>Ahora: '+ver(nom,a1,a2)+'<br>Quedaría: <b>'+ver(res.n,res.a1,res.a2)+'</b>',
+verId:p.ID,verId2:f?f.ID:(m?m.ID:''),ver2:f?'Ver padre':'Ver madre',
+aplicar:aplicar,
+acciones:[{etiqueta:'Corregir',aplicar:aplicar},{etiqueta:'No es un error',ignorarClave:clave}]});
+});
+return out;
+}
+/* ===== Selección por tandas en las categorías de apellidos ===== */
+var GES_MARCA={};
+function gesMarcaCat(catId){return gesCatPorId(catId);}
+function gesMarcaBarraHtml(c){
+var n=c.items.filter(function(it){return it.clave&&GES_MARCA[it.clave];}).length;
+function b(txt,accion,extra){return '<button class="ef-btn'+(extra?'':' ghost')+'" onclick="'+accion+'">'+txt+'</button>';}
+return '<div class="ges-lug-barra" id="gesMarcaBarra_'+c.id+'"><div class="ges-lug-cuenta"><b data-marca-n>'+n+'</b> elegido(s) de '+c.items.length+'</div>'+
+b('<i class="fa-solid fa-check-double"></i> Aplicar selección','gesMarcaAplicar(\''+c.id+'\')',true)+
+b('Marcar esta página','gesMarcaPagina(\''+c.id+'\')')+
+b('Quitar selección','gesMarcaLimpiar(\''+c.id+'\')')+'</div>';
+}
+function gesMarcaElegir(chk,catId,idx){
+var c=gesMarcaCat(catId);if(!c||!c.items[idx])return;
+if(chk.checked)GES_MARCA[c.items[idx].clave]=true;else delete GES_MARCA[c.items[idx].clave];
+var el=document.querySelector('#gesMarcaBarra_'+catId+' [data-marca-n]');
+if(el)el.textContent=c.items.filter(function(it){return GES_MARCA[it.clave];}).length;
+}
+function gesMarcaRepintar(){var y=gesScrollY();gesRender();gesScrollTo(y);}
+function gesMarcaPagina(catId){
+var c=gesMarcaCat(catId);if(!c)return;
+var d=gesDesde(c.id,c.items.length);
+c.items.slice(d,d+gesTam(c.id)).forEach(function(it){if(it.clave)GES_MARCA[it.clave]=true;});
+gesMarcaRepintar();
+}
+function gesMarcaLimpiar(catId){
+var c=gesMarcaCat(catId);if(!c)return;
+c.items.forEach(function(it){delete GES_MARCA[it.clave];});
+gesMarcaRepintar();
+}
+async function gesMarcaAplicar(catId){
+if(gesBloqueadoColab(catId))return;
+if(!(await exigirIdentidadGoogle()))return;
+var c=gesMarcaCat(catId);if(!c)return;
+var sel=c.items.filter(function(it){return GES_MARCA[it.clave]&&PI[it.pid]&&typeof it.aplicar==='function';});
+if(!sel.length){toast('No hay ningún caso elegido',true);return;}
+if(!(await confirmarApp('Se aplicarán '+sel.length+' caso(s) elegidos de «'+c.titulo+'».',{titulo:'Aplicar selección',textoAceptar:'Aplicar'})))return;
+mostrarProgresoAccion('Aplicando '+sel.length+' caso(s)...');
+try{
+await cederPantalla();
+var ids=[],visto={};
+sel.forEach(function(it){if(!visto[it.pid]){visto[it.pid]=1;ids.push(it.pid);}});
+var antes=ids.map(function(id){return clonarPersona(PI[id]);});
+var n=0;sel.forEach(function(it){if(it.aplicar())n++;delete GES_MARCA[it.clave];});
+bIdx(D);
+await sPersonas(ids);
+rStats();
+toast(n+' corrección(es) aplicada(s)');
+try{await registrarCambiosDesdeSnapshots(antes,ids.map(function(id){return PI[id];}),'editar');}catch(errReg){}
+rGesLigero();
+}catch(err){toast('No se pudo guardar: '+err.message,true);}
+finally{ocultarProgresoAccion();}
+}
 /* ===== Apellidos VACIOS deducibles de padre, madre o hijos =====
    Personas nacidas desde 1800 (año real o calculado). Regla del orden español de apellidos:
    Primer apellido del padre = Primer apellido del hijo; Primer apellido de la madre = Segundo apellido del hijo.
@@ -2212,6 +2324,7 @@ var out=[],MIN=GES_CFG.APE_VACIO_ANIO_MIN,ETQ='Apellido vacío deducible de padr
 var NO_VALE={'sd':1,'s d':1,'ns nc':1,'desconocido':1,'desconocida':1,'desconocidos':1,'sin dato':1,'sin datos':1,'no consta':1,'sin apellido':1};
 function limpio(v){return String(v==null?'':v).replace(/\s+/g,' ').trim();}
 function valido(v){var t=limpio(v);return t.length>=2&&/[A-Za-zÀ-ÿ]/.test(t)&&!NO_VALE[normTxt(t)]&&!apeEscritura(t);}
+function enNombre(pp,v){return (' '+normTxt(limpio(pp.NOMBRE))).slice(-(normTxt(v).length+1))===' '+normTxt(v);}
 function rellenar(pp,campo,val){return function(){if(limpio(pp[campo]))return false;pp[campo]=val;return true;};}
 var haciaPadres={};
 function anotarPadre(obj,campo,rel,txt,hijo){
@@ -2238,9 +2351,9 @@ var deF=fOk&&!a1&&valido(f.APELLIDO1),deM=mOk&&!a2&&valido(m.APELLIDO1)&&(valido
 [[deF,'APELLIDO1',f,'padre'],[deM,'APELLIDO2',m,'madre']].forEach(function(c){
 if(!c[0])return;
 var campo=c[1],prog=c[2],rel=c[3],val=limpio(prog.APELLIDO1),clave=apcClaveIgn(p)+'|vacio|'+campo;
-if(APC_IGNORADOS[clave])return;
+if(APC_IGNORADOS[clave]||enNombre(p,val))return;
 var ap=rellenar(p,campo,val);
-out.push({icono:'fa-people-roof',etiqueta:ETQ,
+out.push({icono:'fa-people-roof',etiqueta:ETQ,clave:clave,pid:p.ID,
 mensaje:'<b>'+esc(fn(p))+'</b> (n. '+esc(String(y))+') no tiene '+etiquetaCampoApellido(campo).toLowerCase()+', y su '+rel+' <b>'+esc(fn(prog))+'</b> tiene «'+esc(val)+'» como primer apellido: se propone «'+esc(val)+'» en el '+etiquetaCampoApellido(campo).toLowerCase()+' de la persona.',
 verId:p.ID,verId2:prog.ID,ver2:'Ver '+rel,
 aplicar:ap,
@@ -2252,10 +2365,10 @@ var e=haciaPadres[k],vs=Object.keys(e.vals);
 if(vs.length!==1)return; /* los hijos no coinciden entre sí: no se propone nada */
 var f=e.vals[vs[0]],txt=Object.keys(f).sort(function(a,b){return f[b]-f[a];})[0];
 var clave=apcClaveIgn(e.obj)+'|vacio|'+e.campo;
-if(APC_IGNORADOS[clave])return;
+if(APC_IGNORADOS[clave]||enNombre(e.obj,txt))return;
 var hijo=e.hijos[0],n=e.hijos.length,campoHijo=(e.rel==='padre'?'primer':'segundo')+' apellido';
 var ap=rellenar(e.obj,e.campo,txt);
-out.push({icono:'fa-people-roof',etiqueta:ETQ,
+out.push({icono:'fa-people-roof',etiqueta:ETQ,clave:clave,pid:e.obj.ID,
 mensaje:'<b>'+esc(fn(e.obj))+'</b> no tiene '+etiquetaCampoApellido(e.campo).toLowerCase()+' y su hijo/a <b>'+esc(fn(hijo))+'</b> (n. '+esc(String(getYearDesdeSnapshot(hijo)))+') tiene «'+esc(txt)+'» como '+campoHijo+(n>1?' (y coinciden otros '+(n-1)+' hijo(s) más)':'')+': se propone «'+esc(txt)+'» como primer apellido del '+e.rel+'.',
 verId:e.obj.ID,verId2:hijo.ID,ver2:'Ver hijo/a',
 aplicar:ap,
@@ -2480,6 +2593,7 @@ if(p.PADRE&&PI[p.PADRE])compararConProgenitor('APELLIDO1',PI[p.PADRE],'APELLIDO1
 if(p.MADRE&&PI[p.MADRE])compararConProgenitor('APELLIDO2',PI[p.MADRE],'APELLIDO1','madre','Apellido 2 ≠ madre');
 });
 /* apellidos vacíos que se deducen de padre, madre o hijos (nacidos desde 1800) */
+try{problemas=problemas.concat(gesDetectarApellidoEnNombre());}catch(eNom){console.warn('Apellido en el nombre:',eNom);}
 try{problemas=problemas.concat(gesDetectarApellidosVacios());}catch(eVac){console.warn('Apellidos vacíos:',eVac);}
 return problemas;
 }
@@ -3249,6 +3363,7 @@ accionMasiva:refRotas.length?{etiqueta:'Desvincular todos los IDs inexistentes (
 §4.1 (más abajo), pero con su propio detector (detectarDiscrepanciasApellidos) y su propio
 grupo/fuente ('apellidos') para no mezclarse con las inconsistencias de fechas/vínculos. */
 var apeMetaPorEtq={
+'Apellido escrito dentro del nombre':{sev:'revision',icono:'fa-signature',desc:'Personas nacidas desde 1800 (año real o calculado) con un apellido metido en el campo Nombre. Marca las que quieras corregir y pulsa «Aplicar selección». Revisa con más cuidado las de evidencia baja: ningún familiar confirma el apellido. Conviene resolver esta categoría antes que la de apellidos vacíos.'},
 'Nombre o apellido con formato irregular':{sev:'info',icono:'fa-eraser'},
 'Nombre o apellido todo en mayúsculas o en minúsculas':{sev:'info',icono:'fa-text-height'},
 'Valor de relleno en vez de un dato real':{sev:'info',icono:'fa-ban'},
@@ -3283,9 +3398,9 @@ cats.push({
 id:'ape_'+gesSlug(etq),fuente:'apellidos',grupo:'apellidos',
 titulo:etq,icono:lista[0].icono||meta.icono,severidad:meta.sev,
 descripcion:meta.desc||(todasAplicables?'Corrección de formato segura y reversible: revisa antes de aplicar en masa.':'Se muestra como sugerencia para que decidas tú: nada se corrige sin tu confirmación.'),
-items:lista.map(function(pr){return{verId:pr.verId,verId2:pr.verId2,ver2:pr.ver2,dualAB:pr.dualAB,mensaje:pr.mensaje,icono:pr.icono,aplicar:pr.aplicar||pr.masiva,acciones:pr.acciones};}),
+items:lista.map(function(pr){return{clave:pr.clave,pid:pr.pid,verId:pr.verId,verId2:pr.verId2,ver2:pr.ver2,dualAB:pr.dualAB,mensaje:pr.mensaje,icono:pr.icono,aplicar:pr.aplicar||pr.masiva,acciones:pr.acciones};}),
 loteMasiva:(etq==='Primer apellido compuesto, sin segundo y padre sin compuesto'||etq==='Padre + madre juntos en el primer apellido')?100:0,
-accionMasiva:todasAplicables?{etiqueta:'Solucionar todas ('+lista.length+')'}:(lista.some(function(x){return typeof x.masiva==='function';})?{etiqueta:((etq==='Primer apellido compuesto, sin segundo y padre sin compuesto'||etq==='Padre + madre juntos en el primer apellido')?'Separar en Primer y Segundo apellido, de 100 en 100 ('+lista.filter(function(x){return typeof x.masiva==='function';}).length+')':'Transcribir todas al alfabeto latino ('+lista.filter(function(x){return typeof x.masiva==='function';}).length+')')}:null)
+accionMasiva:lista[0].clave?null:todasAplicables?{etiqueta:'Solucionar todas ('+lista.length+')'}:(lista.some(function(x){return typeof x.masiva==='function';})?{etiqueta:((etq==='Primer apellido compuesto, sin segundo y padre sin compuesto'||etq==='Padre + madre juntos en el primer apellido')?'Separar en Primer y Segundo apellido, de 100 en 100 ('+lista.filter(function(x){return typeof x.masiva==='function';}).length+')':'Transcribir todas al alfabeto latino ('+lista.filter(function(x){return typeof x.masiva==='function';}).length+')')}:null)
 });
 });
 /* §4.0c Apellidos mal partidos entre Primer y Segundo apellido (ver apcDetectar) */
@@ -4437,7 +4552,8 @@ function gesRenderItemInc(c,it,idx){
 var btnSolucionar=(typeof it.aplicar==='function')?('<button class="ef-btn" style="padding:4px 10px;font-size:11px" onclick="gesAplicarItem(\''+c.id+'\','+idx+')"><i class="fa-solid fa-wand-magic-sparkles"></i> Solucionar</button>'):'';
 if(it.acciones&&it.acciones.length){btnSolucionar=it.acciones.map(function(a,iAcc){return '<button class="ef-btn" style="padding:4px 10px;font-size:11px" onclick="gesAplicarItem(\''+c.id+'\','+idx+','+iAcc+')"><i class="fa-solid fa-wand-magic-sparkles"></i> '+esc(a.etiqueta)+'</button>';}).join('');}
 var tagCalc=typeof it.calculado==='boolean'?(it.calculado?'<span class="inc-tag anocalc-tag" style="margin-right:6px"><i class="fa-solid fa-calculator"></i> CALCULADO</span>':'<span class="inc-tag" style="margin-right:6px;color:var(--muted)"><i class="fa-solid fa-pen"></i> INGRESADO</span>'):'';
-return '<div class="inc-row"><div class="inc-icon"><i class="fa-solid '+(it.icono||'fa-triangle-exclamation')+'"></i></div>'+
+var marca=it.clave?'<input type="checkbox" style="width:18px;height:18px;margin-right:8px;flex-shrink:0" aria-label="Elegir este caso"'+(GES_MARCA[it.clave]?' checked':'')+' onchange="gesMarcaElegir(this,\''+c.id+'\','+idx+')">':'';
+return '<div class="inc-row">'+marca+'<div class="inc-icon"><i class="fa-solid '+(it.icono||'fa-triangle-exclamation')+'"></i></div>'+
 '<div class="inc-msg">'+tagCalc+it.mensaje+
 '<div class="inc-actions">'+btnSolucionar+
 (it.dualAB&&it.verId2?'<button class="ef-btn ghost" style="padding:4px 10px;font-size:11px" title="Abrir las dos fichas una al lado de la otra: A = la persona, B = su padre" onclick="abrirDual(\''+safeId(it.verId)+'\',\''+safeId(it.verId2)+'\')"><i class="fa-solid fa-table-columns"></i> Fichas A | B</button>':'')+
@@ -5257,7 +5373,7 @@ var tam=gesTam(c.id);
 var desde=gesDesde(c.id,total);
 var vistos=c.items.slice(desde,desde+tam);
 var nav=gesNavHtml(c,desde,tam,total);
-var h=gesFusBarraHtml(c)+(c.fuente==='ffalso'?gesFfBarraHtml(c):'')+(c.fuente==='borrar'?gesBorrarBarraHtml(c):'')+(c.fuente==='sin_enlazar'?gesSinEnlazarBarraHtml(c):'')+(c.fuente==='lugares'?gesLugBarraHtml():(c.fuente==='apellidos_var'?gesApeBarraHtml():(c.fuente==='errata_prog'?gesErrBarraHtml():(c.fuente==='ape_part'?gesApcBarraHtml('part'):(c.fuente==='ape_junt'?gesApcBarraHtml('junt'):'')))))+nav+'<ul class="ges-items" style="list-style:none;padding:0;margin:6px 0 0">';
+var h=(c.items[0]&&c.items[0].clave&&c.fuente==='apellidos'?gesMarcaBarraHtml(c):'')+gesFusBarraHtml(c)+(c.fuente==='ffalso'?gesFfBarraHtml(c):'')+(c.fuente==='borrar'?gesBorrarBarraHtml(c):'')+(c.fuente==='sin_enlazar'?gesSinEnlazarBarraHtml(c):'')+(c.fuente==='lugares'?gesLugBarraHtml():(c.fuente==='apellidos_var'?gesApeBarraHtml():(c.fuente==='errata_prog'?gesErrBarraHtml():(c.fuente==='ape_part'?gesApcBarraHtml('part'):(c.fuente==='ape_junt'?gesApcBarraHtml('junt'):'')))))+nav+'<ul class="ges-items" style="list-style:none;padding:0;margin:6px 0 0">';
 vistos.forEach(function(it,j){
 var i=desde+j; /* indice ABSOLUTO dentro de c.items: los botones Solucionar/Fusionar lo usan */
 h+=gesFusEsTipo(it)?('<li class="ges-fus-item" data-cat="'+c.id+'" data-idx="'+i+'">'+gesFusSelHtml(c,it,i)):'<li>';
