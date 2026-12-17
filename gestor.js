@@ -4,7 +4,7 @@
    Necesita cambios.js (barra de progreso, cuadro de confirmación, registro de cambios): index_control.html carga los dos.
    Lo que en el Libro abre otras pantallas (ficha, panel dividido, búsqueda, estadísticas) lo define index_control.html
    con su propia versión. Se carga solo al abrir el mosaico. Script clásico, no módulo. */
-var GESTOR_VERSION='2026.12.17.1';
+var GESTOR_VERSION='2026.12.17.3';
 /* Gestor de datos: el Archivero ve todas sus categorias; el Cronista solo las dos de
    escritura no homogenea (apellidos y lugares) y, en solo lectura, cónyuges con nombres parecidos; el amigo (o quien no haya conectado) no accede. */
 function puedeUsarGestorDatos(){return esAdministrador()||esColaborador();}
@@ -2230,10 +2230,17 @@ if(apeAntiguoORealeza(p,f)||apeContextoPais(p,f,APE_PAISES_LUSOS))return;
 var mios=hijos[p.ID]||[],delHijo=p.SEXO==='Mujer'?'APELLIDO2':'APELLIDO1';
 var ap=primero([f&&f.APELLIDO1].concat((porPadre[p.PADRE]||[]).map(function(x){return x.APELLIDO1;}),mios.map(function(x){return x[delHijo];})));
 var am=primero([m&&m.APELLIDO1].concat((porMadre[p.MADRE]||[]).map(function(x){return x.APELLIDO2;})));
+if(!f&&normTxt(am)===normTxt(ap))am='';/* sin padre, el apellido de la madre no se repite como segundo */
 var res=null,nivel='alta',r,r2;
+var pad=f?primero([f.APELLIDO1]):'';
 if(a1){
 r=quitar(nom,a1);
 if(r!==null)res={n:r,a1:a1,a2:a2};
+else if(pad&&normTxt(pad)!==normTxt(a1)&&(r=quitar(nom,pad))!==null&&(!a2||normTxt(a2)===normTxt(a1))){
+/* el apellido del padre está en el nombre y el que figura como primero pasa a segundo */
+res={n:r,a1:pad,a2:a1};
+if(normTxt(a1)!==normTxt(am))nivel='baja';
+}
 }else{
 if(!a2&&am&&(r=quitar(nom,am))!==null&&(r2=quitar(r,ap))!==null)res={n:r2,a1:ap,a2:am};
 else if((r=quitar(nom,ap))!==null)res={n:r,a1:ap,a2:a2};
@@ -2345,13 +2352,15 @@ var fOk=!!f&&!apeAntiguoORealeza(p,f)&&!apeContextoPais(p,f,APE_PAISES_LUSOS)&&(
 var mOk=!!m&&!apeAntiguoORealeza(p,m)&&!apeContextoPais(p,m,APE_PAISES_LUSOS)&&!apeContextoPais(p,m,APE_PAISES_ANGLO)&&(!exigeEs||apeContextoEspana(p,m));
 /* del hijo hacia el padre y la madre */
 if(fOk&&!limpio(f.APELLIDO1)&&valido(a1))anotarPadre(f,'APELLIDO1','padre',a1,p);
-if(mOk&&!limpio(m.APELLIDO1)&&valido(a2))anotarPadre(m,'APELLIDO1','madre',a2,p);
+if(mOk&&f&&!limpio(m.APELLIDO1)&&valido(a2))anotarPadre(m,'APELLIDO1','madre',a2,p);
 /* del padre y la madre hacia el hijo */
-var deF=fOk&&!a1&&valido(f.APELLIDO1),deM=mOk&&!a2&&valido(m.APELLIDO1)&&(valido(a1)||deF);
+var deF=fOk&&!a1&&valido(f.APELLIDO1),deM=mOk&&!a2&&(!!f||(!!a1&&normTxt(a1)!==normTxt(m.APELLIDO1)))&&valido(m.APELLIDO1)&&(valido(a1)||deF);
 [[deF,'APELLIDO1',f,'padre'],[deM,'APELLIDO2',m,'madre']].forEach(function(c){
 if(!c[0])return;
 var campo=c[1],prog=c[2],rel=c[3],val=limpio(prog.APELLIDO1),clave=apcClaveIgn(p)+'|vacio|'+campo;
 if(APC_IGNORADOS[clave]||enNombre(p,val))return;
+if(f&&valido(f.APELLIDO1)&&enNombre(p,limpio(f.APELLIDO1)))return;/* primero se corrige el nombre */
+if(campo==='APELLIDO2'&&f&&valido(f.APELLIDO1)&&a1&&normTxt(a1)===normTxt(val)&&normTxt(a1)!==normTxt(f.APELLIDO1))return;/* no repetir el de la madre */
 var ap=rellenar(p,campo,val);
 out.push({icono:'fa-people-roof',etiqueta:ETQ,clave:clave,pid:p.ID,
 mensaje:'<b>'+esc(fn(p))+'</b> (n. '+esc(String(y))+') no tiene '+etiquetaCampoApellido(campo).toLowerCase()+', y su '+rel+' <b>'+esc(fn(prog))+'</b> tiene «'+esc(val)+'» como primer apellido: se propone «'+esc(val)+'» en el '+etiquetaCampoApellido(campo).toLowerCase()+' de la persona.',
