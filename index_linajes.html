@@ -229,6 +229,7 @@ dialog::backdrop{background:rgba(20,12,6,.6)}
 .rec-nodo{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;padding:6px 10px;border:1.5px solid var(--border);border-radius:10px;background:var(--bg);font-size:14px}
 .rec-nodo.ext{border-color:var(--accent);background:var(--card);font-weight:700}
 .rec-nodo i{font-style:normal;font-size:12px;color:var(--muted);font-weight:400}
+.rec-nodo i.est{font-style:italic}
 .rec-nodo.nv{font-style:italic;color:var(--muted)}
 .rec-paso{display:flex;align-items:center;gap:6px;margin:0 0 0 18px;padding:2px 0;font-size:12px;color:var(--muted);font-family:var(--serif);font-style:italic}
 .rec-paso::before{content:'\2193';font-style:normal;font-weight:700;color:var(--accent)}
@@ -1496,7 +1497,7 @@ return s;
      · Etiqueta: primero parentesco político (cónyuge, suegro/a, yerno/nuera, cuñado/a) y, si no, el del antepasado común más cercano.
      · Camino de sangre: se sube por los padres hasta un antepasado común y se baja hasta la otra persona (nada de saltos de «hermano»).
      · Camino por matrimonio: el más corto que cruza al menos un matrimonio. */
-  var REC_MAX_SANGRE=3;
+  var REC_MAX_SANGRE=3,REC_MAX_ALTERNATIVOS=3;
   function recFS(m,f,x){if(x==='M')return m;if(x==='F')return f;if(m.slice(0,-1)===f.slice(0,-1))return m+'/a';return m+'/'+f;}
   var REC_TD=[null,{a:['padre','madre'],d:['hijo','hija']},{a:['abuelo','abuela'],d:['nieto','nieta']},{a:['bisabuelo','bisabuela'],d:['bisnieto','bisnieta']},{a:['tatarabuelo','tatarabuela'],d:['tataranieto','tataranieta']}];
   function recLinea(n,asc,x){if(n>=1&&n<REC_TD.length){var q=asc?REC_TD[n].a:REC_TD[n].d;return recFS(q[0],q[1],x);}return (asc?'ascendiente':'descendiente')+' directo/a ('+n+'ª generación)';}
@@ -1516,7 +1517,14 @@ return s;
     var rem=mayor-menor;
     return recPrimo(menor-1,x)+(rem?' (removido '+rem+(rem===1?' generación)':' generaciones)'):'');
   }
-  function recConys(id){var p=EST_P[id];if(!p)return[];return REC_CONY.map(function(c){return String(p[c]==null?'':p[c]);}).filter(function(q){return q&&EST_P[q];});}
+  var REC_REV=null,REC_REV_SRC=null;
+  function recConys(id){
+    var p=EST_P[id];if(!p)return[];
+    if(REC_REV_SRC!==EST_P){REC_REV={};REC_REV_SRC=EST_P;Object.keys(EST_P).forEach(function(k){var q=EST_P[k];REC_CONY.forEach(function(c){var o=String(q[c]==null?'':q[c]);if(o&&EST_P[o])(REC_REV[o]=REC_REV[o]||[]).push(k);});});}
+    var r=[],v={};
+    REC_CONY.map(function(c){return String(p[c]==null?'':p[c]);}).concat(REC_REV[id]||[]).forEach(function(q){if(q&&q!==id&&EST_P[q]&&!v[q]){v[q]=1;r.push(q);}});
+    return r;
+  }
   function recPadresDe(id){return estPadres(id).filter(Boolean);}
   function recHijosDe(id){var H=estHijos(),v={},r=[];(H[id]||[]).forEach(function(h){var k=String(h.p.ID);if(!v[k]){v[k]=1;r.push(k);}});return r;}
   /* Hermanos: los que tienen los mismos padre y madre registrados */
@@ -1565,34 +1573,57 @@ return s;
     for(i=0;i<nb.length-1;i++)pasos.push({desde:nb[i],hasta:nb[i+1],t:'hijo'});
     return pasos;
   }
-  /* Camino más corto que cruza al menos un matrimonio, con forma «subir/bajar · matrimonio · subir/bajar».
-     Fases: 0 subiendo · 2 bajando · 1 subiendo tras el matrimonio · 3 bajando tras el matrimonio. */
-  function recBuscarMat(a,b){
-    if(a===b)return null;
-    var ant={},cola=[{id:a,ph:0}],i,j,x,k0=a+'|0';ant[k0]=null;
-    function movs(id,ph){
-      var r=[],pa=recPadresDe(id),H=recHijosDe(id),pas=EST_P[id]&&estPadres(id);
-      if(ph===0||ph===1){if(pas&&pas[0])r.push({id:pas[0],t:'padre',ph:ph});if(pas&&pas[1])r.push({id:pas[1],t:'madre',ph:ph});}
-      if(ph===0)H.forEach(function(h){r.push({id:h,t:'hijo',ph:2});});
-      if(ph===2)H.forEach(function(h){r.push({id:h,t:'hijo',ph:2});});
-      if(ph===1)H.forEach(function(h){r.push({id:h,t:'hijo',ph:3});});
-      if(ph===3)H.forEach(function(h){r.push({id:h,t:'hijo',ph:3});});
-      if(ph===0||ph===2)recConys(id).forEach(function(c){r.push({id:c,t:'conyuge',ph:1});});
-      return r;
-    }
-    for(i=0;i<cola.length;i++){
-      x=cola[i];
-      var mv=movs(x.id,x.ph);
-      for(j=0;j<mv.length;j++){
-        var m=mv[j],k=m.id+'|'+m.ph;
-        if(Object.prototype.hasOwnProperty.call(ant,k))continue;
-        ant[k]={k:x.id+'|'+x.ph,d:x.id,t:m.t};
-        if(m.id===b&&(m.ph===1||m.ph===3)){var paso=[],c=k;while(ant[c]){paso.unshift({desde:ant[c].d,hasta:c.split('|')[0],t:ant[c].t});c=ant[c].k;}return paso;}
-        cola.push({id:m.id,ph:m.ph});
+  /* Vecinos en el árbol: padre, madre, hijos, hermanos (mismos padre y madre) y cónyuges */
+  function recVecinos(id){
+    var r=[],pa=estPadres(id);
+    if(pa[0])r.push({id:pa[0],t:'padre'});
+    if(pa[1])r.push({id:pa[1],t:'madre'});
+    recHijosDe(id).forEach(function(h){r.push({id:h,t:'hijo'});});
+    recHermanos(id).forEach(function(h){r.push({id:h,t:'hermano'});});
+    recConys(id).forEach(function(c){r.push({id:c,t:'conyuge'});});
+    return r;
+  }
+  function recRuta(est,k){var pasos=[];while(est[k].p>=0){pasos.unshift({desde:est[est[k].p].id,hasta:est[k].id,t:est[k].t});k=est[k].p;}return pasos;}
+  /* Camino más corto; vetados = personas que no se pueden usar; vetarDirecto = no usar el enlace directo a→b */
+  function recBFS(a,b,vetados,vetarDirecto){
+    if(a===b)return[];
+    vetados=vetados||{};
+    var visit={},est=[{id:a,p:-1,d:0,t:null}],qi,i;visit[a]=true;
+    for(qi=0;qi<est.length;qi++){
+      var e=est[qi];if(e.d>=80)continue;
+      var vec=recVecinos(e.id);
+      for(i=0;i<vec.length;i++){
+        var v=vec[i];
+        if(visit[v.id]||vetados[v.id])continue;
+        if(vetarDirecto&&e.id===a&&v.id===b)continue;
+        visit[v.id]=true;
+        est.push({id:v.id,p:qi,d:e.d+1,t:v.t});
+        if(v.id===b)return recRuta(est,est.length-1);
       }
     }
     return null;
   }
+  /* Camino más corto que pasa por al menos un matrimonio */
+  function recBuscarMat(a,b){
+    if(a===b)return null;
+    var est=[{id:a,f:0,p:-1,d:0,t:null}],visit={},qi,i;visit[a+'|0']=true;
+    for(qi=0;qi<est.length;qi++){
+      var e=est[qi];if(e.d>=80)continue;
+      var vec=recVecinos(e.id);
+      for(i=0;i<vec.length;i++){
+        var v=vec[i],nf=(e.f||v.t==='conyuge')?1:0,k=v.id+'|'+nf;
+        if(visit[k])continue;
+        visit[k]=true;
+        est.push({id:v.id,f:nf,p:qi,d:e.d+1,t:v.t});
+        if(v.id===b&&nf===1)return recRuta(est,est.length-1);
+      }
+    }
+    return null;
+  }
+  function recTieneMat(c){return c.some(function(p){return p.t==='conyuge';});}
+  /* De sangre = solo se sube y luego se baja: sin matrimonios y sin volver a subir tras bajar por un hijo */
+  function recEsSangre(c){var bajo=false,i;for(i=0;i<c.length;i++){if(c[i].t==='conyuge')return false;if(c[i].t==='hijo')bajo=true;else if(bajo&&(c[i].t==='padre'||c[i].t==='madre'))return false;}return true;}
+  function recClave(c){return c.map(function(p){return p.hasta;}).join('>');}
   function recSexo(id){var p=EST_P[id];return p&&p.SEXO==='Mujer'?'F':(p&&p.SEXO==='Hombre'?'M':null);}
   function recForma(m,f,x){return x==='M'?m:(x==='F'?f:m+'/'+f.slice(-1));}
   function recEtiqueta(p){
@@ -1600,6 +1631,7 @@ return s;
     if(p.t==='padre')return 'Padre';
     if(p.t==='madre')return 'Madre';
     if(p.t==='hijo')return cap(recForma('hijo','hija',x));
+    if(p.t==='hermano')return cap(recForma('hermano','hermana',x));
     return x==='M'?'Esposo':(x==='F'?'Esposa':'Cónyuge');
   }
   function recVisible(id){var o=opener_();try{if(o&&typeof o.puedeVerPersona==='function')return !!o.puedeVerPersona(id);}catch(e){}return true;}
@@ -1607,8 +1639,11 @@ return s;
   function recNom(n){return String(n||'este personaje').split(' ').slice(0,3).join(' ');}
   function recNodo(id,ext){
     if(!recVisible(id))return '<div class="rec-nodo nv">Persona no visible</div>';
-    var p=EST_P[id],an=aniosTxt(entero(p.NACA),entero(p.DEFA),String(p.FALLECIDO)==='0');
-    return '<div class="rec-nodo'+(ext?' ext':'')+'">'+esc(nombreDe(p)||('Ficha '+id))+(an?' <i>'+esc(an)+'</i>':'')+'</div>';
+    var p=EST_P[id],nac=entero(p.NACA),est=null,e;
+    if(nac===null){e=estAnioDe(id);if(e&&e.est)est=e.v;}
+    var an=aniosTxt(nac!==null?nac:est,entero(p.DEFA),String(p.FALLECIDO)==='0');
+    if(est!==null&&an)an=an.replace(String(est),'~'+est);
+    return '<div class="rec-nodo'+(ext?' ext':'')+'">'+esc(nombreDe(p)||('Ficha '+id))+(an?' <i'+(est!==null?' class="est" title="Año de nacimiento sugerido: no consta uno real"':'')+'>'+esc(an)+'</i>':'')+'</div>';
   }
   function pintarRecorrido(r){
     var c=$('recCont'),sec=$('diaRec'),id=String(r.id);
@@ -1632,31 +1667,53 @@ return s;
       if(!EST_P[id]){sec.hidden=true;return;}
       if(yo===id){c.innerHTML='<p class="rec-res">Este personaje eres tú.</p>';return;}
       var info=recComunes(yo,id),items=[],vistos={},nom=recNom(r.nombre),x=recSexo(id);
-      /* Parentesco (etiqueta principal): primero el político; si no, el del antepasado común más cercano */
       var pol=recPolitico(yo,id),mejor=null,cabecera=null;
       info.comunes.forEach(function(a){var dO=info.a.dist[a],dD=info.b.dist[a],su=dO+dD;if(!mejor||su<mejor.su)mejor={dO:dO,dD:dD,su:su};});
       if(pol)cabecera='Es tu '+pol;
       else if(mejor){var cu=0;info.comunes.forEach(function(a){if(info.a.dist[a]===mejor.dO&&info.b.dist[a]===mejor.dD)cu++;});cabecera='Es tu '+recNombrar(mejor.dO,mejor.dD,cu,x)+((mejor.dO===0||mejor.dD===0)?' · línea directa':'');}
-      /* Caminos de sangre, uno por cada antepasado común más cercano */
+      function nombreAnc(a){var t=recVisible(a)?(nombreDe(EST_P[a])||''):'';return t.trim();}
+      function msgSangre(a,primero){
+        var cu=0;info.comunes.forEach(function(k){if(info.a.dist[k]===a.dA&&info.b.dist[k]===a.dB)cu++;});
+        var m='Por este camino es tu '+recNombrar(a.dA,a.dB,cu,x)+'.';
+        if(a.dA>0&&a.dB>0){var an=nombreAnc(a.id)||'una persona no visible';m+=' El antepasado común es '+an+' (a '+a.dA+(a.dA===1?' generación':' generaciones')+' de ti y a '+a.dB+(a.dB===1?' generación':' generaciones')+' de '+nom+').';}
+        if(primero)m+=' Es la relación de sangre más cercana que se ha encontrado.';
+        return m;
+      }
+      function msgMat(cam){
+        var nM=cam.filter(function(p){return p.t==='conyuge';}).length;
+        if(!nM)return 'Este camino pasa por un hijo o hija y su otro progenitor ('+cam.length+(cam.length===1?' paso':' pasos')+'), así que no es de sangre.';
+        var cuantos=nM===1?'un matrimonio':(nM+' matrimonios');
+        if(pol&&cam.length<=2)return 'Es tu '+pol+'. Este camino pasa por '+cuantos+', así que no es de sangre.';
+        return 'Os une '+cuantos+' ('+cam.length+(cam.length===1?' paso':' pasos')+'). Este camino no es de sangre.';
+      }
+      var cercano=info.lista.length?msgSangre(info.lista[0],false):null;
+      function anadir(tit,cam,msgS){
+        var k=recClave(cam);if(vistos[k])return false;vistos[k]=1;
+        var sang=recEsSangre(cam);
+        items.push({tit:tit,tipo:sang?'sangre':'mat',cam:cam,msg:sang?msgS:msgMat(cam)});
+        return true;
+      }
+      /* 1) el más corto de todos */
+      var corto=recBFS(yo,id);
+      if(corto&&corto.length)anadir('Más corto',corto,info.lista.length?msgSangre(info.lista[0],true):'Este camino va solo por padres, hijos y hermanos.');
+      /* 2) uno de sangre por cada antepasado común más cercano */
       info.lista.slice(0,REC_MAX_SANGRE).forEach(function(a,n){
         var cam=recCaminoSangre(info,yo,id,a.id);if(!cam||!cam.length)return;
-        var cu=0;info.comunes.forEach(function(k){if(info.a.dist[k]===a.dA&&info.b.dist[k]===a.dB)cu++;});
-        var corto=recNombrar(a.dA,a.dB,cu,x),msg='Por este camino es tu '+corto+'.';
-        if(a.dA>0&&a.dB>0){var an=recVisible(a.id)?(nombreDe(EST_P[a.id])||('Ficha '+a.id)):'una persona no visible';msg+=' El antepasado común es '+an+' (a '+a.dA+(a.dA===1?' generación':' generaciones')+' de ti y a '+a.dB+(a.dB===1?' generación':' generaciones')+' de '+nom+').';}
-        if(n===0)msg+=' Es la relación de sangre más cercana que se ha encontrado.';
-        var tit=(a.dA===0||a.dB===0)?'Línea directa':('Por '+(function(){var t=recVisible(a.id)?(nombreDe(EST_P[a.id])||''):'';t=t.trim();return t.length>26?t.slice(0,25)+'…':(t||'antepasado');})());
-        vistos[cam.map(function(p){return p.hasta;}).join('>')]=1;
-        items.push({tit:tit,tipo:'sangre',cam:cam,msg:msg});
+        var tit=(a.dA===0||a.dB===0)?'Línea directa':('Por '+(function(){var t=nombreAnc(a.id);return t.length>26?t.slice(0,25)+'…':(t||'antepasado');})());
+        anadir(tit,cam,msgSangre(a,(a.dA+a.dB)===(info.lista[0].dA+info.lista[0].dB)));
       });
-      /* Camino por matrimonio: si no hay de sangre, o si es igual de corto */
+      /* 3) el más corto que pasa por un matrimonio */
       var mat=recBuscarMat(yo,id);
-      if(mat&&mat.length&&!vistos[mat.map(function(p){return p.hasta;}).join('>')]){
-        var minS=items.length?Math.min.apply(null,items.map(function(q){return q.cam.length;})):1e9;
-        if(!items.length||mat.length<=minS){
-          var nM=mat.filter(function(p){return p.t==='conyuge';}).length,cuantos=nM===1?'un matrimonio':(nM+' matrimonios');
-          var msgM=(pol&&mat.length<=2)?('Es tu '+pol+'. Este camino pasa por '+cuantos+', así que no es de sangre.'):('Os une '+cuantos+' ('+mat.length+(mat.length===1?' paso':' pasos')+'). Este camino no es de sangre.');
-          items.push({tit:'Por matrimonio',tipo:'mat',cam:mat,msg:msgM});
-        }
+      if(mat&&mat.length)anadir('Por matrimonio',mat,'');
+      /* 4) otros caminos distintos, evitando las personas de los anteriores */
+      var vet={},vetarDirecto=false,ultimo=(corto&&corto.length)?corto:null,na;
+      for(na=0;na<REC_MAX_ALTERNATIVOS&&ultimo;na++){
+        ultimo.forEach(function(p){if(p.hasta!==id)vet[p.hasta]=true;});
+        if(ultimo.length===1)vetarDirecto=true;
+        var alt=recBFS(yo,id,vet,vetarDirecto);
+        if(!alt||!alt.length)break;
+        ultimo=alt;
+        anadir('Otro camino '+(na+1),alt,'Otro camino distinto, también solo de sangre.'+(cercano?' ':'')+(cabecera?'La relación de sangre más cercana es: '+cabecera.replace('Es tu ','')+'.':''));
       }
       if(!items.length){c.innerHTML='<p class="rec-msg">No se ha encontrado en el árbol ningún recorrido, de sangre ni por matrimonio, entre tú y este personaje.</p>';return;}
       var p0=items[0].cam,dir=p0.every(function(q){return q.t==='padre'||q.t==='madre';}),ab;
@@ -1665,7 +1722,7 @@ return s;
       else ab='Subo contigo por tus antepasados hasta uno que compartís y bajo hasta '+nom+'.';
       var h=recAbeja(ab);
       if(cabecera)h+='<p class="rec-res">'+esc(cabecera)+'</p>';
-      else h+='<p class="rec-res">No hay parentesco de sangre: os une un matrimonio.</p>';
+      else h+='<p class="rec-res">No hay parentesco de sangre'+(items.some(function(q){return recTieneMat(q.cam);})?': os une un matrimonio.':'.')+'</p>';
       if(items.length>1){
         h+='<div class="rec-tabs" role="tablist">';
         items.forEach(function(it,k){h+='<button type="button" class="rec-tab'+(k===0?' on':'')+'" role="tab" aria-selected="'+(k===0?'true':'false')+'" data-i="'+k+'"><i class="fa-solid '+(it.tipo==='sangre'?'fa-dna':'fa-ring')+'" aria-hidden="true"></i> '+esc(it.tit)+'</button>';});
