@@ -3,7 +3,84 @@
    almacén de fotos bajo demanda y constructor del prompt de Gemini (GEM_*).
    Script CLÁSICO (no módulo): todo queda en el ámbito global, igual que cuando estaba en index.html.
    Se carga antes del script principal de index.html. Publicar siempre junto con index.html. */
-var NUCLEO_VERSION='2026.12.15.2';
+var NUCLEO_VERSION='2026.12.19.1';
+/* ===== PLAN 2 · PASO A1 · MEDIR EL ARRANQUE (no cambia el comportamiento) =====
+   ARR guarda el tiempo de cada paso del arranque (abrir la base, leer fichas, normalizar, bIdx,
+   componentes conexos, visibles, primer pintado), cuántas fichas se leyeron y la memoria si el navegador
+   la da. arrPaso() registra la 1.ª vez de cada paso y la última; arrInforme() lo devuelve como texto
+   para Diagnóstico y «Copiar informe». Todo va dentro de try/catch: si falla, no afecta a la app.
+   Los tiempos «en» son milisegundos desde que el navegador empezó a abrir la página (performance.now()). */
+var ARR={pagina:'',pasos:{},orden:[],datos:{},alertas:[]};
+function arrAhora(){try{return performance.now();}catch(e){return Date.now();}}
+function arrHeap(){try{var m=performance.memory;return m?m.usedJSHeapSize:0;}catch(e){return 0;}}
+function arrPaso(nombre,t0,extra){
+  try{
+    var ahora=arrAhora(),ms=Math.max(0,Math.round(ahora-t0)),p=ARR.pasos[nombre];
+    if(!p){p=ARR.pasos[nombre]={ms:ms,en:Math.round(ahora),heap:arrHeap(),veces:0,extra:extra||''};ARR.orden.push(nombre);}
+    p.veces++;p.ultimoMs=ms;p.ultimoEn=Math.round(ahora);
+    if(extra!==undefined&&extra!==null)p.ultimoExtra=extra;
+  }catch(e){}
+}
+function arrDato(clave,valor){try{ARR.datos[clave]=valor;}catch(e){}}
+function arrDispositivo(){
+  var d={};
+  try{d.agente=String(navigator.userAgent||'').replace(/\s+/g,' ').slice(0,140);}catch(e){}
+  try{if(navigator.deviceMemory)d.memoriaGB=navigator.deviceMemory;}catch(e){}
+  try{if(navigator.hardwareConcurrency)d.nucleos=navigator.hardwareConcurrency;}catch(e){}
+  try{d.pantalla=screen.width+'x'+screen.height+' @'+(window.devicePixelRatio||1);}catch(e){}
+  try{var c=navigator.connection;if(c)d.red=(c.effectiveType||'?')+(c.saveData?' (ahorro de datos)':'');}catch(e){}
+  try{var ua=String(navigator.userAgent||'');d.tipo=/Mobi|Android|iPhone|iPad|iPod/i.test(ua)?'móvil/tableta':'ordenador';}catch(e){}
+  try{var m=performance.memory;d.heapLimiteMB=m?Math.round(m.jsHeapSizeLimit/1048576):'';}catch(e){}
+  return d;
+}
+function arrAlmacenamiento(){
+  try{
+    if(navigator.storage&&navigator.storage.estimate)navigator.storage.estimate().then(function(e){
+      arrDato('almacenamiento',Math.round((e.usage||0)/1048576)+' MB usados de '+Math.round((e.quota||0)/1048576)+' MB de cuota');
+    },function(){});
+  }catch(e){}
+}
+function arrFila(nombre){
+  var p=ARR.pasos[nombre];if(!p)return null;
+  var mb=function(x){return x?Math.round(x/1048576)+' MB':'—';};
+  var t=nombre+': '+p.ms+' ms (a los '+p.en+' ms de abrir la página'+(p.heap?'; memoria '+mb(p.heap):'')+')'+(p.extra?' · '+p.extra:'');
+  if(p.veces>1)t+=' · repetido '+p.veces+' veces, la última '+p.ultimoMs+' ms'+(p.ultimoExtra?' ('+p.ultimoExtra+')':'');
+  return t;
+}
+function arrInforme(){
+  var l=[],d=arrDispositivo();
+  l.push('ARRANQUE ('+(ARR.pagina||'página')+', núcleo '+NUCLEO_VERSION+')');
+  l.push('Dispositivo: '+(d.tipo||'?')+(d.memoriaGB?' · RAM aprox. '+d.memoriaGB+' GB':'')+(d.nucleos?' · '+d.nucleos+' núcleos':'')+(d.pantalla?' · pantalla '+d.pantalla:'')+(d.red?' · red '+d.red:'')+(d.heapLimiteMB?' · límite de memoria JS '+d.heapLimiteMB+' MB':''));
+  if(d.agente)l.push('Navegador: '+d.agente);
+  if(ARR.datos.almacenamiento)l.push('Almacenamiento: '+ARR.datos.almacenamiento);
+  if(!ARR.orden.length)l.push('Aún no se ha registrado ningún paso.');
+  ARR.orden.forEach(function(n){var f=arrFila(n);if(f)l.push('· '+f);});
+  var h=arrHeap();l.push('Memoria JS ahora: '+(h?Math.round(h/1048576)+' MB':'el navegador no la mide (Safari y Firefox no la dan)'));
+  Object.keys(ARR.datos).forEach(function(k){if(k!=='almacenamiento')l.push(k+': '+ARR.datos[k]);});
+  ARR.alertas.slice(0,5).forEach(function(a){l.push('Aviso: '+a);});
+  return l.join('\n');
+}
+/* Guarda el último arranque completo para que la otra página (Control) pueda mostrarlo. */
+function arrGuardarUltimo(){
+  try{localStorage.setItem('arranqueUltimo'+(String(ARR.pagina).indexOf('El Libro')===0?'Libro':'Control'),JSON.stringify({pagina:ARR.pagina,cuando:new Date().toISOString(),informe:arrInforme()}));}catch(e){}
+}
+/* Copia el informe de arranque al portapapeles (botón de Diagnóstico). */
+function arrCopiar(texto){
+  var t=texto||arrInforme();
+  try{
+    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(function(){toast('Informe de arranque copiado');},function(){toast('No se pudo copiar el informe',true);});return;}
+  }catch(e){}
+  toast('Tu navegador no permite copiar desde aquí',true);
+}
+/* Mide, a petición (no al arrancar), cuántas fichas ve el perfil actual y cuánto tarda; solo lee, no cambia nada. */
+function arrMedirVisibles(){
+  var t0=arrAhora(),vis=0,n=0;
+  try{if(Array.isArray(D)){n=D.length;for(var i=0;i<D.length;i++){try{if(puedeVerPersona(D[i].ID))vis++;}catch(e){}}}}catch(e){}
+  var tipo='';try{tipo=tipoUsuarioActual()||'sin perfil';}catch(e){}
+  arrPaso('visibles con tu perfil (medido a petición)',t0,vis.toLocaleString('es-ES')+' de '+n.toLocaleString('es-ES')+' · perfil '+tipo);
+  return vis;
+}
+arrAlmacenamiento();
 var DEFAULT_DRIVE_ROOT_FOLDER_ID='1PHLIt4B755m-r0XzEyAC-EU8h4bjSs_6';
 async function frasesCargarDrive(forzar){
 if(FRASES.cargando)return;
@@ -377,7 +454,7 @@ async function sincronizarCambiosDriveInterno(forzar,mostrarProgreso){if(!driveR
 if(forzar)toast('Conecta primero Google Drive para sincronizar cambios',true);return;}
 if(mostrarProgreso)mostrarProgresoDrive('Comprobando cambios pendientes en Drive...','camSyncProgresoWrap');
 try{await refrescarCambiosDesdeDrive();var e=document.getElementById('cambiosEstadoSync');if(e)e.textContent='Sincronizado con Google Drive · '+new Date().toLocaleTimeString('es-ES');actualizarContadorCambios();registrarSincronizacionDrive();var vcm=document.getElementById('vCam');if(vcm&&vcm.classList.contains('active')&&typeof mostrarCambios==='function')mostrarCambios('pendientes');if(mostrarProgreso)ocultarProgresoDrive('camSyncProgresoWrap');if(forzar)toast('Cambios sincronizados con Google Drive');}catch(err){if(mostrarProgreso)ocultarProgresoDrive('camSyncProgresoWrap');var e=document.getElementById('cambiosEstadoSync');if(e)e.textContent='Pendiente de sincronizar con Drive';if(forzar)toast('No se pudieron sincronizar los cambios: '+err.message,true);}}
-function lAll(){return new Promise(function(res,rej){var r=db.transaction(ST,'readonly').objectStore(ST).getAll();r.onerror=function(){rej(r.error);};r.onsuccess=function(){var limpia = r.result.map(function(p) {['ID','APROX','MotivoAprox','NoVISIBLE','APELLIDO1','APELLIDO2','NOMBRE','PADRE','MADRE','LUGARNAC','LUGARDEF','OBSERVACIONES','SEXO','FechaEdicion','M1','MF1','ML1','M2','MF2','ML2','M3','MF3','ML3','M4','MF4','ML4','M5','MF5','ML5','M6','MF6','ML6','FALLECIDO','FOTO','TIENEFOTO','FOTO_FECHA','FOTO_RECON','FOTO_BASE','ANOCALC','ANOCALC_MOTIVO','ANOCALC_DISTANCIA','ETIQUETAS','LUGARCALC','LUGARCALC_CONFIANZA','LUGARCALC_MOTIVO','BORRAR','REVISADA'].forEach(function(k) {if(p[k] === null || p[k] === undefined) p[k] = '';if(typeof p[k] !== 'string') p[k] = String(p[k]);});return p;});res(limpia);};r.onerror=function(){rej(r.error);};});}
+function lAll(){var __tL0=arrAhora();return new Promise(function(res,rej){var r=db.transaction(ST,'readonly').objectStore(ST).getAll();r.onerror=function(){rej(r.error);};r.onsuccess=function(){arrPaso('leer las fichas de la base (getAll)',__tL0,r.result.length.toLocaleString('es-ES')+' fichas leídas');var __tN0=arrAhora();var limpia = r.result.map(function(p) {['ID','APROX','MotivoAprox','NoVISIBLE','APELLIDO1','APELLIDO2','NOMBRE','PADRE','MADRE','LUGARNAC','LUGARDEF','OBSERVACIONES','SEXO','FechaEdicion','M1','MF1','ML1','M2','MF2','ML2','M3','MF3','ML3','M4','MF4','ML4','M5','MF5','ML5','M6','MF6','ML6','FALLECIDO','FOTO','TIENEFOTO','FOTO_FECHA','FOTO_RECON','FOTO_BASE','ANOCALC','ANOCALC_MOTIVO','ANOCALC_DISTANCIA','ETIQUETAS','LUGARCALC','LUGARCALC_CONFIANZA','LUGARCALC_MOTIVO','BORRAR','REVISADA'].forEach(function(k) {if(p[k] === null || p[k] === undefined) p[k] = '';if(typeof p[k] !== 'string') p[k] = String(p[k]);});return p;});arrPaso('normalizar los campos de las fichas',__tN0,limpia.length.toLocaleString('es-ES')+' fichas');res(limpia);};r.onerror=function(){rej(r.error);};});}
 /* ===== CONFIGURACIÓN COMÚN DE LA RAÍZ DE DOCUMENTOS =====
    El archivo vive en la carpeta ancla (la raíz predeterminada) y contiene la
    carpeta que debe usar toda la familia. Así un Cronista no depende de la
@@ -2247,6 +2324,7 @@ return [];
 function calcularComponentesConexos(){
 var clave=(D&&D.length?D.length+'|'+D[D.length-1].ID:'0');
 if(__cacheComponentes&&__cacheComponentes.clave===clave)return __cacheComponentes;
+var __tC0=arrAhora();
 var indice={},tamanos=[],visitadoGlobal={};
 Object.keys(PI).forEach(function(id0){
 if(visitadoGlobal[id0])return;
@@ -2268,6 +2346,7 @@ tamanos.push(tam);
 var principal=0;
 for(var i=1;i<tamanos.length;i++){if(tamanos[i]>tamanos[principal])principal=i;}
 __cacheComponentes={clave:clave,indice:indice,tamanos:tamanos,principal:tamanos.length?principal:-1};
+arrPaso('componentes conexos (cálculo real, sin caché)',__tC0,tamanos.length.toLocaleString('es-ES')+' componentes; la mayor '+(tamanos.length?tamanos[principal].toLocaleString('es-ES'):0)+' personas');
 return __cacheComponentes;
 }
 function parientesDeAmigo(idAmigo){
@@ -2344,7 +2423,9 @@ var set={};
 if(!fichaId||!PI[fichaId])return set;
 var clave=(D&&D.length?D.length+'|'+D[D.length-1].ID:'0')+'|'+fichaId;
 if(__cachePersonasVisiblesAmigo&&__cachePersonasVisiblesAmigo.clave===clave)return __cachePersonasVisiblesAmigo.set;
+var __tA0=arrAhora();
 parientesDeAmigo(fichaId).forEach(function(pid){set[String(pid)]=true;});
+arrPaso('rama visible del Amigo (cálculo real, sin caché)',__tA0,Object.keys(set).length.toLocaleString('es-ES')+' personas');
 __cachePersonasVisiblesAmigo={clave:clave,set:set};
 return set;
 }
@@ -2426,6 +2507,7 @@ var CAMPOS_CONYUGE=['M1','M2','M3','M4','M5','M6'];
 var HERM_PM={};
 var __firmaEstructuralBIdx=null;
 function bIdx(d){
+var __tB0=arrAhora();
 PI={};HD={};HERM_PM={};
 d.forEach(function(p){PI[p.ID]=p;});
 var __h=0;
@@ -2463,6 +2545,7 @@ for(var i=0;i<estr.length;i++){__h=(__h*31+estr.charCodeAt(i))|0;}
 __h=(__h*31+d.length)|0;
 if(typeof invalidarCachePersonasVisibles==='function'&&__h!==__firmaEstructuralBIdx)invalidarCachePersonasVisibles();
 __firmaEstructuralBIdx=__h;
+arrPaso('construir los índices (bIdx)',__tB0,d.length.toLocaleString('es-ES')+' fichas');
 }
 function gHerm(id){var p=PI[id]; if(!p) return [];var pa=p.PADRE, ma=p.MADRE;if(!pa&&!ma)return[];var ids=HERM_PM[(pa||'')+'|'+(ma||'')]||[];var r=[];for(var i=0;i<ids.length;i++){if(ids[i]!==id&&PI[ids[i]])r.push(PI[ids[i]]);}return r;}
 function fn(p){return String(p.NOMBRE||'')+' '+String(p.APELLIDO1||'')+' '+String(p.APELLIDO2||'');}
