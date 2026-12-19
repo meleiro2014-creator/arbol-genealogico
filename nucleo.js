@@ -3,7 +3,7 @@
    almacén de fotos bajo demanda y constructor del prompt de Gemini (GEM_*).
    Script CLÁSICO (no módulo): todo queda en el ámbito global, igual que cuando estaba en index.html.
    Se carga antes del script principal de index.html. Publicar siempre junto con index.html. */
-var NUCLEO_VERSION='2026.12.19.11';
+var NUCLEO_VERSION='2026.12.19.18';
 /* ===== PLAN 2 · PASO A1 · MEDIR EL ARRANQUE (no cambia el comportamiento) =====
    ARR guarda el tiempo de cada paso del arranque (abrir la base, leer fichas, normalizar, bIdx,
    componentes conexos, visibles, primer pintado), cuántas fichas se leyeron y la memoria si el navegador
@@ -375,14 +375,14 @@ function oDB(){return new Promise(function(res,rej){
 function fin(d){db=d;db.onversionchange=function(){db.close();};if(db.objectStoreNames.contains('cambios')){try{db.transaction('cambios','readwrite').objectStore('cambios').clear();}catch(e2){}}res(db);}
 var MSG_OTRA='Hay otra pestaña con la aplicación abierta; ciérrala e inténtalo de nuevo';
 var r=indexedDB.open(DB);
-r.onupgradeneeded=function(e){var d=e.target.result;if(!d.objectStoreNames.contains(ST)){var s=d.createObjectStore(ST,{keyPath:'ID'});s.createIndex('APELLIDO1','APELLIDO1',{unique:false});}if(!d.objectStoreNames.contains(BK))d.createObjectStore(BK,{keyPath:'id'});if(!d.objectStoreNames.contains(CFG))d.createObjectStore(CFG,{keyPath:'id'});if(!d.objectStoreNames.contains('cambios'))d.createObjectStore('cambios',{keyPath:'id'});if(!d.objectStoreNames.contains(TXT_ST))d.createObjectStore(TXT_ST,{keyPath:'ID'});};
+r.onupgradeneeded=function(e){var d=e.target.result;if(!d.objectStoreNames.contains(ST)){var s=d.createObjectStore(ST,{keyPath:'ID'});s.createIndex('APELLIDO1','APELLIDO1',{unique:false});}if(!d.objectStoreNames.contains(BK))d.createObjectStore(BK,{keyPath:'id'});if(!d.objectStoreNames.contains(CFG))d.createObjectStore(CFG,{keyPath:'id'});if(!d.objectStoreNames.contains('cambios'))d.createObjectStore('cambios',{keyPath:'id'});if(!d.objectStoreNames.contains(TXT_ST))d.createObjectStore(TXT_ST,{keyPath:'ID'});if(!d.objectStoreNames.contains(IDX_ST))d.createObjectStore(IDX_ST,{keyPath:'ID'});};
 r.onsuccess=function(e){
 var d=e.target.result;
-if(d.objectStoreNames.contains(TXT_ST)){fin(d);return;}
+if(d.objectStoreNames.contains(TXT_ST)&&d.objectStoreNames.contains(IDX_ST)){fin(d);return;}
 /* C1: base de antes de esta versión: se sube la versión una sola vez para crear el almacén «textos». */
 var v=d.version+1;d.close();
 var r2=indexedDB.open(DB,v);
-r2.onupgradeneeded=function(e2){var d2=e2.target.result;if(!d2.objectStoreNames.contains(TXT_ST))d2.createObjectStore(TXT_ST,{keyPath:'ID'});};
+r2.onupgradeneeded=function(e2){var d2=e2.target.result;if(!d2.objectStoreNames.contains(TXT_ST))d2.createObjectStore(TXT_ST,{keyPath:'ID'});if(!d2.objectStoreNames.contains(IDX_ST))d2.createObjectStore(IDX_ST,{keyPath:'ID'});};
 r2.onsuccess=function(e2){fin(e2.target.result);};
 r2.onerror=function(){rej(r2.error);};
 r2.onblocked=function(){rej(new Error(MSG_OTRA));};
@@ -403,14 +403,17 @@ tx.oncomplete=function(){res();};
 tx.onerror=function(){rej(tx.error);};
 });
 }
-var conT=textosTieneStore(),ALM=conT?[ST,TXT_ST]:[ST];
-var p=txProm(ALM,function(tx){tx.objectStore(ST).clear();if(conT)tx.objectStore(TXT_ST).clear();});
+var conT=textosTieneStore(),conI=idxTieneStore(),ALM=conT?[ST,TXT_ST]:[ST];
+if(conI)ALM.push(IDX_ST);
+/* Índice ligero: se invalida antes de tocar nada y se vuelve a validar solo al terminar. */
+var p=idxMarcar(false).then(function(){return txProm(ALM,function(tx){tx.objectStore(ST).clear();if(conT)tx.objectStore(TXT_ST).clear();if(conI)tx.objectStore(IDX_ST).clear();});});
 for(var i=0;i<d.length;i+=LOTE){
 (function(lote){
 p=p.then(function(){
 return txProm(ALM,function(tx){
-var s=tx.objectStore(ST),tt=conT?tx.objectStore(TXT_ST):null;
+var s=tx.objectStore(ST),tt=conT?tx.objectStore(TXT_ST):null,ti=conI?tx.objectStore(IDX_ST):null;
 lote.forEach(function(r){
+if(ti)ti.put(idxRegistro(r));
 if(!conT){s.put(r);return;}
 s.put(textosSeparar(r));
 var x=textosDe(r);if(x)tt.put(x);
@@ -434,6 +437,7 @@ c.put(e);
 });
 });
 }
+if(conI)p=p.then(function(){return idxMarcar(true);});
 return p.then(function(){datosAvisarOtrasPaginas(null,true);return d.length;});
 }
 async function refrescarCambiosDesdeDrive(){if(!driveRootFolderId||!tokenDriveValido())throw new Error('Sin conexión con Google Drive');var remoto=await descargarCambiosDrive();CAMBIOS_CACHE=(remoto&&Array.isArray(remoto.cambios))?remoto.cambios:[];return CAMBIOS_CACHE.slice();}
@@ -491,6 +495,307 @@ try{await refrescarCambiosDesdeDrive();var e=document.getElementById('cambiosEst
      considera completa y no está pendiente. textosMigrarFondo() las pasa al formato nuevo en segundo plano, por tandas atómicas
      (se puede interrumpir y se reanuda) y anota CFG «textosMigrados» al terminar.
    · backup-arbol.json y todos los archivos de datos no cambian de formato: la ficha se serializa completa desde memoria. */
+/* ===== Plan «Índice ligero» · Fases 2 y 3 =====
+   Almacén «indice»: un registro pequeño por persona (ID como texto + campos del núcleo). Se escribe en la MISMA transacción que
+   «personas» (sAllInterno, sPersonas, textosGuardarSoloAlmacen), así que ficha e índice no se desincronizan. sAllInterno usa
+   varias transacciones, por eso lleva una marca de validez (CFG «indiceEstado»): 0 al empezar y 1 al terminar.
+   idxAsegurarFondo() construye el índice en segundo plano si falta o no es válido (marca 0/versión distinta/recuento distinto).
+   FOTO no entra nunca: el índice solo lleva TIENEFOTO. AMIGOS entra desde IDX_VERSION 2 porque puedeVerPersona() lo lee. */
+var IDX_ST='indice',IDX_VERSION=2,IDX_CAMPOS_TXT=['NOMBRE','APELLIDO1','APELLIDO2','SEXO','PADRE','MADRE','M1','M2','M3','M4','M5','M6','FALLECIDO','ANOCALC'],IDX_CAMPOS_CRUDOS=['NACA','DEFA','AMIGOS'],IDX_CONSTRUYENDO=false;
+function idxTieneStore(){return !!(db&&db.objectStoreNames&&db.objectStoreNames.contains(IDX_ST));}
+/* Mismos valores que lAll deja en memoria: los campos de texto como texto (vacío = no se guarda); NACA y DEFA tal cual. */
+function idxRegistro(p){
+var r={ID:String(p.ID)},i,k,v;
+for(i=0;i<IDX_CAMPOS_TXT.length;i++){k=IDX_CAMPOS_TXT[i];v=p[k];if(v===undefined||v===null||v==='')continue;r[k]=(typeof v==='string')?v:String(v);}
+for(i=0;i<IDX_CAMPOS_CRUDOS.length;i++){k=IDX_CAMPOS_CRUDOS[i];v=p[k];if(v===undefined||v===null||v==='')continue;r[k]=v;}
+if(p.TIENEFOTO==='Sí'||p.FOTO)r.TIENEFOTO='Sí';
+return r;
+}
+function idxMarcar(valido){return guardarValorCFG('indiceEstado',{valido:valido?1:0,version:IDX_VERSION,fecha:new Date().toISOString()});}
+function idxContar(nombre){return new Promise(function(res){try{var r=db.transaction(nombre,'readonly').objectStore(nombre).count();r.onsuccess=function(){res(r.result);};r.onerror=function(){res(-1);};}catch(e){res(-1);}});}
+/* true si el índice existe, la marca es 1 con esta versión y hay tantos registros como fichas. */
+async function idxEsValido(){
+if(!idxTieneStore())return false;
+var e=await leerValorCFG('indiceEstado');
+if(!e||e.valido!==1||e.version!==IDX_VERSION)return false;
+var a=await idxContar(IDX_ST),b=await idxContar(ST);
+return a>0&&a===b;
+}
+async function idxAsegurarFondo(){
+if(IDX_CONSTRUYENDO||!idxTieneStore()||!D||!D.length)return;
+IDX_CONSTRUYENDO=true;
+try{
+if(await idxEsValido())return;
+var t0=arrAhora(),LOTE=2000,n=0;
+await idxMarcar(false);
+await new Promise(function(ok,ko){var tx=db.transaction(IDX_ST,'readwrite');tx.objectStore(IDX_ST).clear();tx.oncomplete=function(){ok();};tx.onerror=function(){ko(tx.error);};tx.onabort=function(){ko(tx.error);};});
+for(var i=0;i<D.length;i+=LOTE){
+var lote=D.slice(i,i+LOTE);
+await new Promise(function(ok,ko){
+var tx=db.transaction(IDX_ST,'readwrite'),s=tx.objectStore(IDX_ST);
+/* Si una ficha se borró o se sustituyó mientras tanto, no se escribe (la escritura normal ya se ocupó de su registro). */
+lote.forEach(function(p){if(p&&PI[String(p.ID)]===p){s.put(idxRegistro(p));n++;}});
+tx.oncomplete=function(){ok();};tx.onerror=function(){ko(tx.error);};tx.onabort=function(){ko(tx.error);};
+});
+await new Promise(function(ok){setTimeout(ok,30);});
+}
+var cI=await idxContar(IDX_ST),cP=await idxContar(ST);
+if(cI===cP&&cI>0)await idxMarcar(true);
+arrPaso('construir el índice ligero (una vez, en segundo plano)',t0,n.toLocaleString('es-ES')+' registros'+(cI===cP?'':' · recuento distinto: queda sin validar'));
+}catch(e){console.warn('Índice ligero (segundo plano):',e);}
+finally{IDX_CONSTRUYENDO=false;}
+}
+/* ===== FASE 4 (2026.12.19.13): ARRANQUE CON EL ÍNDICE LIGERO =====
+   Si el índice es válido, el Libro arranca leyendo solo el almacén «indice» (un registro pequeño por persona) y pinta la primera
+   pantalla con eso. Las fichas ligeras son objetos con el núcleo del índice como campos propios; el resto de campos de la ficha
+   valen '' mediante un prototipo común (no enumerable, así no salen en for..in ni en JSON). Cada ficha ligera está en FICHA_LIGERA
+   y en TEXTOS_PEND (sus textos tampoco están).
+   Las fichas completas se traen en segundo plano (fichasArrancarFondo) rellenando el MISMO objeto en el sitio, para que D, PI y HD
+   sigan apuntando a él; un campo que ya es propio de la ficha ligera (por ejemplo editado antes de hidratar) no se pisa.
+   Regla de oro: ninguna ficha ligera se escribe sin hidratarla. textosHidratarLista (que usan sAll, sPersonas y
+   textosGuardarSoloAlmacen) hidrata primero la ficha entera. Si el índice no es válido o algo falla, se arranca por lAll como siempre. */
+var FICHA_LIGERA=new WeakSet(),FICHA_PROTO=null,FICHAS_LIGERAS_N=0,FICHAS_CORRIENDO=null,FICHAS_LOTE=10000,FICHAS_RETARDO=2500,FICHAS_BLOQUE=5000,FICHAS_POR_IDS=2000,FICHAS_TOPE_MOVIL=30000;
+function fichaProto(){
+if(FICHA_PROTO)return FICHA_PROTO;
+var o={};
+LALL_CAMPOS.forEach(function(k){Object.defineProperty(o,k,{value:'',writable:true,configurable:true,enumerable:false});});
+FICHA_PROTO=o;return o;
+}
+/* true si queda alguna ficha ligera en D. Si no queda ninguna (por ejemplo D se ha sustituido por una lectura completa), lo recuerda. */
+function fichasPendientes(){
+if(!FICHAS_LIGERAS_N||!D)return false;
+for(var i=0;i<D.length;i++){if(FICHA_LIGERA.has(D[i]))return true;}
+FICHAS_LIGERAS_N=0;return false;
+}
+async function idxArranqueLigero(conProgreso){
+if(!textosTieneStore()||!idxTieneStore())return null;
+if(!(await idxEsValido()))return null;
+var esperadas=await idxContar(IDX_ST);
+if(!(esperadas>0))return null;
+var t0=arrAhora(),out=[],ultima,hay=false,total=0,proto=fichaProto(),i,n,k,r0,p;
+try{total=parseInt(localStorage.getItem('lAllTotalUltimo'),10)||0;}catch(eT){total=0;}
+function pintar(c){
+window.__etapa='leyendo el índice ('+c.toLocaleString('es-ES')+(total?' de unas '+total.toLocaleString('es-ES'):'')+')';
+if(!conProgreso)return;
+try{
+var tx=document.getElementById('pbInicioTxt'),bar=document.getElementById('pbInicio'),pf=bar&&bar.querySelector('.pf');
+if(tx)tx.textContent='Cargando el árbol… '+c.toLocaleString('es-ES')+(total?' de unas '+total.toLocaleString('es-ES'):' fichas');
+if(pf&&total){pf.classList.remove('indet');pf.style.width=Math.max(3,Math.min(99,Math.round(100*c/total)))+'%';}
+}catch(e){}
+}
+pintar(0);
+for(;;){
+var rango=hay?IDBKeyRange.lowerBound(ultima,true):undefined;
+var lote=await new Promise(function(ok,ko){
+var r;try{r=db.transaction(IDX_ST,'readonly').objectStore(IDX_ST).getAll(rango,FICHAS_LOTE);}catch(e){ko(e);return;}
+r.onsuccess=function(){ok(r.result);};r.onerror=function(){ko(r.error);};
+});
+if(lote.length){ultima=lote[lote.length-1].ID;hay=true;}
+for(i=0,n=lote.length;i<n;i++){
+r0=lote[i];p=Object.create(proto);
+for(k in r0){if(Object.prototype.hasOwnProperty.call(r0,k))p[k]=r0[k];}
+p.ID=String(r0.ID);
+FICHA_LIGERA.add(p);TEXTOS_PEND.add(p);
+out.push(p);
+}
+pintar(out.length);
+if(lote.length<FICHAS_LOTE)break;
+await new Promise(function(ok){setTimeout(ok,0);});
+}
+if(out.length!==esperadas)return null;
+FICHAS_LIGERAS_N=out.length;
+try{localStorage.setItem('lAllTotalUltimo',String(out.length));}catch(eT2){}
+window.__arranqueModo='ligero';
+arrPaso('ARRANQUE LIGERO: leer el índice (sin las fichas completas)',t0,out.length.toLocaleString('es-ES')+' registros · tandas de '+FICHAS_LOTE.toLocaleString('es-ES'));
+fichasArrancarFondo(out);
+return out;
+}
+/* Punto de entrada del arranque del Libro: índice ligero si es válido; si no, lectura completa de siempre. */
+async function lArranque(conProgreso){
+var lig=null;
+try{lig=await idxArranqueLigero(conProgreso);}catch(e){console.warn('Arranque ligero: se usa la lectura completa.',e);lig=null;}
+if(lig)return lig;
+window.__arranqueModo='completo';
+return lAll(conProgreso);
+}
+function fichasAplicar(lista,rec){
+var tiene=textosTieneClaves(rec),i,k,p;
+lAllNormalizarFicha(rec);
+for(i=0;i<lista.length;i++){
+p=lista[i];if(!FICHA_LIGERA.has(p))continue;
+for(k in rec){if(Object.prototype.hasOwnProperty.call(rec,k)&&!Object.prototype.hasOwnProperty.call(p,k))p[k]=rec[k];}
+if(tiene)TEXTOS_PEND.delete(p);
+}
+}
+function fichasPorIds(mapa){
+return new Promise(function(res,rej){
+var ids=Object.keys(mapa),tx=db.transaction(ST,'readonly'),s=tx.objectStore(ST);
+ids.forEach(function(id){
+var r=s.get(id);r.onsuccess=function(){
+if(r.result){fichasAplicar(mapa[id],r.result);return;}
+var n=Number(id);if(String(n)!==id)return;
+var r2=s.get(n);r2.onsuccess=function(){if(r2.result)fichasAplicar(mapa[id],r2.result);};
+};
+});
+tx.oncomplete=function(){res();};tx.onerror=function(){rej(tx.error);};tx.onabort=function(){rej(tx.error);};
+});
+}
+function fichasBarrido(mapa){
+return new Promise(function(res,rej){
+var ultima,hay=false;
+function tanda(){
+var rango=hay?IDBKeyRange.lowerBound(ultima,true):undefined,r;
+try{r=db.transaction(ST,'readonly').objectStore(ST).getAll(rango,FICHAS_LOTE);}catch(e){rej(e);return;}
+r.onerror=function(){rej(r.error);};
+r.onsuccess=function(){
+try{
+var lote=r.result;
+if(lote.length){ultima=lote[lote.length-1].ID;hay=true;}
+for(var i=0;i<lote.length;i++){var l=mapa[String(lote[i].ID)];if(l)fichasAplicar(l,lote[i]);}
+if(lote.length<FICHAS_LOTE){res();return;}
+setTimeout(tanda,0);
+}catch(e){rej(e);}
+};
+}
+tanda();
+});
+}
+/* Trae la ficha completa de las fichas ligeras de «lista». Al resolverse ya no queda ninguna ligera en lista. */
+function fichasFin(pend){
+var q=0;
+for(var j=0;j<pend.length;j++){if(FICHA_LIGERA.delete(pend[j]))q++;}
+FICHAS_LIGERAS_N=Math.max(0,FICHAS_LIGERAS_N-q);
+if(q&&!FICHAS_LIGERAS_N&&typeof fichasCompletasListas==='function'){try{fichasCompletasListas();}catch(e){console.warn(e);}}
+return q;
+}
+function fichasHidratarLista(lista){
+var mapa={},pend=[],n=0,i;
+for(i=0;i<lista.length;i++){var p=lista[i];if(p&&FICHA_LIGERA.has(p)){var k=String(p.ID);(mapa[k]=mapa[k]||[]).push(p);pend.push(p);n++;}}
+if(!n)return Promise.resolve(0);
+function fin(){fichasFin(pend);return n;}
+/* Hasta FICHAS_POR_IDS fichas se piden una a una por clave; por encima, se barre el almacén. */
+if(n<=FICHAS_POR_IDS)return fichasPorIds(mapa).then(fin);
+if(FICHAS_CORRIENDO)return FICHAS_CORRIENDO.then(null,function(){}).then(function(){return fichasHidratarLista(lista);});
+var t0=arrAhora(),pr=fichasBarrido(mapa).then(function(){fin();if(typeof arrPaso==='function')arrPaso('traer las fichas completas',t0,n.toLocaleString('es-ES')+' fichas');return n;});
+FICHAS_CORRIENDO=pr;
+var limpiar=function(){if(FICHAS_CORRIENDO===pr)FICHAS_CORRIENDO=null;};
+pr.then(limpiar,limpiar);
+return pr;
+}
+/* Fase 5: un bloque de fichas ligeras (consecutivas en D, es decir, en el orden de claves) se lee por rango de clave: una sola lectura pequeña. */
+function fichasHidratarBloque(blk){
+var mapa={},pend=[],min=null,max=null,i;
+for(i=0;i<blk.length;i++){var p=blk[i];if(!p||!FICHA_LIGERA.has(p))continue;var k=String(p.ID);(mapa[k]=mapa[k]||[]).push(p);pend.push(p);if(min===null||k<min)min=k;if(max===null||k>max)max=k;}
+if(!pend.length)return Promise.resolve(0);
+return new Promise(function(res,rej){
+var r;try{r=db.transaction(ST,'readonly').objectStore(ST).getAll(IDBKeyRange.bound(min,max));}catch(e){rej(e);return;}
+r.onerror=function(){rej(r.error);};
+r.onsuccess=function(){
+try{
+var lote=r.result,hechas=[];
+for(var j=0;j<lote.length;j++){var l=mapa[String(lote[j].ID)];if(l){fichasAplicar(l,lote[j]);for(var m=0;m<l.length;m++)hechas.push(l[m]);}}
+/* Solo se marcan como completas las que se han encontrado; si alguna falta (clave numérica antigua), sigue ligera y se trae por su id. */
+res(fichasFin(hechas));
+}catch(e){rej(e);}
+};
+});
+}
+/* ¿Queda alguna ligera entre estos ids? */
+function fichasHayLigeras(ids){
+for(var i=0;i<ids.length;i++){var p=PI[ids[i]];if(p&&FICHA_LIGERA.has(p))return true;}
+return false;
+}
+/* ids de las personas cercanas a «id» (progenitores, cónyuges e hijos) hasta «prof» pasos y como mucho «max» personas. */
+function fichasVecindad(id,prof,max){
+var visto={},cola=[String(id)],sig,out=[],d,i,k,p,c;
+visto[String(id)]=true;
+for(d=0;d<=prof&&cola.length;d++){
+sig=[];
+for(i=0;i<cola.length;i++){
+k=cola[i];p=PI[k];if(!p)continue;
+out.push(k);if(out.length>=max)return out;
+c=[p.PADRE,p.MADRE,p.M1,p.M2,p.M3,p.M4,p.M5,p.M6].concat((typeof HD!=='undefined'&&HD&&HD[k])||[]);
+for(var j=0;j<c.length;j++){var x=c[j];if(x===undefined||x===null||x==='')continue;x=String(x);if(!visto[x]&&PI[x]){visto[x]=true;sig.push(x);}}
+}
+cola=sig;
+}
+return out;
+}
+/* ids opcional: solo esas fichas (las que no existan se ignoran); sin ids, todo el árbol en memoria. */
+function fichasAsegurar(ids){
+if(!ids)return fichasHidratarLista(D||[]);
+var l=[];(ids||[]).forEach(function(id){var p=PI[id];if(p)l.push(p);});
+return fichasHidratarLista(l);
+}
+/* ===== FASES 6b y 6c (2026.12.19.16): fichas completas para informes, pósters y exportaciones =====
+   fichasPendientesDe(ids): ids (texto) de las personas de la lista a las que aún les falta la ficha completa o sus textos.
+   fichasAsegurarConTextos(ids): trae ficha y textos solo de esas personas (por clave, sin barrer el almacén si son pocas).
+   fichasAsegurarTodasProgreso(cb): trae todo el árbol por bloques, avisando del avance con cb(fase,hechas,total):
+   fase 'fichas' (por bloques de FICHAS_BLOQUE) y fase 'textos' (una sola pasada, sin avance parcial). Si no falta nada, no toca la base. */
+function fichasPendientesDe(ids){
+var out=[],vistos={},i,k,p;
+for(i=0;i<(ids||[]).length;i++){
+k=String(ids[i]);if(vistos[k])continue;vistos[k]=true;
+p=PI[k];if(p&&(FICHA_LIGERA.has(p)||TEXTOS_PEND.has(p)))out.push(k);
+}
+return out;
+}
+function fichasAsegurarConTextos(ids){
+var pend=fichasPendientesDe(ids);
+if(!pend.length)return Promise.resolve(0);
+/* textosAsegurar trae primero la ficha entera de las ligeras y después sus textos. */
+return textosAsegurar(pend).then(function(){return pend.length;});
+}
+async function fichasAsegurarTodasProgreso(cb){
+cb=cb||function(){};
+var lista=D||[],i,lig=[],pt=[];
+for(i=0;i<lista.length;i++){if(FICHA_LIGERA.has(lista[i]))lig.push(lista[i]);}
+for(i=0;i<lig.length;i+=FICHAS_BLOQUE){
+await fichasHidratarBloque(lig.slice(i,i+FICHAS_BLOQUE));
+cb('fichas',Math.min(i+FICHAS_BLOQUE,lig.length),lig.length);
+await new Promise(function(ok){setTimeout(ok,0);});
+}
+/* Las que no cayeron en ningún bloque (claves numéricas antiguas) se piden aparte. */
+var resto=lista.filter(function(p){return FICHA_LIGERA.has(p);});
+if(resto.length)await fichasHidratarLista(resto);
+for(i=0;i<lista.length;i++){if(TEXTOS_PEND.has(lista[i]))pt.push(lista[i]);}
+if(pt.length){cb('textos',0,pt.length);await textosHidratarLista(pt);cb('textos',pt.length,pt.length);}
+return lista.length;
+}
+/* Fase 5: cuántas fichas completas se traen solas en segundo plano. En el móvil (poca memoria) solo una parte; el resto, a petición.
+   En el ordenador, todas (como hasta ahora). window.__fichasTope permite fijarlo a mano. */
+function fichasTopeFondo(){
+if(typeof window.__fichasTope==='number')return window.__fichasTope;
+var movil=false;
+try{movil=/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent||'')||(navigator.deviceMemory&&navigator.deviceMemory<=4);}catch(e){}
+return movil?FICHAS_TOPE_MOVIL:Infinity;
+}
+function fichasEsperarOcio(){
+return new Promise(function(ok){
+if(typeof requestIdleCallback==='function')requestIdleCallback(function(){ok();},{timeout:1500});else setTimeout(ok,60);
+});
+}
+/* Tras un arranque ligero: fichas completas por bloques de rango, en los ratos libres y hasta el tope; después textos de las ya completas, migración única e índice. */
+function fichasArrancarFondo(lista){
+setTimeout(async function(){
+try{
+var t0=arrAhora(),tope=fichasTopeFondo(),hechas=0,i,blk;
+for(i=0;i<lista.length&&hechas<tope;i+=FICHAS_BLOQUE){
+blk=lista.slice(i,i+FICHAS_BLOQUE);
+hechas+=await fichasHidratarBloque(blk);
+await fichasEsperarOcio();
+}
+/* Sin tope: las que no cayeron en ningún bloque (claves antiguas) se piden aparte. */
+if(tope===Infinity){var resto=lista.filter(function(p){return FICHA_LIGERA.has(p);});if(resto.length)await fichasHidratarLista(resto);}
+arrPaso('fichas completas en segundo plano (por bloques)',t0,hechas.toLocaleString('es-ES')+' fichas'+(tope===Infinity?'':' · tope '+tope.toLocaleString('es-ES')));
+var hid=lista.filter(function(p){return !FICHA_LIGERA.has(p);});
+await textosHidratarLista(hid);
+if(FICHAS_LIGERAS_N&&typeof fichasCompletasListas==='function'){try{fichasCompletasListas();}catch(e){}}
+await textosMigrarFondo();
+await idxAsegurarFondo();
+}catch(e){console.warn('Fichas completas (segundo plano):',e);}
+},FICHAS_RETARDO);
+}
 var TXT_ST='textos',TEXTOS_CAMPOS=['OBSERVACIONES','ANOCALC_MOTIVO','LUGARCALC_MOTIVO'];
 var TEXTOS_PEND=new WeakSet(),TEXTOS_CORRIENDO=null,TEXTOS_LOTE=3000,TEXTOS_MIG_LOTE=500,TEXTOS_RETARDO=1200,TEXTOS_MIGRANDO=false;
 function textosTieneStore(){return !!(db&&db.objectStoreNames&&db.objectStoreNames.contains(TXT_ST));}
@@ -537,6 +842,8 @@ tanda();
 }
 /* Trae los textos de las fichas de «lista» que sigan pendientes. Devuelve una promesa; al resolverse ya no quedan pendientes en lista. */
 function textosHidratarLista(lista){
+/* Fase 4: una ficha ligera se trae entera antes de traer sus textos. */
+for(var iL=0;iL<lista.length;iL++){if(lista[iL]&&FICHA_LIGERA.has(lista[iL]))return fichasHidratarLista(lista).then(function(){return textosHidratarLista(lista);});}
 var mapa={},pend=[],n=0,i;
 for(i=0;i<lista.length;i++){var p=lista[i];if(p&&TEXTOS_PEND.has(p)){var k=String(p.ID);(mapa[k]=mapa[k]||[]).push(p);pend.push(p);n++;}}
 if(!n)return Promise.resolve(0);
@@ -561,7 +868,7 @@ function textosHayPendientes(){if(!D)return false;for(var i=0;i<D.length;i++){if
 function textosArrancarFondo(lista){
 if(!textosTieneStore())return;
 setTimeout(function(){
-textosHidratarLista(lista).then(function(){return textosMigrarFondo();}).catch(function(e){console.warn('Textos de las fichas (segundo plano):',e);});
+textosHidratarLista(lista).then(function(){return textosMigrarFondo();}).then(function(){return idxAsegurarFondo();}).catch(function(e){console.warn('Textos de las fichas (segundo plano):',e);});
 },TEXTOS_RETARDO);
 }
 /* Pasa a la base las fichas que aún llevan los textos dentro. Cada tanda es una sola transacción (textos + ficha): o se hace entera o no. */
@@ -602,9 +909,12 @@ function textosGuardarSoloAlmacen(ids){
 var l=[];ids.forEach(function(id){var p=PI[id];if(p)l.push(p);});
 return textosHidratarLista(l).then(function(){
 return new Promise(function(resolve,reject){
-var conT=textosTieneStore(),tx=db.transaction(conT?[ST,TXT_ST]:[ST],'readwrite'),st=tx.objectStore(ST),tt=conT?tx.objectStore(TXT_ST):null;
+var conT=textosTieneStore(),conI=idxTieneStore(),almG=conT?[ST,TXT_ST]:[ST];
+if(conI)almG.push(IDX_ST);
+var tx=db.transaction(almG,'readwrite'),st=tx.objectStore(ST),tt=conT?tx.objectStore(TXT_ST):null,ti=conI?tx.objectStore(IDX_ST):null;
 l.forEach(function(pe){
 marcarTieneFoto(pe);
+if(ti)ti.put(idxRegistro(pe));
 if(!conT){st.put(pe);return;}
 st.put(textosSeparar(pe));
 var x=textosDe(pe);if(x)tt.put(x);else textosBorrarClave(tt,pe.ID);
@@ -3195,12 +3505,16 @@ var __firmaEstructuralBIdx=null;
    bIdxNombresDiferidos(). Mientras faltan, puntuarNombre() (index.html) los calcula al vuelo para cada ficha que mira.
    Cualquier bIdx(d) completo posterior cancela el relleno pendiente. */
 var BIDX_NOMBRES_GEN=0;
+/* 2026.12.19.18 · Fase 7: bIdx ya no repite normTxt (NFD) de una ficha cuyo nombre y apellidos no han cambiado desde el último bIdx.
+   BIDX_NK guarda, por objeto (WeakMap: no se persiste ni se exporta), el texto de nombre con el que se calcularon _nombreBusq/_nombreTokens.
+   Tras una edición masiva en Control (Gestor), los bIdx(D) repetidos pasan de normalizar 130.000 nombres a comparar cadenas. */
+var BIDX_NK=new WeakMap();
 function bIdxNombresDiferidos(d){
 var gen=++BIDX_NOMBRES_GEN,i=0,n=d.length,t0=arrAhora(),LOTE=5000;
 function tanda(){
 if(gen!==BIDX_NOMBRES_GEN)return;
 var fin=Math.min(i+LOTE,n);
-for(;i<fin;i++){var p=d[i];if(!p)continue;p._nombreBusq=normTxt(String(p.NOMBRE||'')+' '+String(p.APELLIDO1||'')+' '+String(p.APELLIDO2||''));p._nombreTokens=p._nombreBusq?p._nombreBusq.split(' '):[];}
+for(;i<fin;i++){var p=d[i];if(!p)continue;var nk=String(p.NOMBRE||'')+' '+String(p.APELLIDO1||'')+' '+String(p.APELLIDO2||'');p._nombreBusq=normTxt(nk);p._nombreTokens=p._nombreBusq?p._nombreBusq.split(' '):[];BIDX_NK.set(p,nk);}
 if(i<n)setTimeout(tanda,0);
 else arrPaso('nombres de búsqueda (después del primer pintado, en segundo plano)',t0,n.toLocaleString('es-ES')+' fichas');
 }
@@ -3228,8 +3542,9 @@ HERM_PM[key].push(p.ID);
    guardado. */
 /* Texto de busqueda de la persona: SOLO nombre y apellidos (con espacios), ya normalizado.
    ID, lugares, anos, observaciones y etiquetas se buscan desde el panel de Filtros. */
-if(!__dif){p._nombreBusq=normTxt(String(p.NOMBRE||'')+' '+String(p.APELLIDO1||'')+' '+String(p.APELLIDO2||''));
-p._nombreTokens=p._nombreBusq?p._nombreBusq.split(' '):[];}
+if(!__dif){var nk=String(p.NOMBRE||'')+' '+String(p.APELLIDO1||'')+' '+String(p.APELLIDO2||'');
+if(p._nombreBusq===undefined||p._nombreTokens===undefined||BIDX_NK.get(p)!==nk){p._nombreBusq=normTxt(nk);
+p._nombreTokens=p._nombreBusq?p._nombreBusq.split(' '):[];BIDX_NK.set(p,nk);}}
 /* ===== OPTIMIZACIÓN (caché de componentes conexos / rama de amigo):
    calcularComponentesConexos() y personasVisiblesAmigo() ya tenían su
    propia caché, pero invalidarCachePersonasVisibles() se llamaba sin
@@ -3526,15 +3841,17 @@ var idsUnicos=[];
 (ids||[]).forEach(function(id){if(id!=null&&idsUnicos.indexOf(id)<0)idsUnicos.push(id);});
 if(!idsUnicos.length)return Promise.resolve(0);
 return textosAsegurar(idsUnicos).then(function(){return new Promise(function(res,rej){
-var conT=textosTieneStore();
+var conT=textosTieneStore(),conI=idxTieneStore();
 var stores=[ST,BK];
 if(conT)stores.push(TXT_ST);
+if(conI)stores.push(IDX_ST);
 if(db.objectStoreNames.contains(CFG))stores.push(CFG);
-var tx=db.transaction(stores,'readwrite'),s=tx.objectStore(ST),b=tx.objectStore(BK),tt=conT?tx.objectStore(TXT_ST):null;
+var tx=db.transaction(stores,'readwrite'),s=tx.objectStore(ST),b=tx.objectStore(BK),tt=conT?tx.objectStore(TXT_ST):null,ti=conI?tx.objectStore(IDX_ST):null;
 idsUnicos.forEach(function(id){
 var p=PI[id];
 if(p)marcarTieneFoto(p);
-if(!p){s.delete(id);if(tt)textosBorrarClave(tt,id);return;}
+if(!p){s.delete(id);if(tt)textosBorrarClave(tt,id);if(ti)ti.delete(String(id));return;}
+if(ti)ti.put(idxRegistro(p));
 if(!conT){s.put(p);return;}
 s.put(textosSeparar(p));
 var x=textosDe(p);if(x)tt.put(x);else textosBorrarClave(tt,p.ID);

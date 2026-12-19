@@ -8,7 +8,7 @@
    confirme que esto funciona (regla «copiar, comprobar y solo entonces quitar»).
    Necesita, ya cargados: nucleo.js (fn, sn, esc, toast, puedeVerPersona, fotos bajo demanda…) y, en la página,
    las variables D, PI, HD y cid. Para PDF usa html2canvas y jsPDF si están; si no, «Imprimir» sigue funcionando. */
-var INFORMES_VERSION='2026.12.12.11';
+var INFORMES_VERSION='2026.12.19.17';
 /* ===== TAREA 3: DESCARGA DE INFORMES EN PDF (jsPDF + html2canvas) =====
 Capa de presentación puramente adicional. No toca D/PI/HD, IndexedDB, Google Drive
 ni el motor ANOCALC: reutiliza el HTML que cada informe ya construye para imprimir
@@ -1865,3 +1865,84 @@ function guiaAbejaDentro(id,cuerpo){
   '<line x1="26.5" y1="9.3" x2="30" y2="8" stroke="#20140c" stroke-width="1" stroke-linecap="round"/>'+
   '<circle cx="25.6" cy="11.5" r=".9" fill="#fff"/>';
 }
+
+/* ===== FASE 6b (2026.12.19.16): informes y pósters piden solo las fichas que van a imprimir =====
+   Si el árbol de Control se cargó con el índice ligero (cargarArbolControl(false,true)), las personas llegan con el núcleo del
+   índice (nombre, padres, cónyuges, año, foto) y el resto de campos vacíos. Antes de construir cada informe o póster se traen la
+   ficha completa y los textos (observaciones, motivos) de las personas que van a salir: la propia persona y sus ascendientes,
+   descendientes, hermanos o cónyuges, según el informe. Si ya están completas (árbol completo, o ya traídas), no se espera nada.
+   Las funciones se envuelven por su nombre global, así que los botones (onclick) y las llamadas internas pasan por aquí. */
+function infIdsEntorno(raiz,o){
+var res={},id=(raiz===undefined||raiz===null)?'':String(raiz),g,nivel,sig;
+o=o||{};
+if(!id||!PI[id])return [];
+function add(x){if(x===undefined||x===null||x==='')return false;x=String(x);if(!PI[x]||res[x])return false;res[x]=true;return true;}
+add(id);
+nivel=[id];
+for(g=0;g<(o.up||0)&&nivel.length;g++){
+sig=[];
+nivel.forEach(function(x){var p=PI[x];if(!p)return;[p.PADRE,p.MADRE].forEach(function(y){if(add(y))sig.push(String(y));});});
+nivel=sig;
+}
+nivel=[id];
+for(g=0;g<(o.down||0)&&nivel.length;g++){
+sig=[];
+nivel.forEach(function(x){(HD[x]||[]).forEach(function(h){if(add(h))sig.push(String(h));});});
+nivel=sig;
+}
+if(o.hermanos){
+var pr=PI[id];
+[pr.PADRE,pr.MADRE].forEach(function(y){if(y!==undefined&&y!==null&&y!==''&&HD[String(y)])HD[String(y)].forEach(add);});
+}
+if(o.conyuges!==false){
+Object.keys(res).forEach(function(x){var p=PI[x];if(p)CAMPOS_CONYUGE.forEach(function(c){add(p[c]);});});
+}
+return Object.keys(res);
+}
+function infIdsApellidoInforme(){
+var input=document.getElementById('infApellido'),q=input?input.value.trim():'';
+if(!q||!D||!D.length)return [];
+var qn=normTxt(q),out=[];
+D.forEach(function(p){if(normTxt(p.APELLIDO1)===qn||normTxt(p.APELLIDO2)===qn)out.push(String(p.ID));});
+return out;
+}
+function infAsegurarFichas(ids){
+var pend=fichasPendientesDe(ids);
+if(!pend.length)return Promise.resolve(0);
+var t=null;try{t=setTimeout(function(){toast('Preparando las fichas del informe… ('+pend.length.toLocaleString('es-ES')+' personas)');},400);}catch(e){}
+return fichasAsegurarConTextos(pend).then(function(n){if(t)clearTimeout(t);return n;},function(e){if(t)clearTimeout(t);throw e;});
+}
+function infEnvolver(nombre,idsFn){
+var orig=window[nombre];
+if(typeof orig!=='function'||orig.__infEnvuelta)return;
+var w=function(){
+var self=this,args=Array.prototype.slice.call(arguments),ids=null;
+if(typeof fichasPendientesDe!=='function'||typeof fichasAsegurarConTextos!=='function')return orig.apply(self,args);
+try{ids=idsFn(args);}catch(e){console.warn('Informes: no se pudo calcular qué fichas hacen falta ('+nombre+')',e);ids=null;}
+if(!ids||!ids.length||!fichasPendientesDe(ids).length)return orig.apply(self,args);
+/* Tras esperar, el evento ya no conserva currentTarget (lo usan los botones de PDF): se guarda el botón ahora. */
+if(args[0]&&typeof args[0]==='object'&&'currentTarget' in args[0]){args[0]={currentTarget:args[0].currentTarget};}
+return infAsegurarFichas(ids).then(function(){return orig.apply(self,args);},function(e){
+console.error('Informes: fichas completas',e);
+toast('No se han podido preparar las fichas del informe. Inténtalo de nuevo.',true);
+});
+};
+w.__infEnvuelta=true;
+window[nombre]=w;
+}
+(function(){
+var asc=function(){return infIdsEntorno(infId,{up:8});};
+['descargarInformeAscendientes','descargarInformeAscendientesPDF','generarArbolAscendentePosterV2','generarArbolAscendentePosterV3','generarArbolAscendentePosterV4'].forEach(function(n){infEnvolver(n,asc);});
+var desc=function(){var s=document.getElementById('infDescGen'),m=s?parseInt(s.value,10):PD_MAX_GEN;if(isNaN(m))m=PD_MAX_GEN;return infIdsEntorno(infId,{down:m});};
+['descargarInformeDescendientes','descargarInformeDescendientesPDF'].forEach(function(n){infEnvolver(n,desc);});
+var rama=function(){return infIdsEntorno(infId,{up:1,down:PD_MAX_GEN});};
+['descargarInformeRama','descargarInformeRamaPDF'].forEach(function(n){infEnvolver(n,rama);});
+var pers=function(){return infIdsEntorno(infId,{up:1,down:1,hermanos:true});};
+['descargarInformePersona','descargarInformePersonaPDF'].forEach(function(n){infEnvolver(n,pers);});
+var cron=function(){return infIdsEntorno(infId,{up:2,down:2,hermanos:true});};
+['descargarInformeCronologico','descargarInformeCronologicoPDF'].forEach(function(n){infEnvolver(n,cron);});
+infEnvolver('renderCronologia',function(a){return infIdsEntorno(a[0],{up:2,down:2,hermanos:true});});
+['descargarInformePorApellido','descargarInformePorApellidoPDF'].forEach(function(n){infEnvolver(n,infIdsApellidoInforme);});
+infEnvolver('abrirModalFamiliaPoster',function(){return infIdsEntorno(infId,{down:1});});
+infEnvolver('generarPosterFamilia',function(){return infIdsEntorno(infId,{up:1,down:3});});
+})();
