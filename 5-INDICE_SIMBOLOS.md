@@ -1,8 +1,8 @@
 # El Libro de los Ancestros · Índice de símbolos
 
-Generado automáticamente por `indice.py` el 2026-12-19 sobre `nucleo.js` e `index_control.html` 2026.12.19.10; la sección de `fotos.js` es la del 2026-12-14 (no se regeneró: `fotos.js` no estaba disponible). **No editar a mano.** Los números de línea son orientativos: tras cualquier cambio, buscar con `grep -n "function NOMBRE" archivo`.
+Generado automáticamente por `indice.py` el 2026-12-19 sobre `nucleo.js` e `index_control.html` 2026.12.19.11; la sección de `fotos.js` es la del 2026-12-14 (no se regeneró: `fotos.js` no estaba disponible). **No editar a mano.** Los números de línea son orientativos: tras cualquier cambio, buscar con `grep -n "function NOMBRE" archivo`.
 
-## `nucleo.js` (3667 líneas)
+## `nucleo.js` (3684 líneas)
 
 - **(sin sección)** — `NUCLEO_VERSION:6`
 - **PLAN 2 · PASO A1 · MEDIR EL ARRANQUE (no cambia el comportamiento)** — `arrAhora:14`, `arrHeap:15`, `arrPaso:16`, `arrDato:24`, `arrDispositivo:25`, `arrAlmacenamiento:36`, `arrFila:43`, `arrInforme:50`, `arrGuardarUltimo:64`, `arrCopiar:68`, `arrMedirVisibles:76`, `DEFAULT_DRIVE_ROOT_FOLDER_ID:84`, `frasesCargarDrive:85`, `frasesGuardarDrive:110`, `guardarSesionDriveLocal:122`, `restaurarSesionDriveLocal:132`, `borrarSesionDriveLocal:143`, `borrarSoloTokenDrive:150`, `activarModoManualDrive:152`, `desactivarModoManualDrive:163`, `obtenerArchivoEnDrivePorNombre:167`, `leerArchivoDriveJSON:176`, `tipoUsuarioActual:182`, `obtenerIdentidadGoogle:186`, `esAdministrador:220`, `esColaborador:223`
@@ -44,20 +44,20 @@ Generado automáticamente por `indice.py` el 2026-12-19 sobre `nucleo.js` e `ind
 - **AMIGOS: campo propio (no parentesco), simétrico, visible solo dueño/admin** — `amigosIdsDe:3001`, `calcularComponentesConexos:3008`, `parientesDeAmigo:3036`
 - **CORREGIDO: la rama de un "amigo" ya no atraviesa el cónyuge** — `personasVisiblesAmigo:3091`
 - **CORREGIDO: bloqueo de búsqueda para usuarios tipo "amigo"** — `componentesPropiosDeColaborador:3118`, `personaEsFallecida:3131`, `puedeVerPersona:3135`
-- **REGISTRO DE CAMBIOS MULTIUSUARIO** — `CAMPOS_CONYUGE:3188`, `HERM_PM:3191`, `bIdx:3193`
-- **OPTIMIZACIÓN (caché de componentes conexos / rama de amigo):** — `gHerm:3234`, `fn:3235`, `sn:3236`, `isAl:3237`, `ini:3238`, `avatarHTML:3239`, `getYear:3246`
-- **MOTOR DE AÑOS ESTIMADOS (ANOCALC) — v2** — `getYearReal:3276`
-- **DIBUJITOS DE PERSONA SIN FOTO** — `etapaAvatarDibujo:3286`, `avatarDibujoSVG:3295`, `tieneFotoP:3335`
-- **POSIBLES DUPLICADOS** — `normTxt:3337`
-- **MEJORA: búsqueda de personas más flexible en todos los buscadores de** — `coincideBusqueda:3346`, `vecinosParentesco:3353`, `pdAnioTexto:3364`
-- **PASO 5c (v2026.12.11.11): lectura del registro de cambios** — `DRIVE_DATOS_FOLDER_NOMBRE:3370`, `obtenerCarpetaDatosId:3371`, `CAMBIOS_SYNC_FILENAME:3387`, `CAMBIOS_CACHE:3388`, `listarCambios:3389`, `actualizarContadorCambios:3390`, `normalizarArchivoCambios:3391`, `marcarTieneFoto:3392`, `IDS_RESERVADOS_ARCHIVO:3393`, `esperarMs:3394`, `dataURLABlob:3395`
-- **PASO 6a (v2026.12.11.12): guardado parcial y aviso entre páginas abiertas a la vez** — `DATOS_CANAL:3418`, `datosCanalAbrir:3419`, `datosAvisarOtrasPaginas:3431`, `datosEscucharOtrasPaginas:3435`, `datosNormalizarPersona:3437`, `datosLeerPersonas:3441`, `datosAplicarDeOtraPagina:3465`
-- **MEJORA DE RENDIMIENTO: guardado parcial** — `sPersonas:3505`
-- **PASO 7f: carpetas de Drive que usan las dos páginas (movidas tal cual desde index.html)** — `CONEXIONES_ARCHIVO_ANTIGUO:3545`
-- **APORTACIONES (colaborativo con seguridad)** — `DRIVE_APORTACIONES_FOLDER_NOMBRE:3558`, `obtenerCarpetaAportacionesId:3559`, `obtenerCarpetaDocumentosId:3579`
-- **SINCRONIZACION AUTOMATICA DE FOTOS INDIVIDUALES CON DRIVE** — `obtenerCarpetaFotoId:3601`, `obtenerCarpetaFirmasId:3616`
-- **PASO 7j · movida tal cual desde index.html y gestor.js (la usan nucleo.js, gestor.js y eti** — `etiquetasArray:3634`
-- **PASO 8c: movido desde index.html** — `obtenerCarpetaFotoBorradas:3636`, `archivarFotoEnBorradas:3651`
+- **REGISTRO DE CAMBIOS MULTIUSUARIO** — `CAMPOS_CONYUGE:3188`, `HERM_PM:3191`, `BIDX_NOMBRES_GEN:3197`, `bIdxNombresDiferidos:3198`, `tanda:3200`, `bIdx:3209`
+- **OPTIMIZACIÓN (caché de componentes conexos / rama de amigo):** — `gHerm:3251`, `fn:3252`, `sn:3253`, `isAl:3254`, `ini:3255`, `avatarHTML:3256`, `getYear:3263`
+- **MOTOR DE AÑOS ESTIMADOS (ANOCALC) — v2** — `getYearReal:3293`
+- **DIBUJITOS DE PERSONA SIN FOTO** — `etapaAvatarDibujo:3303`, `avatarDibujoSVG:3312`, `tieneFotoP:3352`
+- **POSIBLES DUPLICADOS** — `normTxt:3354`
+- **MEJORA: búsqueda de personas más flexible en todos los buscadores de** — `coincideBusqueda:3363`, `vecinosParentesco:3370`, `pdAnioTexto:3381`
+- **PASO 5c (v2026.12.11.11): lectura del registro de cambios** — `DRIVE_DATOS_FOLDER_NOMBRE:3387`, `obtenerCarpetaDatosId:3388`, `CAMBIOS_SYNC_FILENAME:3404`, `CAMBIOS_CACHE:3405`, `listarCambios:3406`, `actualizarContadorCambios:3407`, `normalizarArchivoCambios:3408`, `marcarTieneFoto:3409`, `IDS_RESERVADOS_ARCHIVO:3410`, `esperarMs:3411`, `dataURLABlob:3412`
+- **PASO 6a (v2026.12.11.12): guardado parcial y aviso entre páginas abiertas a la vez** — `DATOS_CANAL:3435`, `datosCanalAbrir:3436`, `datosAvisarOtrasPaginas:3448`, `datosEscucharOtrasPaginas:3452`, `datosNormalizarPersona:3454`, `datosLeerPersonas:3458`, `datosAplicarDeOtraPagina:3482`
+- **MEJORA DE RENDIMIENTO: guardado parcial** — `sPersonas:3522`
+- **PASO 7f: carpetas de Drive que usan las dos páginas (movidas tal cual desde index.html)** — `CONEXIONES_ARCHIVO_ANTIGUO:3562`
+- **APORTACIONES (colaborativo con seguridad)** — `DRIVE_APORTACIONES_FOLDER_NOMBRE:3575`, `obtenerCarpetaAportacionesId:3576`, `obtenerCarpetaDocumentosId:3596`
+- **SINCRONIZACION AUTOMATICA DE FOTOS INDIVIDUALES CON DRIVE** — `obtenerCarpetaFotoId:3618`, `obtenerCarpetaFirmasId:3633`
+- **PASO 7j · movida tal cual desde index.html y gestor.js (la usan nucleo.js, gestor.js y eti** — `etiquetasArray:3651`
+- **PASO 8c: movido desde index.html** — `obtenerCarpetaFotoBorradas:3653`, `archivarFotoEnBorradas:3668`
 
 ## `fotos.js` (699 líneas) — **sección heredada del 2026-12-14, no regenerada (fotos.js no estaba en el paquete); regenerar con `python3 indice.py nucleo.js fotos.js index_control.html`**
 
