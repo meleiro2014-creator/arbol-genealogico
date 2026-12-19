@@ -181,7 +181,7 @@ function memMigaFin(){try{localStorage.removeItem('memProbe');}catch(e){}}
 function memHeap(){var m=window.performance&&performance.memory;return m?m.usedJSHeapSize:0;}
 function puedeMarcarBorrar(){return esAdministrador()||esColaborador();}
 function reemplazoCopia(k,v){if(k==='FOTO'||k==='FOTO_FECHA'||(k.length&&k.charAt(0)==='_'))return undefined;return v;}
-async function blobDatosCopia(personas,alProgreso){var cab=JSON.stringify({formato:'Libro de los Ancestros',version:1,fecha:new Date().toISOString()}),partes=[cab.slice(0,-1)+',"personas":['],N=1000;
+async function blobDatosCopia(personas,alProgreso){await textosAsegurar();var cab=JSON.stringify({formato:'Libro de los Ancestros',version:1,fecha:new Date().toISOString()}),partes=[cab.slice(0,-1)+',"personas":['],N=1000;
 for(var i=0;i<personas.length;i+=N){var s=JSON.stringify(personas.slice(i,i+N),reemplazoCopia);partes.push((i?',':'')+s.slice(1,-1));if(alProgreso)alProgreso(i,personas.length);await new Promise(function(r){setTimeout(r,0);});}
 partes.push(']}');return new Blob(partes,{type:'application/json'});}
 var remotoArbolMod=null,remotoFotosMod=null,fotoFolderIdCache=null,marcaArbolPendiente=null,marcarArbolVistoTrasSubir=false;

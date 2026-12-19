@@ -3,7 +3,7 @@
    almacén de fotos bajo demanda y constructor del prompt de Gemini (GEM_*).
    Script CLÁSICO (no módulo): todo queda en el ámbito global, igual que cuando estaba en index.html.
    Se carga antes del script principal de index.html. Publicar siempre junto con index.html. */
-var NUCLEO_VERSION='2026.12.19.4';
+var NUCLEO_VERSION='2026.12.19.7';
 /* ===== PLAN 2 · PASO A1 · MEDIR EL ARRANQUE (no cambia el comportamiento) =====
    ARR guarda el tiempo de cada paso del arranque (abrir la base, leer fichas, normalizar, bIdx,
    componentes conexos, visibles, primer pintado), cuántas fichas se leyeron y la memoria si el navegador
@@ -371,8 +371,26 @@ function ocultarProgresoDrive(contenedorId){
 var wrap=document.getElementById(contenedorId||'driveOpProgresoWrap');
 if(wrap)wrap.style.display='none';
 }
-function oDB(){return new Promise(function(res,rej){var r=indexedDB.open(DB);r.onupgradeneeded=function(e){var d=e.target.result;if(!d.objectStoreNames.contains(ST)){var s=d.createObjectStore(ST,{keyPath:'ID'});s.createIndex('APELLIDO1','APELLIDO1',{unique:false});}if(!d.objectStoreNames.contains(BK))d.createObjectStore(BK,{keyPath:'id'});if(!d.objectStoreNames.contains(CFG))d.createObjectStore(CFG,{keyPath:'id'});if(!d.objectStoreNames.contains('cambios'))d.createObjectStore('cambios',{keyPath:'id'});};r.onsuccess=function(e){db=e.target.result;db.onversionchange=function(){db.close();};if(db.objectStoreNames.contains('cambios')){try{db.transaction('cambios','readwrite').objectStore('cambios').clear();}catch(e2){}}res(db);};r.onerror=function(){rej(r.error);};r.onblocked=function(){rej(new Error('Hay otra pestaña con la aplicación abierta; ciérrala e inténtalo de nuevo'));};});}
-function sAll(d,opciones){
+function oDB(){return new Promise(function(res,rej){
+function fin(d){db=d;db.onversionchange=function(){db.close();};if(db.objectStoreNames.contains('cambios')){try{db.transaction('cambios','readwrite').objectStore('cambios').clear();}catch(e2){}}res(db);}
+var MSG_OTRA='Hay otra pestaña con la aplicación abierta; ciérrala e inténtalo de nuevo';
+var r=indexedDB.open(DB);
+r.onupgradeneeded=function(e){var d=e.target.result;if(!d.objectStoreNames.contains(ST)){var s=d.createObjectStore(ST,{keyPath:'ID'});s.createIndex('APELLIDO1','APELLIDO1',{unique:false});}if(!d.objectStoreNames.contains(BK))d.createObjectStore(BK,{keyPath:'id'});if(!d.objectStoreNames.contains(CFG))d.createObjectStore(CFG,{keyPath:'id'});if(!d.objectStoreNames.contains('cambios'))d.createObjectStore('cambios',{keyPath:'id'});if(!d.objectStoreNames.contains(TXT_ST))d.createObjectStore(TXT_ST,{keyPath:'ID'});};
+r.onsuccess=function(e){
+var d=e.target.result;
+if(d.objectStoreNames.contains(TXT_ST)){fin(d);return;}
+/* C1: base de antes de esta versión: se sube la versión una sola vez para crear el almacén «textos». */
+var v=d.version+1;d.close();
+var r2=indexedDB.open(DB,v);
+r2.onupgradeneeded=function(e2){var d2=e2.target.result;if(!d2.objectStoreNames.contains(TXT_ST))d2.createObjectStore(TXT_ST,{keyPath:'ID'});};
+r2.onsuccess=function(e2){fin(e2.target.result);};
+r2.onerror=function(){rej(r2.error);};
+r2.onblocked=function(){rej(new Error(MSG_OTRA));};
+};
+r.onerror=function(){rej(r.error);};
+r.onblocked=function(){rej(new Error(MSG_OTRA));};
+});}
+function sAllInterno(d,opciones){
 opciones=opciones||{};
 for(var iTf=0;iTf<d.length;iTf++)marcarTieneFoto(d[iTf]);
 var marcarSucio=opciones.marcarANOCALCSucio!==false;
@@ -385,13 +403,18 @@ tx.oncomplete=function(){res();};
 tx.onerror=function(){rej(tx.error);};
 });
 }
-var p=txProm([ST],function(tx){tx.objectStore(ST).clear();});
+var conT=textosTieneStore(),ALM=conT?[ST,TXT_ST]:[ST];
+var p=txProm(ALM,function(tx){tx.objectStore(ST).clear();if(conT)tx.objectStore(TXT_ST).clear();});
 for(var i=0;i<d.length;i+=LOTE){
 (function(lote){
 p=p.then(function(){
-return txProm([ST],function(tx){
-var s=tx.objectStore(ST);
-lote.forEach(function(r){s.put(r);});
+return txProm(ALM,function(tx){
+var s=tx.objectStore(ST),tt=conT?tx.objectStore(TXT_ST):null;
+lote.forEach(function(r){
+if(!conT){s.put(r);return;}
+s.put(textosSeparar(r));
+var x=textosDe(r);if(x)tt.put(x);
+});
 });
 });
 })(d.slice(i,i+LOTE));
@@ -454,7 +477,185 @@ async function sincronizarCambiosDriveInterno(forzar,mostrarProgreso){if(!driveR
 if(forzar)toast('Conecta primero Google Drive para sincronizar cambios',true);return;}
 if(mostrarProgreso)mostrarProgresoDrive('Comprobando cambios pendientes en Drive...','camSyncProgresoWrap');
 try{await refrescarCambiosDesdeDrive();var e=document.getElementById('cambiosEstadoSync');if(e)e.textContent='Sincronizado con Google Drive · '+new Date().toLocaleTimeString('es-ES');actualizarContadorCambios();registrarSincronizacionDrive();var vcm=document.getElementById('vCam');if(vcm&&vcm.classList.contains('active')&&typeof mostrarCambios==='function')mostrarCambios('pendientes');if(mostrarProgreso)ocultarProgresoDrive('camSyncProgresoWrap');if(forzar)toast('Cambios sincronizados con Google Drive');}catch(err){if(mostrarProgreso)ocultarProgresoDrive('camSyncProgresoWrap');var e=document.getElementById('cambiosEstadoSync');if(e)e.textContent='Pendiente de sincronizar con Drive';if(forzar)toast('No se pudieron sincronizar los cambios: '+err.message,true);}}
-function lAll(){var __tL0=arrAhora();return new Promise(function(res,rej){var r=db.transaction(ST,'readonly').objectStore(ST).getAll();r.onerror=function(){rej(r.error);};r.onsuccess=function(){arrPaso('leer las fichas de la base (getAll)',__tL0,r.result.length.toLocaleString('es-ES')+' fichas leídas');var __tN0=arrAhora();var limpia = r.result.map(function(p) {['ID','APROX','MotivoAprox','NoVISIBLE','APELLIDO1','APELLIDO2','NOMBRE','PADRE','MADRE','LUGARNAC','LUGARDEF','OBSERVACIONES','SEXO','FechaEdicion','M1','MF1','ML1','M2','MF2','ML2','M3','MF3','ML3','M4','MF4','ML4','M5','MF5','ML5','M6','MF6','ML6','FALLECIDO','FOTO','TIENEFOTO','FOTO_FECHA','FOTO_RECON','FOTO_BASE','ANOCALC','ANOCALC_MOTIVO','ANOCALC_DISTANCIA','ETIQUETAS','LUGARCALC','LUGARCALC_CONFIANZA','LUGARCALC_MOTIVO','BORRAR','REVISADA'].forEach(function(k) {if(p[k] === null || p[k] === undefined) p[k] = '';if(typeof p[k] !== 'string') p[k] = String(p[k]);});return p;});arrPaso('normalizar los campos de las fichas',__tN0,limpia.length.toLocaleString('es-ES')+' fichas');res(limpia);};r.onerror=function(){rej(r.error);};});}
+/* ===== Plan 2 · C1 · Textos pesados aparte =====
+   OBSERVACIONES, ANOCALC_MOTIVO y LUGARCALC_MOTIVO (≈48 MB) ya no van dentro de la ficha guardada en la base local: viven en el
+   almacén «textos» (clave = ID de la ficha, solo si la ficha tiene algún texto). La ficha en memoria sigue teniendo los tres campos
+   como siempre (p.OBSERVACIONES…), así que el código que los lee o los escribe no cambia.
+   · Al arrancar, lAll lee las fichas sin los textos (rápido), las marca como «pendientes de textos» (TEXTOS_PEND) y, pasado un
+     instante, los trae por tandas desde el almacén «textos» (textosHidratarLista). Mientras una ficha está pendiente, sus tres
+     campos valen '' en memoria.
+   · NINGUNA escritura pierde textos: sAll, sPersonas y textosGuardarSoloAlmacen traen antes los textos de las fichas pendientes que
+     van a escribir. Lo que recorre o serializa todas las fichas (copias, huellas, comparaciones, Control) llama antes a
+     textosAsegurar().
+   · Una ficha cuyo registro guardado aún lleva los tres campos dentro (base de antes de C1, o escrita por una página antigua) se
+     considera completa y no está pendiente. textosMigrarFondo() las pasa al formato nuevo en segundo plano, por tandas atómicas
+     (se puede interrumpir y se reanuda) y anota CFG «textosMigrados» al terminar.
+   · backup-arbol.json y todos los archivos de datos no cambian de formato: la ficha se serializa completa desde memoria. */
+var TXT_ST='textos',TEXTOS_CAMPOS=['OBSERVACIONES','ANOCALC_MOTIVO','LUGARCALC_MOTIVO'];
+var TEXTOS_PEND=new WeakSet(),TEXTOS_CORRIENDO=null,TEXTOS_LOTE=3000,TEXTOS_MIG_LOTE=500,TEXTOS_RETARDO=1200,TEXTOS_MIGRANDO=false;
+function textosTieneStore(){return !!(db&&db.objectStoreNames&&db.objectStoreNames.contains(TXT_ST));}
+function textosTieneClaves(r){for(var i=0;i<TEXTOS_CAMPOS.length;i++){if(Object.prototype.hasOwnProperty.call(r,TEXTOS_CAMPOS[i]))return true;}return false;}
+/* Copia superficial de la ficha sin los tres textos (ni las cachés de búsqueda _obsF/_obsN, que repetían OBSERVACIONES). */
+function textosSeparar(p){var r={};for(var k in p){if(!Object.prototype.hasOwnProperty.call(p,k))continue;if(TEXTOS_CAMPOS.indexOf(k)>=0||k==='_obsF'||k==='_obsN')continue;r[k]=p[k];}return r;}
+/* Registro del almacén «textos» de esta ficha, o null si no tiene ningún texto. */
+function textosDe(p){var x=null;for(var i=0;i<TEXTOS_CAMPOS.length;i++){var k=TEXTOS_CAMPOS[i],v=p[k];if(v!==undefined&&v!==null&&v!==''){if(!x)x={ID:String(p.ID)};x[k]=String(v);}}return x;}
+function textosBorrarClave(st,id){st.delete(String(id));var n=Number(id);if(String(n)===String(id))st.delete(n);}
+function textosAplicar(lista,rec){
+for(var i=0;i<lista.length;i++){var p=lista[i];if(!TEXTOS_PEND.has(p))continue;
+TEXTOS_CAMPOS.forEach(function(k){if((p[k]===''||p[k]===undefined||p[k]===null)&&rec[k])p[k]=String(rec[k]);});}
+}
+function textosPorIds(mapa){
+return new Promise(function(res,rej){
+var ids=Object.keys(mapa),tx=db.transaction(TXT_ST,'readonly'),s=tx.objectStore(TXT_ST);
+ids.forEach(function(id){
+var r=s.get(id);r.onsuccess=function(){
+if(r.result){textosAplicar(mapa[id],r.result);return;}
+var n=Number(id);if(String(n)!==id)return;
+var r2=s.get(n);r2.onsuccess=function(){if(r2.result)textosAplicar(mapa[id],r2.result);};
+};
+});
+tx.oncomplete=function(){res();};tx.onerror=function(){rej(tx.error);};tx.onabort=function(){rej(tx.error);};
+});
+}
+function textosBarrido(mapa){
+return new Promise(function(res,rej){
+var ultima,hay=false;
+function tanda(){
+var rango=hay?IDBKeyRange.lowerBound(ultima,true):undefined,r;
+try{r=db.transaction(TXT_ST,'readonly').objectStore(TXT_ST).getAll(rango,TEXTOS_LOTE);}catch(e){rej(e);return;}
+r.onerror=function(){rej(r.error);};
+r.onsuccess=function(){
+var lote=r.result;
+if(lote.length){ultima=lote[lote.length-1].ID;hay=true;}
+for(var i=0;i<lote.length;i++){var l=mapa[String(lote[i].ID)];if(l)textosAplicar(l,lote[i]);}
+if(lote.length<TEXTOS_LOTE){res();return;}
+setTimeout(tanda,0);
+};
+}
+tanda();
+});
+}
+/* Trae los textos de las fichas de «lista» que sigan pendientes. Devuelve una promesa; al resolverse ya no quedan pendientes en lista. */
+function textosHidratarLista(lista){
+var mapa={},pend=[],n=0,i;
+for(i=0;i<lista.length;i++){var p=lista[i];if(p&&TEXTOS_PEND.has(p)){var k=String(p.ID);(mapa[k]=mapa[k]||[]).push(p);pend.push(p);n++;}}
+if(!n)return Promise.resolve(0);
+function fin(){for(var j=0;j<pend.length;j++)TEXTOS_PEND.delete(pend[j]);return n;}
+if(!textosTieneStore()){fin();return Promise.resolve(0);}
+if(n<=300)return textosPorIds(mapa).then(fin);
+if(TEXTOS_CORRIENDO)return TEXTOS_CORRIENDO.then(null,function(){}).then(function(){return textosHidratarLista(lista);});
+var t0=arrAhora(),pr=textosBarrido(mapa).then(function(){fin();if(typeof arrPaso==='function')arrPaso('traer los textos de las fichas (observaciones y motivos)',t0,n.toLocaleString('es-ES')+' fichas');return n;});
+TEXTOS_CORRIENDO=pr;
+var limpiar=function(){if(TEXTOS_CORRIENDO===pr)TEXTOS_CORRIENDO=null;};
+pr.then(limpiar,limpiar);
+return pr;
+}
+/* ids opcional: solo esas fichas (las que no existan se ignoran); sin ids, todo el árbol en memoria. */
+function textosAsegurar(ids){
+if(!ids)return textosHidratarLista(D||[]);
+var l=[];(ids||[]).forEach(function(id){var p=PI[id];if(p)l.push(p);});
+return textosHidratarLista(l);
+}
+function textosHayPendientes(){if(!D)return false;for(var i=0;i<D.length;i++){if(TEXTOS_PEND.has(D[i]))return true;}return false;}
+/* Lo llama lAll al terminar: trae los textos en segundo plano y, después, migra la base si hace falta. */
+function textosArrancarFondo(lista){
+if(!textosTieneStore())return;
+setTimeout(function(){
+textosHidratarLista(lista).then(function(){return textosMigrarFondo();}).catch(function(e){console.warn('Textos de las fichas (segundo plano):',e);});
+},TEXTOS_RETARDO);
+}
+/* Pasa a la base las fichas que aún llevan los textos dentro. Cada tanda es una sola transacción (textos + ficha): o se hace entera o no. */
+async function textosMigrarFondo(){
+if(TEXTOS_MIGRANDO||!textosTieneStore())return;
+var ya=await leerValorCFG('textosMigrados');if(ya===1||ya==='1')return;
+TEXTOS_MIGRANDO=true;
+try{
+var ultima,hay=false,total=0,t0=arrAhora();
+for(;;){
+var rango=hay?IDBKeyRange.lowerBound(ultima,true):undefined;
+var r=await new Promise(function(ok,ko){
+var tx=db.transaction([ST,TXT_ST],'readwrite'),s=tx.objectStore(ST),tt=tx.objectStore(TXT_ST),n=0,ult=null,cuenta=0;
+var rq=s.getAll(rango,TEXTOS_MIG_LOTE);
+rq.onsuccess=function(){
+var lote=rq.result;n=lote.length;if(n)ult=lote[n-1].ID;
+lote.forEach(function(rec){
+if(!textosTieneClaves(rec))return;
+var x=textosDe(rec);
+if(x)tt.put(x);else textosBorrarClave(tt,rec.ID);
+s.put(textosSeparar(rec));cuenta++;
+});
+};
+tx.oncomplete=function(){ok({n:n,ult:ult,cuenta:cuenta});};
+tx.onerror=function(){ko(tx.error);};tx.onabort=function(){ko(tx.error);};
+});
+total+=r.cuenta;
+if(r.n<TEXTOS_MIG_LOTE)break;
+ultima=r.ult;hay=true;
+await new Promise(function(ok){setTimeout(ok,40);});
+}
+await guardarValorCFG('textosMigrados',1);
+if(typeof arrPaso==='function')arrPaso('pasar los textos de las fichas al almacén aparte (una sola vez)',t0,total.toLocaleString('es-ES')+' fichas');
+}finally{TEXTOS_MIGRANDO=false;}
+}
+/* Guarda solo estas fichas (transacción corta), con los textos aparte. Sustituye a las escrituras directas en el almacén. */
+function textosGuardarSoloAlmacen(ids){
+var l=[];ids.forEach(function(id){var p=PI[id];if(p)l.push(p);});
+return textosHidratarLista(l).then(function(){
+return new Promise(function(resolve,reject){
+var conT=textosTieneStore(),tx=db.transaction(conT?[ST,TXT_ST]:[ST],'readwrite'),st=tx.objectStore(ST),tt=conT?tx.objectStore(TXT_ST):null;
+l.forEach(function(pe){
+marcarTieneFoto(pe);
+if(!conT){st.put(pe);return;}
+st.put(textosSeparar(pe));
+var x=textosDe(pe);if(x)tt.put(x);else textosBorrarClave(tt,pe.ID);
+});
+tx.oncomplete=function(){resolve();};tx.onerror=function(){reject(tx.error);};tx.onabort=function(){reject(tx.error);};
+});
+});
+}
+function sAll(d,opciones){return textosHidratarLista(d||[]).then(function(){return sAllInterno(d,opciones);});}
+/* Plan 2 · C3 · Lectura de las fichas por tandas. Antes era un único getAll() de las ~130.000 fichas: un bloque largo que en el móvil
+   parece colgado. Ahora se leen LALL_LOTE fichas por transacción, ordenadas por clave, y entre una tanda y otra se cede el control al
+   navegador. Con conProgreso (solo el arranque del Libro) se pinta «Cargando el árbol… N de M» y la barra pasa de indeterminada a real.
+   La normalización de campos es exactamente la de siempre. La clave se toma tal cual está guardada (puede ser texto o número). */
+var LALL_LOTE=5000,LALL_CAMPOS=['ID','APROX','MotivoAprox','NoVISIBLE','APELLIDO1','APELLIDO2','NOMBRE','PADRE','MADRE','LUGARNAC','LUGARDEF','OBSERVACIONES','SEXO','FechaEdicion','M1','MF1','ML1','M2','MF2','ML2','M3','MF3','ML3','M4','MF4','ML4','M5','MF5','ML5','M6','MF6','ML6','FALLECIDO','FOTO','TIENEFOTO','FOTO_FECHA','FOTO_RECON','FOTO_BASE','ANOCALC','ANOCALC_MOTIVO','ANOCALC_DISTANCIA','ETIQUETAS','LUGARCALC','LUGARCALC_CONFIANZA','LUGARCALC_MOTIVO','BORRAR','REVISADA'];
+function lAll(conProgreso){
+var __tL0=arrAhora(),total=0,out=[],ultima,hay=false,msNorm=0;
+function pintar(n){
+window.__etapa='leyendo las fichas ('+n.toLocaleString('es-ES')+' de '+total.toLocaleString('es-ES')+')';
+if(!conProgreso)return;
+try{
+var tx=document.getElementById('pbInicioTxt'),bar=document.getElementById('pbInicio'),pf=bar&&bar.querySelector('.pf');
+if(tx)tx.textContent='Cargando el árbol… '+n.toLocaleString('es-ES')+' de '+total.toLocaleString('es-ES');
+if(pf&&total){pf.classList.remove('indet');pf.style.width=Math.max(3,Math.min(100,Math.round(100*n/total)))+'%';}
+}catch(e){}
+}
+return new Promise(function(res,rej){
+function tanda(){
+var rango=hay?IDBKeyRange.lowerBound(ultima,true):undefined;
+var r=db.transaction(ST,'readonly').objectStore(ST).getAll(rango,LALL_LOTE);
+r.onerror=function(){rej(r.error);};
+r.onsuccess=function(){
+var lote=r.result;
+if(lote.length){ultima=lote[lote.length-1].ID;hay=true;}
+var __tN0=arrAhora();
+for(var i=0;i<lote.length;i++){var p=lote[i];if(!textosTieneClaves(p))TEXTOS_PEND.add(p);LALL_CAMPOS.forEach(function(k){if(p[k]===null||p[k]===undefined)p[k]='';if(typeof p[k]!=='string')p[k]=String(p[k]);});out.push(p);}
+msNorm+=arrAhora()-__tN0;
+if(lote.length<LALL_LOTE){
+arrPaso('leer las fichas de la base (por tandas de '+LALL_LOTE.toLocaleString('es-ES')+')',__tL0,out.length.toLocaleString('es-ES')+' fichas leídas');
+arrPaso('normalizar los campos de las fichas',arrAhora()-msNorm,out.length.toLocaleString('es-ES')+' fichas');
+textosArrancarFondo(out);
+res(out);return;
+}
+pintar(out.length);
+setTimeout(tanda,0);
+};
+}
+var rc=db.transaction(ST,'readonly').objectStore(ST).count();
+rc.onerror=function(){rej(rc.error);};
+rc.onsuccess=function(){total=rc.result||0;pintar(0);tanda();};
+});
+}
 /* ===== CONFIGURACIÓN COMÚN DE LA RAÍZ DE DOCUMENTOS =====
    El archivo vive en la carpeta ancla (la raíz predeterminada) y contiene la
    carpeta que debe usar toda la familia. Así un Cronista no depende de la
@@ -1996,6 +2197,7 @@ async function difSubir(carpetaId,nombre,partes){
   if(!r||!r.ok)throw new Error('Drive respondió '+(r?r.status:'sin respuesta')+' al subir '+nombre);
 }
 async function difPublicar(carpetaId,alProgreso){
+  await textosAsegurar();
   var t0=arrAhora(),N=D.length,i,huellas={},pos={};
   var av=function(m){try{if(alProgreso)alProgreso(m);}catch(e){}};
   for(i=0;i<N;i++){
@@ -2051,7 +2253,7 @@ async function anotarPublicacionArbolOficial(carpetaId,alProgreso){
       var r=await difPublicar(carpetaId,alProgreso);
       seq=r.seq;
       out.resumen=r.primera?'primera publicación con diferencias (los dispositivos restaurarán completo esta vez)':(r.paquete?'paquete de diferencias '+r.seq+': '+r.cambiadas.toLocaleString('es-ES')+' fichas cambiadas o nuevas, '+r.borradas.toLocaleString('es-ES')+' borradas':'sin cambios desde la publicación anterior');
-      try{await guardarValorCFG('arbolSeqLocal',seq);}catch(e){}
+      try{await guardarValorCFG('arbolSeqLocal',seq);await guardarValorCFG('arbolBaseFecha',new Date().toISOString());}catch(e){}
     }catch(e){out.error=(e&&e.message)?e.message:String(e);seq=null;}
     out.seq=seq;
     if(alias)await marcarArbolOficialPublicado(alias.id,D.length,seq);
@@ -2069,6 +2271,151 @@ var props={personas:String(personas),publicadoEn:new Date().toISOString(),seq:(s
 var r=await fetch('https://www.googleapis.com/drive/v3/files/'+fileId,{method:'PATCH',headers:{Authorization:'Bearer '+driveAccessToken,'Content-Type':'application/json'},body:JSON.stringify({appProperties:props})});
 return r.ok;
 }catch(e){return false;}
+}
+/* ===== Plan 2 · D4 · Poner un dispositivo al día aplicando los paquetes de diferencias =====
+   El dispositivo recuerda en CFG de qué publicación viene: «arbolSeqLocal» (nº de secuencia) y «arbolBaseFecha» (cuándo se
+   publicó). Lo anotan la restauración completa (index.html) y la publicación del Archivero (anotarPublicacionArbolOficial).
+   d4Preparar() NO toca nada: decide el modo y calcula qué se aplicaría.
+     · 'alDia'       : la secuencia del dispositivo es la de la copia oficial.
+     · 'diferencias' : se pueden aplicar los paquetes seqLocal+1 … seqOficial.
+     · 'completo'    : hay que restaurar la copia completa (con el aviso de D2). Motivos: el dispositivo no sabe su secuencia,
+                       la copia oficial no trae secuencia, falta un paquete o no encadena, hay más de D4_MAX_PAQUETES pendientes
+                       o la suma de personas no cuadra.
+   Reglas al aplicar: la ficha oficial sustituye a la local, SALVO que la local tenga una edición sin enviar; en ese caso se
+   conserva y se avisa. «Edición sin enviar» = un registro propio PENDIENTE en el Registro de cambios (Cronistas); en el
+   dispositivo del Archivero, que edita directamente y no deja registro, se usa la FechaEdicion posterior al día de la última
+   actualización (solo tiene el día: es una pista). Las fotos locales (FOTO, FOTO_FECHA) nunca se tocan.
+   Aplicar un paquete es sustituir o borrar fichas por ID, así que repetirlo no hace daño. */
+var D4_MAX_PAQUETES=30,d4EnCurso=false;
+function d4Dia(iso){var d=new Date(iso);if(!iso||isNaN(d.getTime()))return '';return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function d4NombreFicha(p){try{var n=[p.NOMBRE,p.APELLIDO1,p.APELLIDO2].filter(function(x){return x&&String(x).trim();}).join(' ').trim();return n||'sin nombre';}catch(e){return 'sin nombre';}}
+/* Datos de la publicación que Drive anota en las propiedades del backup-arbol.json (D1 y D3). */
+function d4LeerPropiedades(archivo){
+  var pr=(archivo&&archivo.appProperties)||{},seq=parseInt(pr.seq,10),per=parseInt(pr.personas,10);
+  return {seq:isNaN(seq)?null:seq,personas:isNaN(per)?null:per,publicadoEn:pr.publicadoEn||(archivo&&archivo.modifiedTime)||null};
+}
+/* Anota de qué publicación viene este dispositivo. seq null/indefinido = no se sabe (se restaurará completo la próxima vez). */
+async function d4GuardarBase(seq,publicadoEn){
+  var ok=(typeof seq==='number'&&!isNaN(seq));
+  await guardarValorCFG('arbolSeqLocal',ok?seq:null);
+  await guardarValorCFG('arbolBaseFecha',ok?(publicadoEn||null):null);
+}
+async function d4Preparar(alProgreso){
+  var t0=arrAhora(),av=function(m){try{if(alProgreso)alProgreso(m);}catch(e){}};
+  var plan={modo:'completo',motivo:'',seqLocal:null,seqOficial:null,publicadoEn:null,modificadoEn:null,paquetes:0,bytes:0,
+            nuevas:0,cambiadas:0,iguales:0,borradas:0,borradasConservadas:0,conservadas:[],personasOficial:null,_aplicar:null};
+  var completo=function(m){plan.modo='completo';plan.motivo=m;plan._aplicar=null;arrPaso('poner al día (D4): restaurar completo',t0,m);return plan;};
+  if(!Array.isArray(D)||!D.length)return completo('este dispositivo no tiene el árbol guardado');
+  await textosAsegurar();
+  var seqLocal=await leerValorCFG('arbolSeqLocal'),baseDia=d4Dia(await leerValorCFG('arbolBaseFecha'));
+  av('Comprobando la copia oficial en Drive...');
+  var archivo=await buscarArchivoBackupDrive();
+  if(!archivo)return completo('todavía no hay copia oficial en Drive');
+  var of=d4LeerPropiedades(archivo);
+  plan.seqLocal=(typeof seqLocal==='number'&&!isNaN(seqLocal))?seqLocal:null;plan.seqOficial=of.seq;plan.publicadoEn=of.publicadoEn;plan.modificadoEn=archivo.modifiedTime||null;
+  if(of.seq===null)return completo('la copia oficial no trae número de secuencia (se publicó sin paquete de diferencias)');
+  if(plan.seqLocal===null)return completo('este dispositivo aún no sabe de qué publicación viene');
+  if(plan.seqLocal===of.seq){plan.modo='alDia';arrPaso('poner al día (D4): ya al día',t0,'seq '+of.seq);return plan;}
+  if(plan.seqLocal>of.seq)return completo('este dispositivo va por delante de la copia oficial (secuencia '+plan.seqLocal+' frente a '+of.seq+')');
+  var pend=of.seq-plan.seqLocal;plan.paquetes=pend;
+  if(pend>D4_MAX_PAQUETES)return completo('hay '+pend+' paquetes pendientes y el máximo para actualizar por diferencias es '+D4_MAX_PAQUETES);
+  var carpetaId=await obtenerCarpetaArbolOficialId(true);
+  if(!carpetaId)return completo('no se encontró la carpeta ARBOL_OFICIAL');
+  av('Buscando los paquetes de diferencias...');
+  var lista=await listarTodosArchivosDrive("'"+carpetaId+"' in parents and trashed=false and name contains '"+DIF_PREFIJO+"'",'id,name,size'),porSeq={},s,i;
+  lista.forEach(function(f){var m=/^diff-arbol-(\d{6})\.json$/.exec(f.name||'');if(m)porSeq[parseInt(m[1],10)]=f;});
+  var faltan=[];
+  for(s=plan.seqLocal+1;s<=of.seq;s++){if(!porSeq[s])faltan.push(s);}
+  if(faltan.length)return completo((faltan.length>1?'faltan los paquetes ':'falta el paquete ')+faltan.slice(0,6).join(', ')+(faltan.length>6?'…':''));
+  var paquetes=[];
+  for(s=plan.seqLocal+1;s<=of.seq;s++){
+    av('Descargando el paquete '+(s-plan.seqLocal)+' de '+pend+'...');
+    var pk=await leerArchivoDriveJSON(porSeq[s]);
+    if(!pk||pk.formato!=='diferencias-arbol'||pk.seq!==s||pk.desdeSeq!==s-1||!Array.isArray(pk.personas)||!Array.isArray(pk.borrados)||typeof pk.personasTotal!=='number')
+      return completo('el paquete '+s+' no se puede leer o no encadena con el anterior');
+    plan.bytes+=parseInt(porSeq[s].size,10)||0;paquetes.push(pk);
+  }
+  var ultimo=paquetes[paquetes.length-1];plan.personasOficial=ultimo.personasTotal;
+  if(of.personas!==null&&of.personas!==ultimo.personasTotal)
+    return completo('el nº de personas anotado en la copia oficial ('+of.personas.toLocaleString('es-ES')+') no coincide con el del último paquete ('+ultimo.personasTotal.toLocaleString('es-ES')+')');
+  /* Los paquetes se funden en orden: lo último que diga alguno manda (una ficha borrada y creada de nuevo vuelve a existir). */
+  var nuevoPorId={},borrar={},k;
+  paquetes.forEach(function(pk){
+    pk.borrados.forEach(function(id){id=String(id);delete nuevoPorId[id];borrar[id]=1;});
+    pk.personas.forEach(function(p){if(!p||p.ID===undefined||p.ID===null)return;var id=String(p.ID);p.ID=id;nuevoPorId[id]=p;delete borrar[id];});
+  });
+  /* Ediciones locales sin enviar */
+  var admin=esAdministrador(),usuario=(googleIdentidad&&(googleIdentidad.name||googleIdentidad.email))||'',pendPorId={};
+  av('Comprobando tus cambios pendientes...');
+  try{await refrescarCambiosDesdeDrive();}
+  catch(eReg){if(!admin)return completo('no se pudo leer el registro de cambios para comprobar tus ediciones pendientes');}
+  (CAMBIOS_CACHE||[]).forEach(function(c){if(c&&c.estado==='pendiente'&&usuario&&c.usuario===usuario){var id=String(c.personaId);(pendPorId[id]=pendPorId[id]||{})[c.tipo]=1;}});
+  var motivoEdicion=function(id,local){
+    if(pendPorId[id])return 'tiene un cambio tuyo pendiente de revisión';
+    if(admin&&baseDia){var fl=d2Val(local.FechaEdicion);if(fl&&fl>baseDia)return 'editada aquí después de la última actualización';}
+    return '';
+  };
+  var aplicar=[],borrarOk=[],nuevas=0;
+  for(k in nuevoPorId){
+    var nueva=nuevoPorId[k],local=PI[k];
+    if(!local){
+      if(pendPorId[k]&&pendPorId[k].eliminar){plan.conservadas.push({id:k,nombre:d4NombreFicha(nueva),motivo:'la has eliminado tú y está pendiente de revisión'});continue;}
+      aplicar.push(nueva);nuevas++;continue;
+    }
+    if(!d2Distinta(local,nueva)){plan.iguales++;continue;}
+    var mo=motivoEdicion(k,local);
+    if(mo){plan.conservadas.push({id:k,nombre:d4NombreFicha(local),motivo:mo});continue;}
+    aplicar.push(nueva);plan.cambiadas++;
+  }
+  for(k in borrar){
+    var l2=PI[k];if(!l2)continue;
+    var mo2=motivoEdicion(k,l2);
+    if(mo2){plan.conservadas.push({id:k,nombre:d4NombreFicha(l2),motivo:mo2+' y la copia oficial la ha borrado'});plan.borradasConservadas++;continue;}
+    borrarOk.push(k);
+  }
+  plan.nuevas=nuevas;plan.borradas=borrarOk.length;
+  /* La suma de personas debe cuadrar con la copia oficial, contando lo que el dispositivo tiene de más o de menos por sus propios
+     cambios pendientes: fichas creadas aquí (aún no oficiales), fichas borradas por la oficial que se conservan, y fichas
+     oficiales que aquí se han eliminado (pendiente de revisión). */
+  var crearLocal=0,elimAusentes=0,idp;
+  for(idp in pendPorId){
+    if(pendPorId[idp].crear&&PI[idp]&&!nuevoPorId[idp])crearLocal++;
+    if(pendPorId[idp].eliminar&&!PI[idp]&&!borrar[idp])elimAusentes++;
+  }
+  var finalCount=D.length+nuevas-borrarOk.length,esperado=ultimo.personasTotal+crearLocal+plan.borradasConservadas-elimAusentes;
+  if(finalCount!==esperado)
+    return completo('la suma de personas no cuadra: tras aplicar los paquetes este dispositivo tendría '+finalCount.toLocaleString('es-ES')+' y debería tener '+esperado.toLocaleString('es-ES')+' (la copia oficial tiene '+ultimo.personasTotal.toLocaleString('es-ES')+')');
+  plan.modo='diferencias';plan._aplicar={aplicar:aplicar,borrar:borrarOk};
+  arrPaso('poner al día (D4): plan',t0,pend+' paquetes · '+nuevas+' nuevas · '+plan.cambiadas+' cambiadas · '+borrarOk.length+' borradas · '+plan.conservadas.length+' conservadas');
+  return plan;
+}
+/* Aplica el plan de d4Preparar. Si algo falla al guardar, deja la memoria como estaba y relanza el error (la secuencia no avanza). */
+async function d4Aplicar(plan,alProgreso){
+  var t0=arrAhora(),ap=plan&&plan._aplicar;
+  if(!ap||plan.modo!=='diferencias')throw new Error('plan de actualización no válido');
+  var Dantes=D.slice(),pos={},i,ids=[],nuevos=[],borr={};
+  try{
+    for(i=0;i<D.length;i++)pos[String(D[i].ID)]=i;
+    ap.aplicar.forEach(function(f){
+      var id=f.ID,loc=PI[id];
+      f.FOTO=(loc&&loc.FOTO)||'';f.FOTO_FECHA=(loc&&loc.FOTO_FECHA)||'';
+      marcarTieneFoto(f);
+      if(pos[id]!==undefined)D[pos[id]]=f;else nuevos.push(f);
+      ids.push(id);
+    });
+    nuevos.forEach(function(f){D.push(f);});
+    ap.borrar.forEach(function(id){borr[id]=1;ids.push(id);});
+    if(ap.borrar.length)D=D.filter(function(p){return !borr[String(p.ID)];});
+    bIdx(D);
+    try{if(alProgreso)alProgreso('Guardando '+ids.length.toLocaleString('es-ES')+' ficha(s) en este dispositivo...');}catch(e){}
+    await sPersonas(ids);
+    await d4GuardarBase(plan.seqOficial,plan.publicadoEn);
+  }catch(err){
+    D=Dantes;bIdx(D);
+    throw err;
+  }
+  arrPaso('poner al día (D4): aplicar',t0,ids.length+' fichas tocadas · seq '+plan.seqOficial);
+  return {tocadas:ids.length,nuevas:plan.nuevas,cambiadas:plan.cambiadas,borradas:plan.borradas,conservadas:plan.conservadas.length};
 }
 /* Lista SOLO los archivos de la carpeta ARBOL_OFICIAL cuyo nombre encaja exactamente con
    backup-arbol-AAAA-MM-DD.json. El filtro "name contains" de la consulta a Drive es
@@ -2907,7 +3254,8 @@ return p;
 }
 function datosLeerPersonas(ids){
 return new Promise(function(res,rej){
-var tx=db.transaction(ST,'readonly'),s=tx.objectStore(ST),out={};
+var conT=textosTieneStore();
+var tx=db.transaction(conT?[ST,TXT_ST]:ST,'readonly'),s=tx.objectStore(ST),ts=conT?tx.objectStore(TXT_ST):null,out={},tout={};
 ids.forEach(function(id){
 /* Las claves pueden estar guardadas como texto o como número: se prueba la que corresponda. */
 var r=s.get(id);r.onsuccess=function(){
@@ -2915,8 +3263,17 @@ if(r.result){out[id]=r.result;return;}
 var n=Number(id);if(String(n)!==id)return;
 var r2=s.get(n);r2.onsuccess=function(){if(r2.result)out[id]=r2.result;};
 };
+if(ts){var rt=ts.get(id);rt.onsuccess=function(){
+if(rt.result){tout[id]=rt.result;return;}
+var n=Number(id);if(String(n)!==id)return;
+var rt2=ts.get(n);rt2.onsuccess=function(){if(rt2.result)tout[id]=rt2.result;};
+};}
 });
-tx.oncomplete=function(){res(out);};tx.onerror=function(){rej(tx.error);};
+tx.oncomplete=function(){
+/* Ficha sin los tres textos dentro = formato nuevo: se le ponen los del almacén «textos». */
+ids.forEach(function(id){var p=out[id];if(!p||textosTieneClaves(p))return;var x=tout[id];TEXTOS_CAMPOS.forEach(function(k){p[k]=(x&&x[k])?String(x[k]):'';});});
+res(out);
+};tx.onerror=function(){rej(tx.error);};
 });
 }
 async function datosAplicarDeOtraPagina(){
@@ -2965,14 +3322,19 @@ var marcarSucio=opciones.marcarANOCALCSucio!==false;
 var idsUnicos=[];
 (ids||[]).forEach(function(id){if(id!=null&&idsUnicos.indexOf(id)<0)idsUnicos.push(id);});
 if(!idsUnicos.length)return Promise.resolve(0);
-return new Promise(function(res,rej){
+return textosAsegurar(idsUnicos).then(function(){return new Promise(function(res,rej){
+var conT=textosTieneStore();
 var stores=[ST,BK];
+if(conT)stores.push(TXT_ST);
 if(db.objectStoreNames.contains(CFG))stores.push(CFG);
-var tx=db.transaction(stores,'readwrite'),s=tx.objectStore(ST),b=tx.objectStore(BK);
+var tx=db.transaction(stores,'readwrite'),s=tx.objectStore(ST),b=tx.objectStore(BK),tt=conT?tx.objectStore(TXT_ST):null;
 idsUnicos.forEach(function(id){
 var p=PI[id];
 if(p)marcarTieneFoto(p);
-if(p)s.put(p);else s.delete(id);
+if(!p){s.delete(id);if(tt)textosBorrarClave(tt,id);return;}
+if(!conT){s.put(p);return;}
+s.put(textosSeparar(p));
+var x=textosDe(p);if(x)tt.put(x);else textosBorrarClave(tt,p.ID);
 });
 /* RENDIMIENTO: aquí se volcaba TODO el árbol (D, con todas las fotos en base64) a BK en cada guardado parcial.
    BK nunca se lee (ver nota de sAll), así que ya no se escribe: guardar una ficha o una foto cuesta solo esa ficha. */
@@ -2988,7 +3350,7 @@ c.put(e);
 };
 }
 tx.oncomplete=function(){datosAvisarOtrasPaginas(idsUnicos,false);res(idsUnicos.length);};tx.onerror=function(){rej(tx.error);};
-});
+});});
 }
 
 /* ===== PASO 7f: carpetas de Drive que usan las dos páginas (movidas tal cual desde index.html) =====
