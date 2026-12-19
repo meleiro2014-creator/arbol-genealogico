@@ -1,57 +1,65 @@
 # El Libro de los Ancestros · Índice de símbolos
 
-Generado automáticamente por `indice.py` el 2026-12-13; la sección de `fotos.js` se regeneró el 2026-12-14 con un script equivalente (acorn). Las secciones de `nucleo.js` e `index_control.html` siguen siendo las del 2026-12-13. **No editar a mano.** Los números de línea son orientativos: tras cualquier cambio, buscar con `grep -n "function NOMBRE" archivo`.
+Generado automáticamente por `indice.py` el 2026-12-19 sobre `nucleo.js` e `index_control.html` 2026.12.19.10; la sección de `fotos.js` es la del 2026-12-14 (no se regeneró: `fotos.js` no estaba disponible). **No editar a mano.** Los números de línea son orientativos: tras cualquier cambio, buscar con `grep -n "function NOMBRE" archivo`.
 
-## `nucleo.js` (2747 líneas)
+## `nucleo.js` (3667 líneas)
 
-- **(sin sección)** — `NUCLEO_VERSION:6`, `DEFAULT_DRIVE_ROOT_FOLDER_ID:7`, `frasesCargarDrive:8`, `frasesGuardarDrive:33`, `guardarSesionDriveLocal:45`, `restaurarSesionDriveLocal:55`, `borrarSesionDriveLocal:66`, `borrarSoloTokenDrive:73`, `activarModoManualDrive:75`, `desactivarModoManualDrive:86`, `obtenerArchivoEnDrivePorNombre:90`, `leerArchivoDriveJSON:99`, `tipoUsuarioActual:105`, `obtenerIdentidadGoogle:109`, `esAdministrador:143`, `esColaborador:146`
-- **PERFIL «GUARDIÁN» (solo lectura)** — `esLector:161`
-- **Compartir/revocar el acceso de Drive con un correo** — `compartirPermisoDrive:176`, `buscarPermisoDrivePorEmail:185`, `revocarPermisoDrive:193`, `revocarAccesoDriveDeEmail:201`, `ajustarRolPermisoDrive:216`, `ajustarPermisosDriveSegunTipo:227`, `exigirIdentidadGoogle:251`, `exigirIdentidadGoogleBase:257`, `toast:274`
-- **MEJORA: indicador de progreso persistente para operaciones de Drive** — `mostrarProgresoDrive:278`, `actualizarProgresoDrive:287`, `ocultarProgresoDrive:293`, `oDB:297`, `sAll:298`, `LOTE:302`, `txProm:303`, `refrescarCambiosDesdeDrive:339`, `obtenerArchivoCambiosDrive:340`, `descargarCambiosDrive:341`, `subirCambiosDriveDatos:342`
-- **FIX: evita que varias sincronizaciones con Drive se ejecuten en** — `sincronizarCambiosDrive:356`, `sincronizarCambiosDriveInterno:376`, `lAll:380`
-- **CONFIGURACIÓN COMÚN DE LA RAÍZ DE DOCUMENTOS** — `obtenerConfigRaizDrive:385`, `cargarConfigRaizDrive:393`, `guardarConfigRaizDrive:401`
-- **CFG genérico (clave/valor) + estado de Google Drive + recordatorio de copia** — `guardarValorCFG:408`, `leerValorCFG:409`, `registrarSincronizacionDrive:410`
-- **CORREGIDO: la pastilla podía quedarse en "Conectando..." para** — `_finalizarEstadoConectandoDrive:430`, `_pararTimeoutConectandoDrive:435`, `extraerIdCarpetaDrive:436`, `conectarGoogleDrive:445`, `tokenDriveValido:507`, `avisarSesionDriveCaducada:513`, `intentarConexionSilenciosaDrive:518`, `driveMoverArchivoConPropiedades:544`, `papeleraDriveSilenciosa:550`, `crearArchivoDriveVacioConMetadatos:554`, `subirContenidoArchivoDrive:567`, `driveMoverArchivo:595`, `driveEliminarArchivo:603`
-- **CORREGIDO: usar papelera (trashed:true) en vez de borrado permanente** — `driveRenombrarArchivo:620`
-- **ESCUDOS DE LINAJES (Drive: Genealogia/escudos/<linaje>.png, carpeta «escudos» directamente** — `leerBiografiasDrive:630`, `esc:647`, `escAttr:648`, `escTA:649`, `obtenerArchivoIdsReservadosDrive:653`, `leerIdsReservadosDrive:667`, `guardarIdsReservadosDrive:684`, `impCambiosLeerDrive:702`
-- **REPARAR LA FOTO CON GEMINI (dentro de «Editar foto» de la ficha)** — `GEM_FONDOS:716`, `GEM_RASGOS:722`, `GEM_CHOQUE:734`, `GEM_ESTADO:735`, `gemEstado:737`, `GEM_FUENTES:741`, `GEM_FUENTE_TXT:749`, `gemTextoObjeto:757`, `gemConstruirPromptHistorico:763`, `gemConstruirPrompt:800`, `gemPanelHtml:841`, `gemActualizar:881`, `gemRasgo:918`, `gemCopiarTexto:932`, `gemCopiarPrompt:937`, `gemObtenerEnlaceDrive:943`, `gemAbrirFotoDrive:951`
-- **CATÁLOGO DE ETIQUETAS: GRUPOS DE REINOS, REINOS Y CATEGORÍAS DE PERSONAJES** — `ETQ_CFG_ARCHIVO:974`, `ETQ_CFG:975`, `etqCfgCargarDrive:976`, `crearArchivoDriveVacio:985`, `buscarArchivoFotoDrivePorId:992`, `subirArchivoDriveVerificado:1003`, `subirFotoPersonaADrive:1029`, `fotosTextoSeConserva:1039`, `subirFotoPersonaADriveBase:1040`
-- **Cola de fotos pendientes de borrar en Drive** — `CFG_FOTOS_PEND_BORRAR:1073`, `cargarFotosPendBorrar:1077`, `anotarFotoPendBorrar:1078`, `quitarFotoPendBorrar:1079`
-- **FOTO-BORRADAS: ninguna foto se manda ya a la papelera de Drive** — `FOTO_BORRADAS_NOMBRE:1086`, `eliminarFotoPersonaDeDrive:1087`
-- **FOTOS BAJO DEMANDA · PASO 1a: almacén propio de fotos (sin cambios visibles)** — `FOTOS_DB_NOMBRE:1121`, `FOTOS_LISTA_VIGENCIA_MS:1124`, `fotosAbrirDb:1125`, `fotosTx:1140`, `fotosCargarMeta:1148`, `fotosGuardarMeta:1154`, `fotosInvalidarUrl:1157`, `fotosGuardarLocal:1159`, `fotosBorrarLocal:1167`, `fotosLeerBlob:1174`, `fotosLenDataUrl:1177`, `fotosMigrarDesdeFOTO:1180`, `fotosCargarLista:1210`, `fotosListaDrive:1215`, `fotosRevisarContraLista:1238`, `fotosPuedeSubir:1258`, `fotosSubirUna:1260`, `fotosProcesarSalida:1281`, `fotosResumen:1298`, `fotoDe:1305`, `urlFoto:1328`
-- **FOTOS BAJO DEMANDA · PASO 1b: pantallas principales** — `FOTO_PIXEL:1342`, `fotoSrcSync:1343`, `fotoImgAttrs:1344`, `fotosAsignar:1346`, `fotosMarcarVacia:1351`, `fotosEncolar:1356`, `fotosRellenoSiguiente:1362`, `fotosVigilar:1373`, `fotosRellenar:1381`, `fotosRellenarTodoYEsperar:1389`, `fotosReintentarVacias:1398`, `fotosObservar:1402`
-- **PASO 1c: fotos en datos incrustados (pósters SVG, editor)** — `FOTOS_DU:1424`, `fotoDU:1425`, `fotoComoDataURL:1433`, `fotosPrecargarDU:1440`, `trabajo:1442`, `fotosConstruirSVG:1452`, `fotosTic:1463`
-- **FOTOS BAJO DEMANDA · PASO 1e: vaciar p.FOTO de las fichas** — `fotosVaciarFichas:1486`, `fotosTraspasar:1511`, `fotosIniciar:1518`, `fotosAlConectar:1528`
-- **Detección de "solo las que han cambiado"** — `fotoDebeOmitirsePorNoCambiar:1540`, `listarTodosArchivosDrive:1547`, `asegurarTokenDriveImport:1559`, `descargarFotoDriveRobusta:1574`, `buscarArchivoAniosCalculadosDrive:1594`, `guardarAniosCalculadosDrive:1607`, `cargarAniosCalculadosDrive:1622`, `buscarArchivoManualDrive:1644`, `sincronizarManualHTMLADrive:1651`, `subirArchivoDriveBlob:1672`, `papelera:1673`
-- **Copia local de backup-arbol.json en el disco (solo Archivero)** — `CFG_BACKUP_LOCAL_HANDLE:1679`, `CFG_BACKUP_LOCAL_FECHA:1680`, `subirArchivoDrive:1681`, `buscarArchivoBackupDrive:1700`, `listarBackupsHistoricosDrive:1711`, `eliminarArchivoDriveTrash:1721`, `listarArchivosConexionesDrive:1728`, `descargarConexionesAntiguasDrive:1742`
-- **GOOGLE DRIVE (documentos)** — `GOOGLE_CLIENT_ID:1760`, `DRIVE_CONFIG_ANCHOR_FOLDER_ID:1764`, `DRIVE_ROOT_CONFIG_FILENAME:1765`, `DRIVE_SCOPE:1766`
-- **TAREA: DOS CARPETAS SEPARADAS EN LUGAR DE "Seguridad_json_datos"** — `DRIVE_ARBOL_OFICIAL_FOLDER_NOMBRE:1780`, `DRIVE_CONEXIONES_FOLDER_NOMBRE:1783`, `obtenerCarpetaArbolOficialId:1784`, `obtenerCarpetaConexionesId:1800`
-- **MEJORA: persistencia de la sesión de Drive entre recargas** — `DRIVE_SESSION_KEY:1827`
-- **MEJORA: "quién soy" recordado, separado del token de acceso a Drive** — `IDENTIDAD_RECORDADA_KEY:1840`, `IDENTIDAD_RECORDADA_DIAS:1841`, `guardarIdentidadRecordada:1842`, `borrarIdentidadRecordada:1846`, `restaurarIdentidadRecordada:1847`, `ADMIN_EMAIL:1858`
-- **PRUEBA TEMPORAL DE DIAGNÓSTICO (quitar cuando se confirme la causa)** — `MODO_PRUEBA_ACCESO:1871`
-- **USUARIOS (modelo unificado: email + tipo + ficha vinculada)** — `USUARIOS_ARCHIVO:1895`, `USUARIOS_AUTORIZADOS_ARCHIVO_LEGADO:1896`, `VINCULO_FICHAS_ARCHIVO_LEGADO:1897`, `USUARIOS_AUTORIZADOS_DEFECTO:1898`
-- **MEJORA: perfil (tipo+fichaId) recordado en el dispositivo, para poder** — `USUARIOS_CACHE_KEY:1912`, `USUARIOS_CACHE_DIAS:1913`, `guardarUsuariosCacheLocal:1914`, `restaurarUsuariosCacheLocal:1918`, `normalizarTipoUsuario:1929`, `migrarUsuariosDesdeFormatoAntiguo:1940`, `cargarUsuarios:1964`, `guardarUsuarios:1997`, `usuarioPorEmail:2010`, `esUsuarioAutorizado:2016`, `tipoDeEmail:2022`
-- **VISIBILIDAD: qué personas puede ver cada usuario, según su tipo** — `invalidarCachePersonasVisibles:2046`, `guardarCarpetaDocumentos:2047`, `CONEXIONES_PREFIJO:2048`, `nombreArchivoConexion:2049`, `registrarConexion:2052`
-- **PASO 5b-1: capa del árbol (nombres, fechas, alcance por perfil, índice bIdx, avatares), mo** — `fichaVinculadaDeEmail:2092`, `miFichaId:2097`
-- **AMIGOS: campo propio (no parentesco), simétrico, visible solo dueño/admin** — `amigosIdsDe:2102`, `calcularComponentesConexos:2109`, `parientesDeAmigo:2135`
-- **CORREGIDO: la rama de un "amigo" ya no atraviesa el cónyuge** — `personasVisiblesAmigo:2190`
-- **CORREGIDO: bloqueo de búsqueda para usuarios tipo "amigo"** — `componentesPropiosDeColaborador:2215`, `personaEsFallecida:2228`, `puedeVerPersona:2232`
-- **REGISTRO DE CAMBIOS MULTIUSUARIO** — `CAMPOS_CONYUGE:2285`, `HERM_PM:2288`, `bIdx:2290`
-- **OPTIMIZACIÓN (caché de componentes conexos / rama de amigo):** — `gHerm:2329`, `fn:2330`, `sn:2331`, `isAl:2332`, `ini:2333`, `avatarHTML:2334`, `getYear:2341`
-- **MOTOR DE AÑOS ESTIMADOS (ANOCALC) — v2** — `getYearReal:2371`
-- **DIBUJITOS DE PERSONA SIN FOTO** — `etapaAvatarDibujo:2381`, `avatarDibujoSVG:2390`, `tieneFotoP:2430`
-- **POSIBLES DUPLICADOS** — `normTxt:2432`
-- **MEJORA: búsqueda de personas más flexible en todos los buscadores de** — `coincideBusqueda:2441`, `vecinosParentesco:2448`, `pdAnioTexto:2459`
-- **PASO 5c (v2026.12.11.11): lectura del registro de cambios** — `DRIVE_DATOS_FOLDER_NOMBRE:2465`, `obtenerCarpetaDatosId:2466`, `CAMBIOS_SYNC_FILENAME:2482`, `CAMBIOS_CACHE:2483`, `listarCambios:2484`, `actualizarContadorCambios:2485`, `normalizarArchivoCambios:2486`, `marcarTieneFoto:2487`, `IDS_RESERVADOS_ARCHIVO:2488`, `esperarMs:2489`, `dataURLABlob:2490`
-- **PASO 6a (v2026.12.11.12): guardado parcial y aviso entre páginas abiertas a la vez** — `DATOS_CANAL:2513`, `datosCanalAbrir:2514`, `datosAvisarOtrasPaginas:2526`, `datosEscucharOtrasPaginas:2530`, `datosNormalizarPersona:2532`, `datosLeerPersonas:2536`, `datosAplicarDeOtraPagina:2550`
-- **MEJORA DE RENDIMIENTO: guardado parcial** — `sPersonas:2590`
-- **PASO 7f: carpetas de Drive que usan las dos páginas (movidas tal cual desde index.html)** — `CONEXIONES_ARCHIVO_ANTIGUO:2625`
-- **APORTACIONES (colaborativo con seguridad)** — `DRIVE_APORTACIONES_FOLDER_NOMBRE:2638`, `obtenerCarpetaAportacionesId:2639`, `obtenerCarpetaDocumentosId:2659`
-- **SINCRONIZACION AUTOMATICA DE FOTOS INDIVIDUALES CON DRIVE** — `obtenerCarpetaFotoId:2681`, `obtenerCarpetaFirmasId:2696`
-- **PASO 7j · movida tal cual desde index.html y gestor.js (la usan nucleo.js, gestor.js y eti** — `etiquetasArray:2714`
-- **PASO 8c: movido desde index.html** — `obtenerCarpetaFotoBorradas:2716`, `archivarFotoEnBorradas:2731`
+- **(sin sección)** — `NUCLEO_VERSION:6`
+- **PLAN 2 · PASO A1 · MEDIR EL ARRANQUE (no cambia el comportamiento)** — `arrAhora:14`, `arrHeap:15`, `arrPaso:16`, `arrDato:24`, `arrDispositivo:25`, `arrAlmacenamiento:36`, `arrFila:43`, `arrInforme:50`, `arrGuardarUltimo:64`, `arrCopiar:68`, `arrMedirVisibles:76`, `DEFAULT_DRIVE_ROOT_FOLDER_ID:84`, `frasesCargarDrive:85`, `frasesGuardarDrive:110`, `guardarSesionDriveLocal:122`, `restaurarSesionDriveLocal:132`, `borrarSesionDriveLocal:143`, `borrarSoloTokenDrive:150`, `activarModoManualDrive:152`, `desactivarModoManualDrive:163`, `obtenerArchivoEnDrivePorNombre:167`, `leerArchivoDriveJSON:176`, `tipoUsuarioActual:182`, `obtenerIdentidadGoogle:186`, `esAdministrador:220`, `esColaborador:223`
+- **PERFIL «GUARDIÁN» (solo lectura)** — `esLector:238`
+- **Compartir/revocar el acceso de Drive con un correo** — `compartirPermisoDrive:253`, `buscarPermisoDrivePorEmail:262`, `revocarPermisoDrive:270`, `revocarAccesoDriveDeEmail:278`, `ajustarRolPermisoDrive:293`, `ajustarPermisosDriveSegunTipo:304`, `exigirIdentidadGoogle:328`, `exigirIdentidadGoogleBase:334`, `toast:351`
+- **MEJORA: indicador de progreso persistente para operaciones de Drive** — `mostrarProgresoDrive:355`, `actualizarProgresoDrive:364`, `ocultarProgresoDrive:370`, `oDB:374`, `fin:375`, `MSG_OTRA:376`, `sAllInterno:393`, `LOTE:397`, `txProm:398`, `refrescarCambiosDesdeDrive:439`, `obtenerArchivoCambiosDrive:440`, `descargarCambiosDrive:441`, `subirCambiosDriveDatos:442`
+- **FIX: evita que varias sincronizaciones con Drive se ejecuten en** — `sincronizarCambiosDrive:456`, `sincronizarCambiosDriveInterno:476`
+- **Plan 2 · C1 · Textos pesados aparte** — `TXT_ST:494`, `TEXTOS_PEND:495`, `textosTieneStore:496`, `textosTieneClaves:497`, `textosSeparar:499`, `textosDe:501`, `textosBorrarClave:502`, `textosAplicar:503`, `textosPorIds:507`, `textosBarrido:520`, `tanda:523`, `textosHidratarLista:539`, `fin:543`, `textosAsegurar:554`, `textosHayPendientes:559`, `textosArrancarFondo:561`, `textosMigrarFondo:568`, `textosGuardarSoloAlmacen:601`, `sAll:616`, `LALL_LOTE:625`, `lAllNormalizarFicha:628`, `lAll:678`, `cerrar:685`, `ceder:686`, `siguiente:688`, `pintar:691`, `fallo:701`, `tanda:702`
+- **CONFIGURACIÓN COMÚN DE LA RAÍZ DE DOCUMENTOS** — `obtenerConfigRaizDrive:751`, `cargarConfigRaizDrive:759`, `guardarConfigRaizDrive:767`
+- **CFG genérico (clave/valor) + estado de Google Drive + recordatorio de copia** — `guardarValorCFG:774`, `leerValorCFG:775`, `registrarSincronizacionDrive:776`
+- **CORREGIDO: la pastilla podía quedarse en "Conectando..." para** — `_finalizarEstadoConectandoDrive:796`, `_pararTimeoutConectandoDrive:801`, `extraerIdCarpetaDrive:802`, `conectarGoogleDrive:811`, `tokenDriveValido:885`, `avisarSesionDriveCaducada:891`, `intentarConexionSilenciosaDrive:896`, `driveMoverArchivoConPropiedades:922`, `papeleraDriveSilenciosa:928`, `crearArchivoDriveVacioConMetadatos:932`, `subirContenidoArchivoDrive:945`, `driveMoverArchivo:973`, `driveEliminarArchivo:981`
+- **CORREGIDO: usar papelera (trashed:true) en vez de borrado permanente** — `driveRenombrarArchivo:998`
+- **ESCUDOS DE LINAJES (Drive: Genealogia/escudos/<linaje>.png, carpeta «escudos» directamente** — `leerBiografiasDrive:1008`, `esc:1025`, `escAttr:1026`, `escTA:1027`, `obtenerArchivoIdsReservadosDrive:1031`, `leerIdsReservadosDrive:1045`, `guardarIdsReservadosDrive:1063`
+- **TRAMOS DE ID RESERVADOS (v2026.12.13.3)** — `IDS_TRAMOS_CACHE:1094`, `idsElegirNuevo:1096`, `idsNormalizarTramos:1105`, `idsTramoQueContiene:1116`, `idsTramosDeEmail:1122`, `idEnTramoAjeno:1126`, `impCambiosLeerDrive:1130`
+- **REPARAR LA FOTO CON GEMINI (dentro de «Editar foto» de la ficha)** — `GEM_FONDOS:1144`, `GEM_RASGOS:1150`, `GEM_CHOQUE:1162`, `GEM_ESTADO:1163`, `gemEstado:1165`, `GEM_FUENTES:1169`, `GEM_FUENTE_TXT:1177`, `gemTextoObjeto:1185`, `gemConstruirPromptHistorico:1191`, `gemConstruirPrompt:1228`, `gemPanelHtml:1269`, `gemActualizar:1309`, `gemRasgo:1346`, `gemCopiarTexto:1360`, `gemCopiarPrompt:1365`, `gemObtenerEnlaceDrive:1371`, `gemAbrirFotoDrive:1379`
+- **CATÁLOGO DE ETIQUETAS: GRUPOS DE REINOS, REINOS Y CATEGORÍAS DE PERSONAJES** — `ETQ_CFG_ARCHIVO:1402`, `ETQ_CFG:1403`, `etqCfgCargarDrive:1404`, `crearArchivoDriveVacio:1413`, `buscarArchivoFotoDrivePorId:1420`, `subirArchivoDriveVerificado:1431`, `subirFotoPersonaADrive:1457`, `fotosTextoSeConserva:1467`, `subirFotoPersonaADriveBase:1468`
+- **Cola de fotos pendientes de borrar en Drive** — `CFG_FOTOS_PEND_BORRAR:1501`, `cargarFotosPendBorrar:1505`, `anotarFotoPendBorrar:1506`, `quitarFotoPendBorrar:1507`
+- **FOTO-BORRADAS: ninguna foto se manda ya a la papelera de Drive** — `FOTO_BORRADAS_NOMBRE:1514`, `eliminarFotoPersonaDeDrive:1515`
+- **FOTOS BAJO DEMANDA · PASO 1a: almacén propio de fotos (sin cambios visibles)** — `FOTOS_DB_NOMBRE:1549`, `FOTOS_LISTA_VIGENCIA_MS:1552`, `fotosAbrirDb:1553`, `fotosTx:1568`, `fotosCargarMeta:1576`, `fotosGuardarMeta:1582`, `fotosInvalidarUrl:1585`, `fotosGuardarLocal:1587`, `fotosBorrarLocal:1595`, `fotosLeerBlob:1602`, `fotosLenDataUrl:1605`, `fotosMigrarDesdeFOTO:1608`, `fotosCargarLista:1638`, `fotosListaDrive:1643`
+- **«Tiene foto» AUTOMÁTICO** — `fotoEnLista:1669`, `fotosMarcarDesdeLista:1679`, `fotosAparecenEnPantalla:1695`, `fotosAplicarLista:1712`, `fotosActualizarAhora:1722`, `fotosRevisarContraLista:1736`, `fotosPuedeSubir:1756`, `fotosSubirUna:1758`, `fotosProcesarSalida:1779`, `fotosResumen:1796`, `fotoDe:1803`, `urlFoto:1826`
+- **FOTOS BAJO DEMANDA · PASO 1b: pantallas principales** — `FOTO_PIXEL:1840`, `fotoSrcSync:1841`, `fotoImgAttrs:1842`, `fotosAsignar:1844`, `fotosMarcarVacia:1849`, `fotosEncolar:1854`, `fotosRellenoSiguiente:1860`, `fotosVigilar:1871`, `fotosRellenar:1879`, `fotosRellenarTodoYEsperar:1887`, `fotosReintentarVacias:1896`, `fotosObservar:1900`
+- **PASO 1c: fotos en datos incrustados (pósters SVG, editor)** — `FOTOS_DU:1922`, `fotoDU:1923`, `fotoComoDataURL:1931`, `fotosPrecargarDU:1938`, `trabajo:1940`, `fotosConstruirSVG:1950`, `fotosTic:1961`
+- **FOTOS BAJO DEMANDA · PASO 1e: vaciar p.FOTO de las fichas** — `fotosVaciarFichas:1989`, `fotosTraspasar:2014`, `fotosIniciar:2021`, `fotosAlConectar:2031`
+- **Detección de "solo las que han cambiado"** — `fotoDebeOmitirsePorNoCambiar:2043`, `listarTodosArchivosDrive:2050`, `asegurarTokenDriveImport:2062`, `descargarFotoDriveRobusta:2077`, `buscarArchivoAniosCalculadosDrive:2099`, `guardarAniosCalculadosDrive:2112`, `cargarAniosCalculadosDrive:2129`
+- **ANOCALC: copia local del mapa de años calculados (2026.12.19.9)** — `ANOCALC_CFG_CLAVE:2161`, `anocalcAnioDeEntrada:2164`, `anocalcCompactar:2174`, `anocalcGuardarLocal:2180`, `anocalcLeerLocal:2185`, `aplicarMapaAniosCalculados:2193`, `anocalcSincronizarDesdeDrive:2210`, `arrancarAnosCalculados:2234`, `buscarArchivoManualDrive:2246`, `sincronizarManualHTMLADrive:2253`, `subirArchivoDriveBlob:2274`, `papelera:2275`
+- **Copia local de backup-arbol.json en el disco (solo Archivero)** — `CFG_BACKUP_LOCAL_HANDLE:2281`, `CFG_BACKUP_LOCAL_FECHA:2282`, `subirArchivoDrive:2283`, `buscarArchivoBackupDrive:2302`
+- **Plan 2 · D2 · Comparar lo local con la copia oficial antes de restaurar** — `D2_IGNORAR:2315`, `d2Val:2316`, `d2Distinta:2317`, `compararLocalConOficial:2323`, `descargarFichasLocalesSinPublicar:2344`
+- **Plan 2 · D3 · Paquete de diferencias al publicar (solo el Archivero)** — `DIF_PREFIJO:2366`, `difReemplazo:2367`, `difHuella:2368`, `difNombrePaquete:2375`, `difBuscar:2376`, `difSubir:2380`, `difPublicar:2385`, `anotarPublicacionArbolOficial:2432`, `marcarArbolOficialPublicado:2452`
+- **Plan 2 · D4 · Poner un dispositivo al día aplicando los paquetes de diferencias** — `D4_MAX_PAQUETES:2475`, `d4Dia:2476`, `d4NombreFicha:2477`, `d4LeerPropiedades:2479`, `d4GuardarBase:2484`, `d4Preparar:2489`, `d4Aplicar:2579`, `listarBackupsHistoricosDrive:2610`, `eliminarArchivoDriveTrash:2620`, `listarArchivosConexionesDrive:2627`, `descargarConexionesAntiguasDrive:2641`
+- **GOOGLE DRIVE (documentos)** — `GOOGLE_CLIENT_ID:2659`, `DRIVE_CONFIG_ANCHOR_FOLDER_ID:2663`, `DRIVE_ROOT_CONFIG_FILENAME:2664`, `DRIVE_SCOPE:2665`
+- **TAREA: DOS CARPETAS SEPARADAS EN LUGAR DE "Seguridad_json_datos"** — `DRIVE_ARBOL_OFICIAL_FOLDER_NOMBRE:2679`, `DRIVE_CONEXIONES_FOLDER_NOMBRE:2682`, `obtenerCarpetaArbolOficialId:2683`, `obtenerCarpetaConexionesId:2699`
+- **MEJORA: persistencia de la sesión de Drive entre recargas** — `DRIVE_SESSION_KEY:2726`
+- **MEJORA: "quién soy" recordado, separado del token de acceso a Drive** — `IDENTIDAD_RECORDADA_KEY:2739`, `IDENTIDAD_RECORDADA_DIAS:2740`, `guardarIdentidadRecordada:2741`, `borrarIdentidadRecordada:2745`, `restaurarIdentidadRecordada:2746`, `ADMIN_EMAIL:2757`
+- **PRUEBA TEMPORAL DE DIAGNÓSTICO (quitar cuando se confirme la causa)** — `MODO_PRUEBA_ACCESO:2770`
+- **USUARIOS (modelo unificado: email + tipo + ficha vinculada)** — `USUARIOS_ARCHIVO:2794`, `USUARIOS_AUTORIZADOS_ARCHIVO_LEGADO:2795`, `VINCULO_FICHAS_ARCHIVO_LEGADO:2796`, `USUARIOS_AUTORIZADOS_DEFECTO:2797`
+- **MEJORA: perfil (tipo+fichaId) recordado en el dispositivo, para poder** — `USUARIOS_CACHE_KEY:2811`, `USUARIOS_CACHE_DIAS:2812`, `guardarUsuariosCacheLocal:2813`, `restaurarUsuariosCacheLocal:2817`, `normalizarTipoUsuario:2828`, `migrarUsuariosDesdeFormatoAntiguo:2839`, `cargarUsuarios:2863`, `guardarUsuarios:2896`, `usuarioPorEmail:2909`, `esUsuarioAutorizado:2915`, `tipoDeEmail:2921`
+- **VISIBILIDAD: qué personas puede ver cada usuario, según su tipo** — `invalidarCachePersonasVisibles:2945`, `guardarCarpetaDocumentos:2946`, `CONEXIONES_PREFIJO:2947`, `nombreArchivoConexion:2948`, `registrarConexion:2951`
+- **PASO 5b-1: capa del árbol (nombres, fechas, alcance por perfil, índice bIdx, avatares), mo** — `fichaVinculadaDeEmail:2991`, `miFichaId:2996`
+- **AMIGOS: campo propio (no parentesco), simétrico, visible solo dueño/admin** — `amigosIdsDe:3001`, `calcularComponentesConexos:3008`, `parientesDeAmigo:3036`
+- **CORREGIDO: la rama de un "amigo" ya no atraviesa el cónyuge** — `personasVisiblesAmigo:3091`
+- **CORREGIDO: bloqueo de búsqueda para usuarios tipo "amigo"** — `componentesPropiosDeColaborador:3118`, `personaEsFallecida:3131`, `puedeVerPersona:3135`
+- **REGISTRO DE CAMBIOS MULTIUSUARIO** — `CAMPOS_CONYUGE:3188`, `HERM_PM:3191`, `bIdx:3193`
+- **OPTIMIZACIÓN (caché de componentes conexos / rama de amigo):** — `gHerm:3234`, `fn:3235`, `sn:3236`, `isAl:3237`, `ini:3238`, `avatarHTML:3239`, `getYear:3246`
+- **MOTOR DE AÑOS ESTIMADOS (ANOCALC) — v2** — `getYearReal:3276`
+- **DIBUJITOS DE PERSONA SIN FOTO** — `etapaAvatarDibujo:3286`, `avatarDibujoSVG:3295`, `tieneFotoP:3335`
+- **POSIBLES DUPLICADOS** — `normTxt:3337`
+- **MEJORA: búsqueda de personas más flexible en todos los buscadores de** — `coincideBusqueda:3346`, `vecinosParentesco:3353`, `pdAnioTexto:3364`
+- **PASO 5c (v2026.12.11.11): lectura del registro de cambios** — `DRIVE_DATOS_FOLDER_NOMBRE:3370`, `obtenerCarpetaDatosId:3371`, `CAMBIOS_SYNC_FILENAME:3387`, `CAMBIOS_CACHE:3388`, `listarCambios:3389`, `actualizarContadorCambios:3390`, `normalizarArchivoCambios:3391`, `marcarTieneFoto:3392`, `IDS_RESERVADOS_ARCHIVO:3393`, `esperarMs:3394`, `dataURLABlob:3395`
+- **PASO 6a (v2026.12.11.12): guardado parcial y aviso entre páginas abiertas a la vez** — `DATOS_CANAL:3418`, `datosCanalAbrir:3419`, `datosAvisarOtrasPaginas:3431`, `datosEscucharOtrasPaginas:3435`, `datosNormalizarPersona:3437`, `datosLeerPersonas:3441`, `datosAplicarDeOtraPagina:3465`
+- **MEJORA DE RENDIMIENTO: guardado parcial** — `sPersonas:3505`
+- **PASO 7f: carpetas de Drive que usan las dos páginas (movidas tal cual desde index.html)** — `CONEXIONES_ARCHIVO_ANTIGUO:3545`
+- **APORTACIONES (colaborativo con seguridad)** — `DRIVE_APORTACIONES_FOLDER_NOMBRE:3558`, `obtenerCarpetaAportacionesId:3559`, `obtenerCarpetaDocumentosId:3579`
+- **SINCRONIZACION AUTOMATICA DE FOTOS INDIVIDUALES CON DRIVE** — `obtenerCarpetaFotoId:3601`, `obtenerCarpetaFirmasId:3616`
+- **PASO 7j · movida tal cual desde index.html y gestor.js (la usan nucleo.js, gestor.js y eti** — `etiquetasArray:3634`
+- **PASO 8c: movido desde index.html** — `obtenerCarpetaFotoBorradas:3636`, `archivarFotoEnBorradas:3651`
 
-## `fotos.js` (699 líneas)
+## `fotos.js` (699 líneas) — **sección heredada del 2026-12-14, no regenerada (fotos.js no estaba en el paquete); regenerar con `python3 indice.py nucleo.js fotos.js index_control.html`**
 
 - **(sin sección)** — `FOTOS_VERSION:2`, `FOT_POR_PAGINA:3`, `FOT_FILTROS:4`, `fotEl:9`, `fotCargar:10`, `fotPintar:25`
 - **Paso 8b: Editar con IA** — `fotId:47`, `fotPestana:48`, `fotEditar:56`, `fotCopiarFoto:73`, `fotDescargar:82`
@@ -63,23 +71,22 @@ Generado automáticamente por `indice.py` el 2026-12-13; la sección de `fotos.j
 - **Paso 8g: reducir fotos pesadas y descargar para usar sin conexión** — `FOT_CACHE_N:454`, `fotTarea:455`, `fotFinTarea:460`, `fotReducirPesadas:462`, `fotSinConexion:486`
 - **Calidad de las fotos: mismos criterios para todas, y limpieza de fotos** — `FOT_CRIT:503`, `FOT_MP:514`, `FOT_MOTIVOS:516`, `fotCalRes:517`, `fotEvaluar:520`, `fotLab:543`, `fotDeltaE:550`, `fotMedirFondo:552`, `fotCargarDetector:563`, `fotAnalizar:570`, `fotCalLeer:588`, `fotCalGuardar:589`, `fotCalClave:590`, `fotCalAbrir:591`, `fotCalIniciar:598`, `fotCalDesvRel:631`, `fotCalTono:632`, `fotCalPintar:633`, `fotCalBotones:664`, `fotCalMarcarPagina:665`, `fotCalEliminar:669`
 
-## `index_control.html` (2103 líneas)
+## `index_control.html` (2222 líneas)
 
-- **index_control.html — paso 5c (v2026.12.11.11)** — `APP_VERSION:1119`, `refrescarGrupoAdminHerramientas:1127`, `avisarSiCuentaNoEsAdmin:1128`, `actualizarFechaArbolOficial:1130`, `refrescarFichaTrasConectar:1131`, `doSrch:1132`, `renderEventosFamiliares:1133`, `fotosAlConectar:1135`, `procesarFotosPendientesBorrar:1136`, `sincronizarManualHTMLADrive:1137`, `NOMBRES_PERFIL:1141`, `perfilActual:1143`, `evaluarPerfil:1145`, `actualizarDriveStatusPill:1175`, `pintarDiagnostico:1183`, `copiarInforme:1203`, `conectarManual:1213`, `seguirSinConectar:1223`
-- **Árbol local (paso 5b-1)** — `memoriaTexto:1229`, `cargarArbolControl:1233`, `volverAlLibro:1255`, `pbBeeVisible:1257`, `pbBeeSvg:1268`
-- **UNA SOLA ABEJA para todas las barras de progreso** — `PB_ORDEN:1299`, `pbRango:1300`, `pbALaVista:1307`, `pbSuprimir:1314`, `sincronizarAbejasProgreso:1318`, `paso:1351`, `programar:1352`, `arrancar:1353`
-- **Traspaso de la sesión de Drive entre el Libro y Control (misma pestaña)** — `guardarTraspasoDrive:1363`, `recogerTraspasoDrive:1366`, `aplicarTraspasoDrive:1376`
-- **Informes y pósters (paso 5b-2)** — `CARGAS_CONTROL:1388`, `cargarScriptControl:1390`, `abrirInformes:1400`
-- **Registro de cambios (paso 5c)** — `verPersonaCambio:1439`, `abrirDual:1440`, `refrescarVistaTrasCambios:1444`, `rStats:1445`, `leerCifraCambios:1446`, `abrirCambios:1456`, `engancharConfirmApp:1482`
-- **Importar archivo de cambios (paso 7a, solo Archivero)** — `abrirImportar:1496`, `importarCambiosControl:1501`
-- **Importar GEDCOM (fase 10a, solo Archivero)** — `abrirImportGed:1527`, `importarGedControl:1532`
-- **Árbol oficial (paso 7b, solo Archivero)** — `arbHaceDias:1561`, `leerCifraArbol:1565`, `pintarArbol:1582`, `abrirArbol:1596`, `subirArbol:1619`, `copiaLocalArb:1625`
-- **Exportar GEDCOM (paso 7c, solo Archivero)** — `expAlcance:1638`, `expFormato:1640`, `expCambiaFormato:1641`, `expCambiaAlcance:1647`, `expPintarElegida:1653`, `expBuscar:1656`, `abrirExportar:1677`, `descargarGedControl:1701`, `descargarGdzControl:1721`
-- **Gestor de datos (paso 6a)** — `sv:1753`, `rFic:1759`, `__splitRefrescarFicha:1760`, `abrirVentanaFicha:1764`, `abrirFichaEnPestana:1770`, `gesAlCambiarDatos:1784`, `abrirGestor:1788`
-- **Usuarios y conexiones (paso 7f)** — `usuTab:1821`, `usuSinDrive:1828`, `usuAvisoSinDrive:1829`, `usuRefrescar:1838`, `usuLeerConexiones:1846`, `abrirUsuarios:1851`
-- **Motores (paso 7g)** — `motRefrescar:1877`, `abrirMotores:1885`
-- **Frases y carpeta raíz (paso 7h)** — `arcCargar:1911`, `abrirFrases:1921`, `abrirCarpeta:1926`
-- **Aportaciones (paso 7i)** — `abrirAportacionesControl:1933`
-- **Etiquetas y linajes (paso 7j)** — `haySeccionEditando:1949`, `actualizarDatalistEtiquetas:1950`, `abrirEtiquetasControl:1952`
-- **Investigación (paso 7k)** — `actualizarBarraActiva:1972`, `invBuscar:1977`, `invElegir:1988`, `abrirInvestigacion:1994`, `abrirFotos:2026`, `cerrar:2066`, `pintar:2074`
-
+- **index_control.html — paso 5c (v2026.12.11.11)** — `APP_VERSION:1177`, `refrescarGrupoAdminHerramientas:1186`, `avisarSiCuentaNoEsAdmin:1187`, `actualizarFechaArbolOficial:1189`, `refrescarFichaTrasConectar:1190`, `doSrch:1191`, `renderEventosFamiliares:1192`, `fotosAlConectar:1194`, `procesarFotosPendientesBorrar:1195`, `sincronizarManualHTMLADrive:1196`, `NOMBRES_PERFIL:1200`, `perfilActual:1202`, `evaluarPerfil:1204`, `actualizarDriveStatusPill:1234`, `pintarDiagnostico:1242`, `arrTextoControl:1264`, `copiarInforme:1269`, `conectarManual:1279`, `seguirSinConectar:1289`
+- **Árbol local (paso 5b-1)** — `memoriaTexto:1295`, `cargarArbolControl:1299`, `volverAlLibro:1325`, `pbBeeVisible:1327`, `pbBeeSvg:1338`
+- **UNA SOLA ABEJA para todas las barras de progreso** — `PB_ORDEN:1369`, `pbRango:1370`, `pbALaVista:1377`, `pbSuprimir:1384`, `sincronizarAbejasProgreso:1388`, `paso:1421`, `programar:1422`, `arrancar:1423`
+- **Traspaso de la sesión de Drive entre el Libro y Control (misma pestaña)** — `guardarTraspasoDrive:1433`, `recogerTraspasoDrive:1436`, `aplicarTraspasoDrive:1446`
+- **Informes y pósters (paso 5b-2)** — `CARGAS_CONTROL:1458`, `cargarScriptControl:1460`, `abrirInformes:1470`
+- **Registro de cambios (paso 5c)** — `verPersonaCambio:1509`, `abrirDual:1510`, `refrescarVistaTrasCambios:1514`, `rStats:1515`, `leerCifraCambios:1516`, `abrirCambios:1526`, `engancharConfirmApp:1552`
+- **Importar archivo de cambios (paso 7a, solo Archivero)** — `abrirImportar:1566`, `importarCambiosControl:1571`
+- **Importar GEDCOM (fase 10a, solo Archivero)** — `abrirImportGed:1597`, `importarGedControl:1602`
+- **Árbol oficial (paso 7b, solo Archivero)** — `arbHaceDias:1631`, `leerCifraArbol:1635`, `arbCambiosSinPublicar:1655`, `pintarArbol:1660`, `abrirArbol:1678`, `subirArbol:1701`, `copiaLocalArb:1707`
+- **Exportar GEDCOM (paso 7c, solo Archivero)** — `expAlcance:1720`, `expFormato:1722`, `expCambiaFormato:1723`, `expCambiaAlcance:1729`, `expPintarElegida:1735`, `expBuscar:1738`, `abrirExportar:1759`, `descargarGedControl:1783`, `descargarGdzControl:1803`
+- **Gestor de datos (paso 6a)** — `sv:1835`, `rFic:1841`, `__splitRefrescarFicha:1842`, `abrirVentanaFicha:1846`, `abrirFichaEnPestana:1852`, `gesAlCambiarDatos:1866`, `abrirGestor:1870`
+- **Usuarios y conexiones (paso 7f)** — `usuTab:1903`, `usuSinDrive:1910`, `usuAvisoSinDrive:1911`, `usuRefrescar:1920`, `usuLeerConexiones:1928`, `abrirUsuarios:1933`
+- **Motores (paso 7g)** — `motRefrescar:1959`, `abrirMotores:1967`
+- **Frases y carpeta raíz (paso 7h)** — `arcCargar:1993`, `abrirFrases:2003`, `abrirCarpeta:2008`
+- **Aportaciones (paso 7i)** — `abrirAportacionesControl:2015`
+- **Etiquetas y linajes (paso 7j)** — `haySeccionEditando:2031`, `actualizarDatalistEtiquetas:2032`, `abrirEtiquetasControl:2034`
+- **Investigación (paso 7k)** — `actualizarBarraActiva:2054`, `invBuscar:2059`, `invElegir:2070`, `abrirInvestigacion:2076`, `abrirAyudaIA:2109`, `abrirIdsReservados:2124`, `abrirFotos:2143`, `cerrar:2185`, `pintar:2193`
