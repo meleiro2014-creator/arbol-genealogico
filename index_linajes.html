@@ -210,6 +210,23 @@ dialog::backdrop{background:rgba(20,12,6,.6)}
 .ficha .foto img,.ficha .foto svg{width:100%;display:block;aspect-ratio:3/4;object-fit:cover;border-radius:5px}
 .ficha h3{font-family:Georgia,'Times New Roman',serif;font-weight:700;font-size:23px;color:var(--accent);margin:0 0 6px;padding-right:28px}
 .ficha .sub{font-size:13px;color:var(--muted);line-height:1.6;margin-bottom:14px}
+.ficha .rec{grid-column:1/-1;border-top:1px solid var(--border);padding-top:14px;margin-top:2px}
+.ficha .rec h4{display:flex;align-items:center;gap:14px;margin:0 0 12px;font-family:var(--serif);font-size:13px;font-weight:600;letter-spacing:.24em;text-transform:uppercase;color:var(--accent)}
+.ficha .rec h4::after{content:'';flex:1;height:1px;background:var(--border)}
+.rec-abeja{display:flex;align-items:center;gap:10px;margin:0 0 12px}
+.rec-abeja .rec-bee{flex:none;width:46px}.rec-abeja .rec-bee svg{width:100%;height:auto;display:block}
+.rec-abeja .rec-globo{position:relative;flex:1;background:var(--bg);border:1.5px solid var(--border);border-radius:12px;padding:8px 12px;font-family:var(--serif);font-size:15.5px;line-height:1.4;color:var(--text)}
+.rec-abeja .rec-globo::before{content:'';position:absolute;left:-7px;top:16px;width:12px;height:12px;background:var(--bg);border-left:1.5px solid var(--border);border-bottom:1.5px solid var(--border);transform:rotate(45deg)}
+.rec-res{font-family:var(--serif);font-style:italic;font-size:16px;color:var(--text);margin:0 0 10px;line-height:1.4}
+.rec-msg{font-size:13.5px;color:var(--muted);line-height:1.5}
+.rec-msg .pill{margin-top:8px}
+.rec-lista{list-style:none;margin:0;padding:0;max-height:min(34vh,300px);overflow:auto}
+.rec-nodo{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;padding:6px 10px;border:1.5px solid var(--border);border-radius:10px;background:var(--bg);font-size:14px}
+.rec-nodo.ext{border-color:var(--accent);background:var(--card);font-weight:700}
+.rec-nodo i{font-style:normal;font-size:12px;color:var(--muted);font-weight:400}
+.rec-nodo.nv{font-style:italic;color:var(--muted)}
+.rec-paso{display:flex;align-items:center;gap:6px;margin:0 0 0 18px;padding:2px 0;font-size:12px;color:var(--muted);font-family:var(--serif);font-style:italic}
+.rec-paso::before{content:'\2193';font-style:normal;font-weight:700;color:var(--accent)}
 .ficha .bio{grid-column:1/-1;border-top:1px solid var(--border);padding-top:14px;margin-top:2px}
 .ficha .bio h4{display:flex;align-items:center;gap:14px;margin:0 0 14px;font-family:var(--serif);font-size:13px;font-weight:600;letter-spacing:.24em;text-transform:uppercase;color:var(--accent)}
 .ficha .bio h4::after{content:'';flex:1;height:1px;background:var(--border)}
@@ -399,6 +416,7 @@ button,.pill,.retrato,.cel,.dia{touch-action:manipulation;-webkit-tap-highlight-
   .ficha h3{order:2;text-align:center;padding-right:0;margin:0;font-size:25px;line-height:1.15}
   .ficha .sub{order:3;text-align:center;margin:0;font-size:14px}
   .ficha #dAbrir{order:4;width:100%;justify-content:center;min-height:48px;font-size:14px;background:var(--accent);border-color:var(--accent);color:#fff}
+  .ficha .rec{order:5;margin-top:4px}
   .ficha .bio{order:5;margin-top:4px}
   .ficha .bio-txt{max-height:none;overflow:visible;font-size:16px;line-height:1.65;padding-right:0}
   .ficha .foto-conf{order:6;margin:0}
@@ -493,6 +511,10 @@ button,.pill,.retrato,.cel,.dia{touch-action:manipulation;-webkit-tap-highlight-
         <button class="pill" id="fotoNo" type="button">Descartar</button>
       </div>
     </div>
+    <section class="rec" id="dRec" aria-label="Recorrido genealógico" hidden>
+      <h4>Tu recorrido hasta aquí</h4>
+      <div id="recCont"></div>
+    </section>
     <section class="bio" id="dBio" aria-label="Biografía">
       <h4>Biografía</h4>
       <div id="bioVer">
@@ -1466,6 +1488,87 @@ return s;
   }
 
   /* ===== Ficha de persona ===== */
+  /* ===== Recorrido genealógico: del usuario al personaje (misma idea que «Parentesco» del Libro, sin depender de nucleo.js) ===== */
+  var REC_CONY=['M1','M2','M3','M4','M5','M6'];
+  function recVecinos(id,conMat){
+    var p=EST_P[id],v=[],pa=estPadres(id),H=estHijos();
+    if(!p)return v;
+    if(pa[0])v.push({id:pa[0],t:'padre'});
+    if(pa[1])v.push({id:pa[1],t:'madre'});
+    (H[id]||[]).forEach(function(h){v.push({id:String(h.p.ID),t:'hijo'});});
+    pa.forEach(function(q){if(q)(H[q]||[]).forEach(function(h){var hid=String(h.p.ID);if(hid!==id)v.push({id:hid,t:'hermano'});});});
+    if(conMat)REC_CONY.forEach(function(c){var q=String(p[c]==null?'':p[c]);if(q&&EST_P[q])v.push({id:q,t:'conyuge'});});
+    return v;
+  }
+  /* Camino más corto (BFS) de a hacia b; conMat=true permite pasar por cónyuges */
+  function recBuscar(a,b,conMat){
+    if(a===b)return[];
+    var ant={},cola=[a],i,j,v,id,vec,paso=[];ant[a]=null;
+    for(i=0;i<cola.length;i++){
+      id=cola[i];vec=recVecinos(id,conMat);
+      for(j=0;j<vec.length;j++){
+        v=vec[j];if(Object.prototype.hasOwnProperty.call(ant,v.id))continue;
+        ant[v.id]={d:id,t:v.t};
+        if(v.id===b){var k=b;while(ant[k]){paso.unshift({desde:ant[k].d,hasta:k,t:ant[k].t});k=ant[k].d;}return paso;}
+        cola.push(v.id);
+      }
+    }
+    return null;
+  }
+  function recSexo(id){var p=EST_P[id];return p&&p.SEXO==='Mujer'?'F':(p&&p.SEXO==='Hombre'?'M':null);}
+  function recForma(m,f,x){return x==='M'?m:(x==='F'?f:m+'/'+f.slice(-1));}
+  function recEtiqueta(p){
+    var x=recSexo(p.hasta);
+    if(p.t==='padre')return 'Padre';
+    if(p.t==='madre')return 'Madre';
+    if(p.t==='hijo')return cap(recForma('hijo','hija',x));
+    if(p.t==='hermano')return cap(recForma('hermano','hermana',x));
+    return x==='M'?'Esposo':(x==='F'?'Esposa':'Cónyuge');
+  }
+  function recVisible(id){var o=opener_();try{if(o&&typeof o.puedeVerPersona==='function')return !!o.puedeVerPersona(id);}catch(e){}return true;}
+  function recResumen(pasos,tipo,nombre){
+    var directa=pasos.length&&pasos.every(function(p){return p.t==='padre'||p.t==='madre';});
+    if(directa){
+      var n=pasos.length,x=recSexo(pasos[n-1].hasta);
+      var nom=[null,recForma('padre','madre',x),recForma('abuelo','abuela',x),recForma('bisabuelo','bisabuela',x),recForma('tatarabuelo','tatarabuela',x),recForma('trastatarabuelo','trastatarabuela',x)][n];
+      return nom?('Es tu '+nom+' · línea directa'):('Es antepasado tuyo en línea directa, a '+n+' generaciones');
+    }
+    var pas=pasos.length+(pasos.length===1?' paso':' pasos');
+    return tipo==='mat'?('Os une un matrimonio · '+pas):('Parentesco de sangre · '+pas);
+  }
+  function recAbeja(txt){var sv='';try{var e=pbBeeSvg();sv=e.outerHTML||'';}catch(x){}return '<div class="rec-abeja"><div class="rec-bee" aria-hidden="true">'+sv+'</div><div class="rec-globo">'+esc(txt)+'</div></div>';}
+  function recNom(n){return String(n||'este personaje').split(' ').slice(0,3).join(' ');}
+  function recNodo(id,ext){
+    if(!recVisible(id))return '<div class="rec-nodo nv">Persona no visible</div>';
+    var p=EST_P[id],an=aniosTxt(entero(p.NACA),entero(p.DEFA),String(p.FALLECIDO)==='0');
+    return '<div class="rec-nodo'+(ext?' ext':'')+'">'+esc(nombreDe(p)||('Ficha '+id))+(an?' <i>'+esc(an)+'</i>':'')+'</div>';
+  }
+  function pintarRecorrido(r){
+    var sec=$('dRec'),c=$('recCont'),id=String(r.id);
+    sec.hidden=false;
+    c.innerHTML='<p class="rec-msg">Buscando el recorrido…</p>';
+    estDatos().then(function(){
+      if(!FICHA||String(FICHA.id)!==id)return;
+      var yo=estYo();
+      if(!yo){
+        c.innerHTML=recAbeja('Dime quién eres en el árbol y te cuento, paso a paso, cómo llegamos hasta '+recNom(r.nombre)+'.')+'<p class="rec-msg"><button class="pill" id="recElegir" type="button"><i class="fa-solid fa-user" aria-hidden="true"></i> Elegir quién soy</button></p>';
+        $('recElegir').addEventListener('click',function(){$('dlg').close();irHash('estirpe');pintarEstirpe('');});
+        return;
+      }
+      if(!EST_P[id]){sec.hidden=true;return;}
+      if(yo===id){c.innerHTML='<p class="rec-res">Este personaje eres tú.</p>';return;}
+      var tipo='sangre',pasos=recBuscar(yo,id,false);
+      if(!pasos){tipo='mat';pasos=recBuscar(yo,id,true);}
+      if(!pasos||!pasos.length){c.innerHTML='<p class="rec-msg">No se ha encontrado en el árbol ningún recorrido entre tú y este personaje.</p>';return;}
+      var dir=pasos.every(function(q){return q.t==='padre'||q.t==='madre';}),ab;
+      if(dir)ab='Vamos juntos por tus padres: subimos '+pasos.length+(pasos.length===1?' generación':' generaciones')+' hasta '+recNom(r.nombre)+'.';
+      else if(tipo==='mat')ab='Aquí el camino cruza un matrimonio, así que no es de sangre. Te acompaño paso a paso hasta '+recNom(r.nombre)+'.';
+      else ab='Subo y bajo contigo por el árbol: '+pasos.length+(pasos.length===1?' paso':' pasos')+' de sangre hasta '+recNom(r.nombre)+'.';
+      var h=recAbeja(ab)+'<p class="rec-res">'+esc(recResumen(pasos,tipo,r.nombre))+'</p><ul class="rec-lista"><li>'+recNodo(yo,false)+'</li>';
+      pasos.forEach(function(p,i){h+='<li><div class="rec-paso">'+esc(recEtiqueta(p))+'</div>'+recNodo(p.hasta,i===pasos.length-1)+'</li>';});
+      c.innerHTML=h+'</ul>';
+    }).catch(function(){if(FICHA&&String(FICHA.id)===id)$('dRec').hidden=true;});
+  }
   function abrirFicha(r){
     FICHA=r;FOTO_PEND=null;FOTO_WIKI=[];$('fotoOtra').hidden=true;$('fotoConf').hidden=true;
     $('dFoto').innerHTML=fotoHTML(r.foto,r.nombre);
@@ -1476,6 +1579,7 @@ return s;
     var v=aniosTxt(r.nac,r.def,r.vivo);if(v)sub.push((r.vivo&&r.def===null?'Nacimiento: ':'Vida: ')+(v.indexOf('n. ')===0?v.slice(3):v));
     $('dSub').innerHTML=sub.map(esc).join('<br>');
     $('dAbrir').hidden=!opener_();
+    pintarRecorrido(r);
     pintarBio();
     pintarFotoAcc();
     $('dlg').showModal();
