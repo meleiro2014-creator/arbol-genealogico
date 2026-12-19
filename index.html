@@ -1234,7 +1234,7 @@ b.parentNode.insertBefore(d,b);
 },20000);
 })();
 </script>
-<script src="nucleo.js?v=2026.12.19.7" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index.html y recarga la página.')"></script>
+<script src="nucleo.js?v=2026.12.19.8" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index.html y recarga la página.')"></script>
 <script>
 var DB='Genealogia',ST='personas',BK='copias',CFG='configuracion',db=null,D=[],PI={},HD={},cid=null,editSec={},fotoPendiente=undefined,treeDepth=4,treeZoom=1,treePanX=0,treePanY=0,treeViewMode='pedigree',__treeJustDragged=false;
 /* Se pone a true en cuanto la base de datos LOCAL (IndexedDB, sin internet)
@@ -1747,7 +1747,7 @@ st.addEventListener('wheel',function(e){e.preventDefault();lamPausar();lamZoomEn
 }
 
 /* ===== VERSION Y REGISTRO DE CAMBIOS (punto 15) ===== */
-var APP_VERSION = '2026.12.19.7';
+var APP_VERSION = '2026.12.19.8';
 try{ARR.pagina='El Libro (index.html '+APP_VERSION+')';}catch(eArr){}
 /* PASO 4: el código común está en nucleo.js (cargado justo antes de este script, con ?v= igual a APP_VERSION). */
 if(typeof NUCLEO_VERSION==='undefined'||NUCLEO_VERSION!==APP_VERSION)console.warn('nucleo.js no coincide con index.html:',typeof NUCLEO_VERSION==='undefined'?'(sin cargar)':NUCLEO_VERSION,'≠',APP_VERSION);
@@ -12868,9 +12868,10 @@ restaurarUsuariosCacheLocal();
    móviles (se dispara también al minimizar/cerrar la app). */
 ['pagehide','beforeunload'].forEach(function(ev){window.addEventListener(ev,function(){guardarTraspasoDrive();borrarSoloTokenDrive();});});
 function cargarInicial(data){
-var __tM0=arrAhora();
 D=data;bIdx(data);datosLocalesListos=true;
-function continuar(){arrPaso('configuración de medias ANOCALC',__tM0);var __tIn=arrAhora();init();arrPaso('init(): estadísticas y primera búsqueda',__tIn);try{requestAnimationFrame(function(){requestAnimationFrame(function(){arrPaso('primer pintado (tras init)',__tIn);arrPaso('ARRANQUE TOTAL (desde abrir la página hasta el primer pintado)',0);arrGuardarUltimo();});});}catch(eArr){}try{abrirFichaDesdeUrlInicial();}catch(e){console.warn(e);}cargarCarpetaDocumentos().then(function(){try{reconectarSiVuelveDeControl();}catch(e){}actualizarDriveStatusPill();actualizarFechaArbolOficial();if(cid&&!haySeccionEditando())rFic(cid);
+/* Medir solo la configuración: bIdx ya tiene su propio cronómetro. */
+var __tM0=arrAhora();
+function continuar(){arrPaso('configuración de medias ANOCALC',__tM0);var __tIn=arrAhora();init();arrPaso('init(): estadísticas y primera búsqueda',__tIn);var __tPintado=arrAhora();try{requestAnimationFrame(function(){requestAnimationFrame(function(){arrPaso('espera hasta el primer pintado (después de init)',__tPintado);arrPaso('ARRANQUE TOTAL (desde abrir la página hasta el primer pintado)',0);arrGuardarUltimo();});});}catch(eArr){}try{abrirFichaDesdeUrlInicial();}catch(e){console.warn(e);}cargarCarpetaDocumentos().then(function(){try{reconectarSiVuelveDeControl();}catch(e){}actualizarDriveStatusPill();actualizarFechaArbolOficial();if(cid&&!haySeccionEditando())rFic(cid);
 /* A PETICIÓN DEL USUARIO: la app arranca siempre desconectada de Google
    Drive y ya NO intenta conectarse sola (ni en silencio) al abrirse; la
    conexión solo se produce cuando la persona toca explícitamente el punto
@@ -12884,6 +12885,7 @@ function continuar(){arrPaso('configuración de medias ANOCALC',__tM0);var __tIn
 cargarMediasManualesANOCALC().then(continuar).catch(function(err){console.error('Error cargando configuración de medias ANOCALC:',err);continuar();});
 }
 var __tOdb0=arrAhora();
+arrPaso('carga y preparación de la página antes de abrir la base',0);
 oDB().then(function(){arrPaso('abrir la base (IndexedDB)',__tOdb0);window.__etapa='leyendo las fichas';return lAll(true);}).then(function(d){window.__etapa='preparando las fichas';cargarInicial(d);}).catch(function(err){console.error("Error al iniciar:", err);toast('Cargando base de datos...',true);setTimeout(function(){oDB().then(function(){window.__etapa='leyendo las fichas';return lAll(true);}).then(function(d){window.__etapa='preparando las fichas';cargarInicial(d);}).catch(function(err2){console.error("Error al reintentar el arranque:",err2);toast('No se pudo cargar la base de datos: '+err2.message+'. Prueba a cerrar otras pestañas de la app y recarga.',true);});},500);});
 /* ===== MEJORA: ya NO se intenta reconectar con Google en el primer clic/tecla/
    toque en cualquier parte de la página. Aunque se pedía en modo "silencioso"
