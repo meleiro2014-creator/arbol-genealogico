@@ -565,6 +565,7 @@ html[data-tema="muelle"] .mos.adm .sello,html[data-tema="relieve"] .mos.adm .sel
       <dt>Etiquetas</dt><dd id="dEtq">no cargado (se carga al abrir su mosaico)</dd>
       <dt>Gestor de fotos</dt><dd id="dFot">no cargado (se carga al abrir su mosaico)</dd>
       <dt>Investigación</dt><dd id="dInv">no cargado (se carga al abrir su mosaico)</dd>
+      <dt>Arranque (tiempos)</dt><dd id="dArr" style="white-space:pre-wrap">—</dd>
       <dt>Versiones</dt><dd id="dVer">—</dd>
     </dl>
     <div class="acc"><button class="btn sec" type="button" id="btnArbol" onclick="cargarArbolControl(true)">Probar: cargar el árbol</button><button class="btn sec" type="button" onclick="copiarInforme()">Copiar este informe</button></div>
@@ -1166,12 +1167,13 @@ html[data-tema="muelle"] .mos.adm .sello,html[data-tema="relieve"] .mos.adm .sel
 
 <div class="toast-c" id="toastC" role="status" aria-live="polite" aria-atomic="false"></div>
 
-<script src="nucleo.js?v=2026.12.15.2" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index_control.html y recarga la página.')"></script>
+<script src="nucleo.js?v=2026.12.19.1" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index_control.html y recarga la página.')"></script>
 <script>
 /* ===== index_control.html — paso 5c (v2026.12.11.11) =====
    Panel de control para Cronista y Archivero. Comparte nucleo.js con index.html.
    El árbol solo se carga cuando una herramienta lo necesita (cargarArbolControl). Informes y pósters: informes.js, al abrir su mosaico. Registro de cambios: cambios.js, al abrir el suyo. */
-var APP_VERSION='2026.12.15.2';
+var APP_VERSION='2026.12.19.1';
+try{ARR.pagina='Panel de control (index_control.html '+APP_VERSION+')';}catch(eArr){}
 if(typeof NUCLEO_VERSION==='undefined'||NUCLEO_VERSION!==APP_VERSION)console.warn('nucleo.js no coincide con index_control.html:',typeof NUCLEO_VERSION==='undefined'?'(sin cargar)':NUCLEO_VERSION,'≠',APP_VERSION);
 
 /* Variables de datos que nucleo.js espera (en index.html están en la línea grande «var DB,ST,BK,CFG,…»). */
@@ -1253,13 +1255,20 @@ function pintarDiagnostico(){
   $('#dEtq').textContent=typeof ETIQUETAS_VERSION!=='undefined'?('etiquetas.js '+ETIQUETAS_VERSION+(typeof ETQ_CFG!=='undefined'&&ETQ_CFG.leidoOk?' · configuración leída ('+etqCfgGrupos().length+' grupos, '+etqCfgCategorias().length+' categorías)':' · configuración sin leer de Drive')):(etqCargando?'cargando…':'no cargado (se carga al abrir su mosaico)');
   if(typeof FOTOS_VERSION!=='undefined')$('#dFot').textContent='fotos.js '+FOTOS_VERSION;
   $('#dInv').textContent=typeof INVESTIGACION_VERSION!=='undefined'?('investigacion.js '+INVESTIGACION_VERSION+(cid&&PI[cid]?' · persona activa: '+fn(PI[cid]).trim():' · sin persona activa')):(invCargando?'cargando…':'no cargado (se carga al abrir su mosaico)');
+  $('#dArr').textContent=arrTextoControl();
   $('#dVer').textContent='control '+APP_VERSION+' · núcleo '+(typeof NUCLEO_VERSION!=='undefined'?NUCLEO_VERSION:'sin cargar');
+}
+/* A1 (Plan 2): informe de arranque de esta página + el último que guardó el Libro en este dispositivo. */
+function arrTextoControl(){
+  var t=arrInforme();
+  try{var u=JSON.parse(localStorage.getItem('arranqueUltimoLibro')||'null');if(u&&u.informe)t+='\n\nÚLTIMO ARRANQUE DEL LIBRO EN ESTE DISPOSITIVO ('+u.cuando+')\n'+u.informe;}catch(e){}
+  return t;
 }
 function copiarInforme(){
   pintarDiagnostico();
   var txt='Informe de sesión (index_control '+APP_VERSION+')\n'+
     'Perfil: '+$('#dPerfil').textContent+'\nCuenta: '+$('#dCuenta').textContent+'\nSesión de Google: '+$('#dSesion').textContent+
-    '\nReconexión al llegar: '+$('#dRecon').textContent+'\nBase local: '+$('#dBase').textContent+'\nÁrbol en memoria: '+$('#dArbol').textContent+'\nVisibles con tu perfil: '+$('#dVisibles').textContent+'\nGestor de fotos: '+$('#dFot').textContent+'\nInformes: '+$('#dInf').textContent+'\nRegistro de cambios: '+$('#dCam').textContent+'\nGestor de datos: '+$('#dGes').textContent+'\nUsuarios y conexiones: '+$('#dUsu').textContent+'\nMotores: '+$('#dMot').textContent+'\nFrases y carpeta raíz: '+$('#dArc').textContent+'\nAportaciones: '+$('#dApo').textContent+'\nEtiquetas: '+$('#dEtq').textContent+'\nInvestigación: '+$('#dInv').textContent+'\nMemoria de la pestaña: '+$('#dMem').textContent+'\nNavegador: '+navigator.userAgent;
+    '\nReconexión al llegar: '+$('#dRecon').textContent+'\nBase local: '+$('#dBase').textContent+'\nÁrbol en memoria: '+$('#dArbol').textContent+'\nVisibles con tu perfil: '+$('#dVisibles').textContent+'\nGestor de fotos: '+$('#dFot').textContent+'\nInformes: '+$('#dInf').textContent+'\nRegistro de cambios: '+$('#dCam').textContent+'\nGestor de datos: '+$('#dGes').textContent+'\nUsuarios y conexiones: '+$('#dUsu').textContent+'\nMotores: '+$('#dMot').textContent+'\nFrases y carpeta raíz: '+$('#dArc').textContent+'\nAportaciones: '+$('#dApo').textContent+'\nEtiquetas: '+$('#dEtq').textContent+'\nInvestigación: '+$('#dInv').textContent+'\nMemoria de la pestaña: '+$('#dMem').textContent+'\nNavegador: '+navigator.userAgent+'\n\n'+arrTextoControl();
   if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(txt).then(function(){toast('Informe copiado');},function(){toast('No se pudo copiar',true);});
   else toast('Tu navegador no permite copiar desde aquí',true);
 }
@@ -1290,11 +1299,15 @@ function cargarArbolControl(desdeBoton){
   var b=$('#btnArbol');if(b)b.disabled=true;
   $('#dArbol').textContent='cargando…';
   var t0=Date.now();
-  arbolPromesa=oDB().then(function(){return lAll();}).then(function(data){
+  var __tOdbC=arrAhora();
+  arbolPromesa=oDB().then(function(){arrPaso('abrir la base (IndexedDB)',__tOdbC);return lAll();}).then(function(data){
     D=data;bIdx(data);
     var t1=Date.now(),vis=0;
     for(var i=0;i<D.length;i++){try{if(puedeVerPersona(D[i].ID))vis++;}catch(e){}}
     arbolInfo={fichas:D.length,visibles:vis,msCarga:t1-t0,msVis:Date.now()-t1};
+    arrPaso('visibles con tu perfil',arrAhora()-arbolInfo.msVis,vis.toLocaleString('es-ES')+' de '+D.length.toLocaleString('es-ES'));
+    arrPaso('CARGA DEL ÁRBOL EN CONTROL (base + fichas + índices + visibles)',arrAhora()-(t1-t0)-arbolInfo.msVis);
+    arrGuardarUltimo();
     $('#dArbol').textContent=D.length.toLocaleString('es-ES')+' fichas cargadas en '+arbolInfo.msCarga+' ms';
     $('#dVisibles').textContent=vis.toLocaleString('es-ES')+' (calculado en '+arbolInfo.msVis+' ms)';
     $('#dMem').textContent=memoriaTexto();

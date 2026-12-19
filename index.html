@@ -1225,11 +1225,16 @@ setTimeout(function(){
 var b=document.getElementById('pbInicio');if(!b||b.style.display==='none')return;
 var d=document.createElement('div');d.setAttribute('role','alert');d.style.cssText='max-width:460px;margin:10px auto;padding:12px;border:2px solid var(--accent);border-radius:10px;font-size:13px;text-align:center';
 d.textContent='La carga tarda demasiado. Paso: '+window.__etapa+'. '+(errores.length?'Error: '+errores.slice(0,3).join(' | '):'Sin errores registrados.')+' Cierra todas las pestañas y ventanas de la aplicación (también Control) y abre solo el Libro.';
+/* A1 (Plan 2): al aviso se añade el informe de arranque y un botón para copiarlo (solo si nucleo.js ya cargó). */
+try{if(typeof arrInforme==='function'){
+var pre=document.createElement('pre');pre.style.cssText='text-align:left;white-space:pre-wrap;font-size:11px;margin:8px 0 0;max-height:220px;overflow:auto';pre.textContent=arrInforme();d.appendChild(pre);
+var bt=document.createElement('button');bt.type='button';bt.className='ef-btn ghost';bt.style.marginTop='8px';bt.textContent='Copiar informe del arranque';bt.onclick=function(){pre.textContent=arrInforme();arrCopiar(pre.textContent);};d.appendChild(bt);
+}}catch(eA){}
 b.parentNode.insertBefore(d,b);
 },20000);
 })();
 </script>
-<script src="nucleo.js?v=2026.12.15.2" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index.html y recarga la página.')"></script>
+<script src="nucleo.js?v=2026.12.19.1" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index.html y recarga la página.')"></script>
 <script>
 var DB='Genealogia',ST='personas',BK='copias',CFG='configuracion',db=null,D=[],PI={},HD={},cid=null,editSec={},fotoPendiente=undefined,treeDepth=4,treeZoom=1,treePanX=0,treePanY=0,treeViewMode='pedigree',__treeJustDragged=false;
 /* Se pone a true en cuanto la base de datos LOCAL (IndexedDB, sin internet)
@@ -1742,7 +1747,8 @@ st.addEventListener('wheel',function(e){e.preventDefault();lamPausar();lamZoomEn
 }
 
 /* ===== VERSION Y REGISTRO DE CAMBIOS (punto 15) ===== */
-var APP_VERSION = '2026.12.15.2';
+var APP_VERSION = '2026.12.19.1';
+try{ARR.pagina='El Libro (index.html '+APP_VERSION+')';}catch(eArr){}
 /* PASO 4: el código común está en nucleo.js (cargado justo antes de este script, con ?v= igual a APP_VERSION). */
 if(typeof NUCLEO_VERSION==='undefined'||NUCLEO_VERSION!==APP_VERSION)console.warn('nucleo.js no coincide con index.html:',typeof NUCLEO_VERSION==='undefined'?'(sin cargar)':NUCLEO_VERSION,'≠',APP_VERSION);
 var APP_CHANGELOG = null; /* PASO 3: el registro de novedades está en novedades.js (cargarNovedades()) */
@@ -5157,9 +5163,10 @@ var campos=Object.keys(pc).map(function(k){return{k:k,t:pc[k].t,m:pc[k].m};}).so
 var h='<div style="max-width:900px;margin:0 auto"><div style="display:flex;justify-content:space-between;align-items:center"><h1 style="margin:0;font-size:22px">Diagnóstico de memoria</h1><button class="ef-btn ghost" onclick="document.getElementById(\'memOv\').remove()">Cerrar</button></div>';
 h+='<p style="font-size:14px"><b>Pestaña:</b> '+(pm?MB(pm.usedJSHeapSize)+' usados de '+MB(pm.jsHeapSizeLimit)+' ('+Math.round(pm.usedJSHeapSize*100/pm.jsHeapSizeLimit)+'%)':'este navegador no informa del uso (usa Chrome o Edge)')+'<br><b>Fichas:</b> '+n+' · <b>con foto:</b> '+cf+' · <b>fotos en memoria:</b> '+MB(tf)+(cf?' (media '+Math.round(tf/cf/1024)+' KB)':'')+' · <b>fotos &gt; 250 KB:</b> '+gr+'</p>';
 h+='<div id="memFotosAlmacen"><p style="font-size:13px;color:var(--muted)">Almacén de fotos: leyendo…</p></div>';
+h+='<b>Arranque (Plan 2 · A1)</b><pre id="memArranque" style="white-space:pre-wrap;font-size:12px;margin:6px 0"></pre><div style="margin-bottom:14px">'+btnMemoria('Copiar informe','arrCopiar()','ghost')+' '+btnMemoria('Medir visibles con mi perfil','arrMedirVisibles();document.getElementById(\'memArranque\').textContent=arrInforme()','ghost')+'</div>';
 h+=memProbeHtml()+'<b>Campos que más ocupan</b><table style="width:100%;font-size:13px;border-collapse:collapse;margin:6px 0 14px">'+campos.map(function(c){return '<tr style="border-top:1px solid var(--border)"><td style="padding:5px">'+esc(c.k)+'</td><td style="text-align:right">'+MB(c.t)+'</td><td style="text-align:right;color:var(--muted)">máx. '+Math.round(c.m/1024)+' KB</td></tr>';}).join('')+'</table>';
 h+='<b>Valores más grandes (&gt; 100 KB)</b>'+(top.length?'<table style="width:100%;font-size:13px;border-collapse:collapse;margin-top:6px">'+top.map(function(t){var p=PI[t.id];return '<tr style="border-top:1px solid var(--border)"><td style="padding:5px;white-space:nowrap">'+esc(t.id)+'</td><td><a style="cursor:pointer;color:var(--accent)" onclick="document.getElementById(\'memOv\').remove();cid=\''+safeId(t.id)+'\';sv(\'fic\')">'+esc(p?fn(p).trim():'')+'</a></td><td>'+esc(t.k)+'</td><td style="text-align:right">'+Math.round(t.L/1024)+' KB</td></tr>';}).join('')+'</table>':'<p style="color:var(--muted);font-size:13px">Ninguno.</p>')+'</div>';
-o=document.createElement('div');o.id='memOv';o.style.cssText='position:fixed;inset:0;z-index:9000;background:var(--bg);overflow:auto;padding:16px;padding-top:calc(16px + env(safe-area-inset-top,0px))';o.innerHTML=h;document.body.appendChild(o);try{fotosPintarDiagnostico();}catch(eFPD){}}
+o=document.createElement('div');o.id='memOv';o.style.cssText='position:fixed;inset:0;z-index:9000;background:var(--bg);overflow:auto;padding:16px;padding-top:calc(16px + env(safe-area-inset-top,0px))';o.innerHTML=h;document.body.appendChild(o);try{document.getElementById('memArranque').textContent=arrInforme();}catch(eArr){}try{fotosPintarDiagnostico();}catch(eFPD){}}
 
 async function obtenerCarpetaEscudosId(crear){
 if(driveEscudosFolderId)return driveEscudosFolderId;
@@ -12756,8 +12763,9 @@ restaurarUsuariosCacheLocal();
    móviles (se dispara también al minimizar/cerrar la app). */
 ['pagehide','beforeunload'].forEach(function(ev){window.addEventListener(ev,function(){guardarTraspasoDrive();borrarSoloTokenDrive();});});
 function cargarInicial(data){
+var __tM0=arrAhora();
 D=data;bIdx(data);datosLocalesListos=true;
-function continuar(){init();try{abrirFichaDesdeUrlInicial();}catch(e){console.warn(e);}cargarCarpetaDocumentos().then(function(){try{reconectarSiVuelveDeControl();}catch(e){}actualizarDriveStatusPill();actualizarFechaArbolOficial();if(cid&&!haySeccionEditando())rFic(cid);
+function continuar(){arrPaso('configuración de medias ANOCALC',__tM0);var __tIn=arrAhora();init();arrPaso('init(): estadísticas y primera búsqueda',__tIn);try{requestAnimationFrame(function(){requestAnimationFrame(function(){arrPaso('primer pintado (tras init)',__tIn);arrPaso('ARRANQUE TOTAL (desde abrir la página hasta el primer pintado)',0);arrGuardarUltimo();});});}catch(eArr){}try{abrirFichaDesdeUrlInicial();}catch(e){console.warn(e);}cargarCarpetaDocumentos().then(function(){try{reconectarSiVuelveDeControl();}catch(e){}actualizarDriveStatusPill();actualizarFechaArbolOficial();if(cid&&!haySeccionEditando())rFic(cid);
 /* A PETICIÓN DEL USUARIO: la app arranca siempre desconectada de Google
    Drive y ya NO intenta conectarse sola (ni en silencio) al abrirse; la
    conexión solo se produce cuando la persona toca explícitamente el punto
@@ -12770,7 +12778,8 @@ function continuar(){init();try{abrirFichaDesdeUrlInicial();}catch(e){console.wa
    pero el cálculo en sí solo se dispara pulsando ese botón. */
 cargarMediasManualesANOCALC().then(continuar).catch(function(err){console.error('Error cargando configuración de medias ANOCALC:',err);continuar();});
 }
-oDB().then(function(){window.__etapa='leyendo las fichas';return lAll();}).then(function(d){window.__etapa='preparando las fichas';cargarInicial(d);}).catch(function(err){console.error("Error al iniciar:", err);toast('Cargando base de datos...',true);setTimeout(function(){oDB().then(function(){window.__etapa='leyendo las fichas';return lAll();}).then(function(d){window.__etapa='preparando las fichas';cargarInicial(d);}).catch(function(err2){console.error("Error al reintentar el arranque:",err2);toast('No se pudo cargar la base de datos: '+err2.message+'. Prueba a cerrar otras pestañas de la app y recarga.',true);});},500);});
+var __tOdb0=arrAhora();
+oDB().then(function(){arrPaso('abrir la base (IndexedDB)',__tOdb0);window.__etapa='leyendo las fichas';return lAll();}).then(function(d){window.__etapa='preparando las fichas';cargarInicial(d);}).catch(function(err){console.error("Error al iniciar:", err);toast('Cargando base de datos...',true);setTimeout(function(){oDB().then(function(){window.__etapa='leyendo las fichas';return lAll();}).then(function(d){window.__etapa='preparando las fichas';cargarInicial(d);}).catch(function(err2){console.error("Error al reintentar el arranque:",err2);toast('No se pudo cargar la base de datos: '+err2.message+'. Prueba a cerrar otras pestañas de la app y recarga.',true);});},500);});
 /* ===== MEJORA: ya NO se intenta reconectar con Google en el primer clic/tecla/
    toque en cualquier parte de la página. Aunque se pedía en modo "silencioso"
    (sin pantalla de consentimiento), Google sigue abriendo una ventana/pestaña
