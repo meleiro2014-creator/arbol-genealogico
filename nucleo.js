@@ -3,7 +3,7 @@
    almacén de fotos bajo demanda y constructor del prompt de Gemini (GEM_*).
    Script CLÁSICO (no módulo): todo queda en el ámbito global, igual que cuando estaba en index.html.
    Se carga antes del script principal de index.html. Publicar siempre junto con index.html. */
-var NUCLEO_VERSION='2026.12.19.1';
+var NUCLEO_VERSION='2026.12.19.4';
 /* ===== PLAN 2 · PASO A1 · MEDIR EL ARRANQUE (no cambia el comportamiento) =====
    ARR guarda el tiempo de cada paso del arranque (abrir la base, leer fichas, normalizar, bIdx,
    componentes conexos, visibles, primer pintado), cuántas fichas se leyeron y la memoria si el navegador
@@ -1914,10 +1914,161 @@ body:multipartBody
 }
 async function buscarArchivoBackupDrive(){
 var folderId=await obtenerCarpetaArbolOficialId(true)||driveRootFolderId;var q="'"+folderId+"' in parents and name='"+DRIVE_BACKUP_FILENAME+"' and trashed=false";
-var r=await fetch('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(q)+'&fields=files(id,name,modifiedTime)&spaces=drive',{headers:{Authorization:'Bearer '+driveAccessToken}});
+var r=await fetch('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(q)+'&fields=files(id,name,modifiedTime,appProperties)&spaces=drive',{headers:{Authorization:'Bearer '+driveAccessToken}});
 if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
 var d=await r.json();
 return (d.files&&d.files.length)?d.files[0]:null;
+}
+/* ===== Plan 2 · D2 · Comparar lo local con la copia oficial antes de restaurar =====
+   compararLocalConOficial(oficial,local) no cambia nada: devuelve
+   {soloLocal:[fichas], soloOficial:n, distintas:n, masRecientesLocal:[fichas], iguales:n}.
+   «masRecientesLocal» = fichas que difieren y cuya FechaEdicion local (AAAA-MM-DD) es posterior a la de la oficial:
+   son las candidatas a ser ediciones locales sin publicar (FechaEdicion solo tiene el día, así que es una pista,
+   no una prueba). No se comparan los campos derivados ni los que empiezan por «_» (los pone bIdx). */
+var D2_IGNORAR={FOTO:1,FOTO_FECHA:1,FOTO_RECON:1,FOTO_BASE:1,TIENEFOTO:1,ANOCALC:1,ANOCALC_MOTIVO:1,ANOCALC_DISTANCIA:1,FechaEdicion:1,LUGARCALC:1,LUGARCALC_CONFIANZA:1,LUGARCALC_MOTIVO:1};
+function d2Val(v){if(v===null||v===undefined)return '';if(typeof v==='string')return v;if(typeof v==='object'){try{return JSON.stringify(v);}catch(e){return '';}}return String(v);}
+function d2Distinta(a,b){
+  var k;
+  for(k in a){if(!Object.prototype.hasOwnProperty.call(a,k)||D2_IGNORAR[k]||k.charAt(0)==='_')continue;if(d2Val(a[k])!==d2Val(b[k]))return true;}
+  for(k in b){if(!Object.prototype.hasOwnProperty.call(b,k)||D2_IGNORAR[k]||k.charAt(0)==='_')continue;if(!Object.prototype.hasOwnProperty.call(a,k)&&d2Val(b[k])!=='')return true;}
+  return false;
+}
+function compararLocalConOficial(oficial,local){
+  var t0=arrAhora(),mapa={},i,r={soloLocal:[],soloOficial:0,distintas:0,masRecientesLocal:[],iguales:0};
+  for(i=0;i<oficial.length;i++)mapa[String(oficial[i].ID)]=oficial[i];
+  var vistos=0;
+  for(i=0;i<local.length;i++){
+    var l=local[i];if(!l)continue;
+    var o=mapa[String(l.ID)];
+    if(!o){r.soloLocal.push(l);continue;}
+    vistos++;
+    if(d2Distinta(l,o)){
+      r.distintas++;
+      var fl=d2Val(l.FechaEdicion),fo=d2Val(o.FechaEdicion);
+      if(fl&&fl>fo)r.masRecientesLocal.push(l);
+    }else r.iguales++;
+  }
+  r.soloOficial=Math.max(0,oficial.length-vistos);
+  arrPaso('comparar lo local con la copia oficial (D2)',t0,r.soloLocal.length+' solo locales · '+r.distintas+' distintas');
+  return r;
+}
+/* Descarga un archivo con las fichas completas (sin FOTO) para que no se pierdan al restaurar. Mismo formato de lista
+   «personas» que una copia, más los datos de qué es cada grupo. */
+function descargarFichasLocalesSinPublicar(cmp){
+  var quitar=function(p){var q={};for(var k in p){if(!Object.prototype.hasOwnProperty.call(p,k)||k==='FOTO'||k.charAt(0)==='_')continue;q[k]=p[k];}return q;};
+  var ids={},lista=[];
+  cmp.soloLocal.concat(cmp.masRecientesLocal).forEach(function(p){var id=String(p.ID);if(!ids[id]){ids[id]=1;lista.push(quitar(p));}});
+  var cuando=new Date(),f=cuando.getFullYear()+'-'+String(cuando.getMonth()+1).padStart(2,'0')+'-'+String(cuando.getDate()).padStart(2,'0');
+  var paquete={formato:'fichas-locales-sin-publicar',generado:cuando.toISOString(),
+    nota:'Fichas de este dispositivo que no estaban en la copia oficial (soloAqui) o que diferían de ella con fecha de edición local posterior (masRecientesAqui). Guardado antes de restaurar la copia oficial.',
+    soloAqui:cmp.soloLocal.map(function(p){return String(p.ID);}),masRecientesAqui:cmp.masRecientesLocal.map(function(p){return String(p.ID);}),personas:lista};
+  var blob=new Blob([JSON.stringify(paquete)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download='fichas-locales-sin-publicar-'+f+'.json';document.body.appendChild(a);a.click();document.body.removeChild(a);
+  setTimeout(function(){URL.revokeObjectURL(url);},4000);
+  return lista.length;
+}
+/* ===== Plan 2 · D3 · Paquete de diferencias al publicar (solo el Archivero) =====
+   Al subir el árbol oficial se guardan, en la misma carpeta ARBOL_OFICIAL de Drive:
+   · huellas-arbol.json : {seq, personas, huellas:{ID:huella}} con la huella de cada ficha tal como queda en backup-arbol.json
+     (se serializa con el mismo filtro que la copia: sin FOTO, FOTO_FECHA ni campos «_»).
+   · diff-arbol-NNNNNN.json : {seq, desdeSeq, personasTotal, borrados:[ID], personas:[fichas completas]} con lo creado o
+     cambiado desde la publicación anterior y los IDs borrados. NNNNNN = seq con 6 cifras.
+   La primera publicación con este sistema solo crea las huellas (seq 1) y no hay paquete: los dispositivos restauran completo.
+   Si no hay cambios, no se crea paquete y el seq no sube. Se conservan los últimos DIF_MAX_PAQUETES paquetes.
+   Orden: 1) paquete, 2) huellas, 3) propiedades del backup-arbol.json (seq). Si algo falla, el seq de las propiedades se borra. */
+var DIF_PREFIJO='diff-arbol-',DIF_HUELLAS='huellas-arbol.json',DIF_MAX_PAQUETES=40;
+function difReemplazo(k,v){if(k==='FOTO'||k==='FOTO_FECHA'||(k.length&&k.charAt(0)==='_'))return undefined;return v;}
+function difHuella(txt){
+  var h1=0xdeadbeef,h2=0x41c6ce57;
+  for(var i=0;i<txt.length;i++){var ch=txt.charCodeAt(i);h1=Math.imul(h1^ch,2654435761);h2=Math.imul(h2^ch,1597334677);}
+  h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);
+  h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);
+  return (4294967296*(2097151&h2)+(h1>>>0)).toString(36);
+}
+function difNombrePaquete(seq){return DIF_PREFIJO+String(seq).padStart(6,'0')+'.json';}
+async function difBuscar(carpetaId,nombre){
+  var l=await listarTodosArchivosDrive("'"+carpetaId+"' in parents and name='"+nombre+"' and trashed=false",'id,name');
+  return (l&&l.length)?l[0]:null;
+}
+async function difSubir(carpetaId,nombre,partes){
+  var ex=await difBuscar(carpetaId,nombre);
+  var r=await subirArchivoDriveBlob(nombre,new Blob(partes,{type:'application/json'}),'application/json',carpetaId,ex?ex.id:null);
+  if(!r||!r.ok)throw new Error('Drive respondió '+(r?r.status:'sin respuesta')+' al subir '+nombre);
+}
+async function difPublicar(carpetaId,alProgreso){
+  var t0=arrAhora(),N=D.length,i,huellas={},pos={};
+  var av=function(m){try{if(alProgreso)alProgreso(m);}catch(e){}};
+  for(i=0;i<N;i++){
+    var id=String(D[i].ID);huellas[id]=difHuella(JSON.stringify(D[i],difReemplazo));pos[id]=i;
+    if(i%4000===3999){av('Calculando las huellas de las fichas ('+(i+1).toLocaleString('es-ES')+' de '+N.toLocaleString('es-ES')+')...');await new Promise(function(r){setTimeout(r,0);});}
+  }
+  av('Leyendo las huellas de la publicación anterior...');
+  var archH=await difBuscar(carpetaId,DIF_HUELLAS),prev=null;
+  if(archH){
+    prev=await leerArchivoDriveJSON(archH);
+    if(!prev||!prev.huellas||typeof prev.seq!=='number')throw new Error('no se pudo leer '+DIF_HUELLAS+' (se conserva tal cual; no se crea paquete)');
+  }
+  var res={seq:1,primera:!prev,cambiadas:0,borradas:0,paquete:false};
+  if(prev){
+    var cambiadas=[],borradas=[],ph=prev.huellas,k;
+    for(k in huellas){if(ph[k]!==huellas[k])cambiadas.push(k);}
+    for(k in ph){if(!Object.prototype.hasOwnProperty.call(huellas,k))borradas.push(k);}
+    res.cambiadas=cambiadas.length;res.borradas=borradas.length;res.seq=prev.seq;
+    if(cambiadas.length||borradas.length){
+      res.seq=prev.seq+1;res.paquete=true;
+      av('Guardando el paquete de diferencias '+res.seq+' ('+cambiadas.length.toLocaleString('es-ES')+' fichas, '+borradas.length.toLocaleString('es-ES')+' borradas)...');
+      var partes=['{"formato":"diferencias-arbol","seq":'+res.seq+',"desdeSeq":'+prev.seq+',"personasTotal":'+N+',"publicadoEn":'+JSON.stringify(new Date().toISOString())+',"borrados":'+JSON.stringify(borradas)+',"personas":['],B=500;
+      for(i=0;i<cambiadas.length;i+=B){
+        partes.push((i?',':'')+cambiadas.slice(i,i+B).map(function(id){return JSON.stringify(D[pos[id]],difReemplazo);}).join(','));
+        if(i%5000===0)await new Promise(function(r){setTimeout(r,0);});
+      }
+      partes.push(']}');
+      await difSubir(carpetaId,difNombrePaquete(res.seq),partes);
+    }
+  }
+  if(res.primera||res.paquete){
+    av('Guardando las huellas de esta publicación...');
+    await difSubir(carpetaId,DIF_HUELLAS,['{"formato":"huellas-arbol","seq":'+res.seq+',"personas":'+N+',"publicadoEn":'+JSON.stringify(new Date().toISOString())+',"huellas":',JSON.stringify(huellas),'}']);
+  }
+  if(res.paquete){
+    try{
+      var todos=await listarTodosArchivosDrive("'"+carpetaId+"' in parents and trashed=false and name contains '"+DIF_PREFIJO+"'",'id,name');
+      for(i=0;i<todos.length;i++){var m=/^diff-arbol-(\d{6})\.json$/.exec(todos[i].name||'');if(m&&parseInt(m[1],10)<=res.seq-DIF_MAX_PAQUETES){try{await eliminarArchivoDriveTrash(todos[i].id);}catch(e){}}}
+    }catch(e){}
+  }
+  arrPaso('paquete de diferencias (D3)',t0,'seq '+res.seq+' · '+res.cambiadas+' cambiadas · '+res.borradas+' borradas');
+  return res;
+}
+/* Lo llaman las dos copias de subirCopiaADrive (cambios.js e index.html) justo después de subir el alias backup-arbol.json.
+   Devuelve {error, seq, resumen}; nunca lanza: la publicación ya está hecha y esto solo añade datos de apoyo. */
+async function anotarPublicacionArbolOficial(carpetaId,alProgreso){
+  var out={error:'',seq:null,resumen:''};
+  try{
+    if(!esAdministrador())return out;
+    var alias=await buscarArchivoBackupDrive();
+    var seq=null;
+    try{
+      var r=await difPublicar(carpetaId,alProgreso);
+      seq=r.seq;
+      out.resumen=r.primera?'primera publicación con diferencias (los dispositivos restaurarán completo esta vez)':(r.paquete?'paquete de diferencias '+r.seq+': '+r.cambiadas.toLocaleString('es-ES')+' fichas cambiadas o nuevas, '+r.borradas.toLocaleString('es-ES')+' borradas':'sin cambios desde la publicación anterior');
+      try{await guardarValorCFG('arbolSeqLocal',seq);}catch(e){}
+    }catch(e){out.error=(e&&e.message)?e.message:String(e);seq=null;}
+    out.seq=seq;
+    if(alias)await marcarArbolOficialPublicado(alias.id,D.length,seq);
+  }catch(e2){out.error=out.error||((e2&&e2.message)?e2.message:String(e2));}
+  return out;
+}
+/* Plan 2 · D1: al publicar, se anota en el propio backup-arbol.json de Drive (propiedades del archivo, no su contenido)
+   cuántas personas lleva y cuándo se publicó, para que cualquier dispositivo compare sin descargar los 149 MB.
+   Si falla, no pasa nada: solo faltará el dato hasta la próxima publicación. */
+async function marcarArbolOficialPublicado(fileId,personas,seq){
+try{
+/* seq: número de secuencia del paquete de diferencias (D3). Si es null/undefined se BORRA de las propiedades: así ningún
+   dispositivo cree que puede ponerse al día por diferencias con una copia que no trae su paquete. */
+var props={personas:String(personas),publicadoEn:new Date().toISOString(),seq:(seq===null||seq===undefined)?null:String(seq)};
+var r=await fetch('https://www.googleapis.com/drive/v3/files/'+fileId,{method:'PATCH',headers:{Authorization:'Bearer '+driveAccessToken,'Content-Type':'application/json'},body:JSON.stringify({appProperties:props})});
+return r.ok;
+}catch(e){return false;}
 }
 /* Lista SOLO los archivos de la carpeta ARBOL_OFICIAL cuyo nombre encaja exactamente con
    backup-arbol-AAAA-MM-DD.json. El filtro "name contains" de la consulta a Drive es

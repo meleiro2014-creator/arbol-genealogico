@@ -3,7 +3,7 @@
    en el mismo orden. index.html conserva su copia hasta que se confirme que aquí funciona (fase 9).
    Lo que en el Libro abre otras pantallas (ficha, fichas A | B, repintar el árbol, estadísticas de Inicio) lo define
    index_control.html con su propia versión. Se carga solo al abrir el mosaico. Script clásico, no módulo. */
-var CAMBIOS_VERSION='2026.12.15.1';
+var CAMBIOS_VERSION='2026.12.19.4';
 var DRIVE_BACKUP_FILENAME='backup-arbol.json';
 var BACKUP_HISTORICO_PREFIJO='backup-arbol-';
 var BACKUP_HISTORICO_MAX=5;
@@ -269,6 +269,7 @@ memMiga('Subida a Drive · subir el alias backup-arbol.json');
 var existenteAlias=await buscarArchivoBackupDrive();
 var rAlias=await subirArchivoDriveBlob(DRIVE_BACKUP_FILENAME,blobDatos,'application/json',carpetaArbolOficial,existenteAlias?existenteAlias.id:null);
 if(!rAlias.ok){aliasOk=false;aliasError='Drive respondió '+rAlias.status;}
+else{try{actualizarProgresoDrive('Preparando el paquete de diferencias...',contenedorId);var rPub=await anotarPublicacionArbolOficial(carpetaArbolOficial,function(m){actualizarProgresoDrive(m,contenedorId);});if(rPub&&rPub.resumen)console.info('Publicación:',rPub.resumen);if(rPub&&rPub.error)toast('Aviso: la copia se publicó, pero no se pudo preparar el paquete de diferencias ('+rPub.error+'). Los dispositivos restaurarán la copia completa.',true);}catch(eMarca){}}
 }catch(errAlias){aliasOk=false;aliasError=errAlias.message;}
 /* backup-fotos.json ya no se genera ni se sube: nada lo lee (restaurar el árbol oficial es solo datos y las fotos están una a una en FOTO). */
 registrarUltimaCopia();
