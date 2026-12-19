@@ -3,7 +3,7 @@
    almacén de fotos bajo demanda y constructor del prompt de Gemini (GEM_*).
    Script CLÁSICO (no módulo): todo queda en el ámbito global, igual que cuando estaba en index.html.
    Se carga antes del script principal de index.html. Publicar siempre junto con index.html. */
-var NUCLEO_VERSION='2026.12.19.7';
+var NUCLEO_VERSION='2026.12.19.8';
 /* ===== PLAN 2 · PASO A1 · MEDIR EL ARRANQUE (no cambia el comportamiento) =====
    ARR guarda el tiempo de cada paso del arranque (abrir la base, leer fichas, normalizar, bIdx,
    componentes conexos, visibles, primer pintado), cuántas fichas se leyeron y la memoria si el navegador
@@ -614,46 +614,135 @@ tx.oncomplete=function(){resolve();};tx.onerror=function(){reject(tx.error);};tx
 });
 }
 function sAll(d,opciones){return textosHidratarLista(d||[]).then(function(){return sAllInterno(d,opciones);});}
-/* Plan 2 · C3 · Lectura de las fichas por tandas. Antes era un único getAll() de las ~130.000 fichas: un bloque largo que en el móvil
-   parece colgado. Ahora se leen LALL_LOTE fichas por transacción, ordenadas por clave, y entre una tanda y otra se cede el control al
-   navegador. Con conProgreso (solo el arranque del Libro) se pinta «Cargando el árbol… N de M» y la barra pasa de indeterminada a real.
-   La normalización de campos es exactamente la de siempre. La clave se toma tal cual está guardada (puede ser texto o número). */
-var LALL_LOTE=5000,LALL_CAMPOS=['ID','APROX','MotivoAprox','NoVISIBLE','APELLIDO1','APELLIDO2','NOMBRE','PADRE','MADRE','LUGARNAC','LUGARDEF','OBSERVACIONES','SEXO','FechaEdicion','M1','MF1','ML1','M2','MF2','ML2','M3','MF3','ML3','M4','MF4','ML4','M5','MF5','ML5','M6','MF6','ML6','FALLECIDO','FOTO','TIENEFOTO','FOTO_FECHA','FOTO_RECON','FOTO_BASE','ANOCALC','ANOCALC_MOTIVO','ANOCALC_DISTANCIA','ETIQUETAS','LUGARCALC','LUGARCALC_CONFIANZA','LUGARCALC_MOTIVO','BORRAR','REVISADA'];
+/* Plan 2 · C3 · Optimización conservadora 2026.12.19.8.
+   Se usan tandas de 10000 para reducir el número de solicitudes locales,
+   manteniendo el orden por clave real, todos los campos y el progreso.
+   La normalización usa accesos directos, sin una llamada por campo y ficha.
+   MessageChannel cede el control entre tandas sin el retardo mínimo de los
+   temporizadores anidados. Si no está disponible se conserva setTimeout.
+   Las mediciones de conteo, lectura, normalización y entre-tandas son
+   independientes; el TOTAL las engloba, no debe sumarse otra vez. */
+var LALL_LOTE=10000,LALL_CAMPOS=['ID','APROX','MotivoAprox','NoVISIBLE','APELLIDO1','APELLIDO2','NOMBRE','PADRE','MADRE','LUGARNAC','LUGARDEF','OBSERVACIONES','SEXO','FechaEdicion','M1','MF1','ML1','M2','MF2','ML2','M3','MF3','ML3','M4','MF4','ML4','M5','MF5','ML5','M6','MF6','ML6','FALLECIDO','FOTO','TIENEFOTO','FOTO_FECHA','FOTO_RECON','FOTO_BASE','ANOCALC','ANOCALC_MOTIVO','ANOCALC_DISTANCIA','ETIQUETAS','LUGARCALC','LUGARCALC_CONFIANZA','LUGARCALC_MOTIVO','BORRAR','REVISADA'];
+/* Misma lista LALL_CAMPOS: accesos directos para evitar millones de accesos dinámicos.
+   Al añadir un campo, actualizar esta función y ejecutar las pruebas de igualdad. */
+function lAllNormalizarFicha(p){
+var v;
+v=p.ID;if(typeof v!=='string')p.ID=(v===null||v===undefined)?'':String(v);
+v=p.APROX;if(typeof v!=='string')p.APROX=(v===null||v===undefined)?'':String(v);
+v=p.MotivoAprox;if(typeof v!=='string')p.MotivoAprox=(v===null||v===undefined)?'':String(v);
+v=p.NoVISIBLE;if(typeof v!=='string')p.NoVISIBLE=(v===null||v===undefined)?'':String(v);
+v=p.APELLIDO1;if(typeof v!=='string')p.APELLIDO1=(v===null||v===undefined)?'':String(v);
+v=p.APELLIDO2;if(typeof v!=='string')p.APELLIDO2=(v===null||v===undefined)?'':String(v);
+v=p.NOMBRE;if(typeof v!=='string')p.NOMBRE=(v===null||v===undefined)?'':String(v);
+v=p.PADRE;if(typeof v!=='string')p.PADRE=(v===null||v===undefined)?'':String(v);
+v=p.MADRE;if(typeof v!=='string')p.MADRE=(v===null||v===undefined)?'':String(v);
+v=p.LUGARNAC;if(typeof v!=='string')p.LUGARNAC=(v===null||v===undefined)?'':String(v);
+v=p.LUGARDEF;if(typeof v!=='string')p.LUGARDEF=(v===null||v===undefined)?'':String(v);
+v=p.OBSERVACIONES;if(typeof v!=='string')p.OBSERVACIONES=(v===null||v===undefined)?'':String(v);
+v=p.SEXO;if(typeof v!=='string')p.SEXO=(v===null||v===undefined)?'':String(v);
+v=p.FechaEdicion;if(typeof v!=='string')p.FechaEdicion=(v===null||v===undefined)?'':String(v);
+v=p.M1;if(typeof v!=='string')p.M1=(v===null||v===undefined)?'':String(v);
+v=p.MF1;if(typeof v!=='string')p.MF1=(v===null||v===undefined)?'':String(v);
+v=p.ML1;if(typeof v!=='string')p.ML1=(v===null||v===undefined)?'':String(v);
+v=p.M2;if(typeof v!=='string')p.M2=(v===null||v===undefined)?'':String(v);
+v=p.MF2;if(typeof v!=='string')p.MF2=(v===null||v===undefined)?'':String(v);
+v=p.ML2;if(typeof v!=='string')p.ML2=(v===null||v===undefined)?'':String(v);
+v=p.M3;if(typeof v!=='string')p.M3=(v===null||v===undefined)?'':String(v);
+v=p.MF3;if(typeof v!=='string')p.MF3=(v===null||v===undefined)?'':String(v);
+v=p.ML3;if(typeof v!=='string')p.ML3=(v===null||v===undefined)?'':String(v);
+v=p.M4;if(typeof v!=='string')p.M4=(v===null||v===undefined)?'':String(v);
+v=p.MF4;if(typeof v!=='string')p.MF4=(v===null||v===undefined)?'':String(v);
+v=p.ML4;if(typeof v!=='string')p.ML4=(v===null||v===undefined)?'':String(v);
+v=p.M5;if(typeof v!=='string')p.M5=(v===null||v===undefined)?'':String(v);
+v=p.MF5;if(typeof v!=='string')p.MF5=(v===null||v===undefined)?'':String(v);
+v=p.ML5;if(typeof v!=='string')p.ML5=(v===null||v===undefined)?'':String(v);
+v=p.M6;if(typeof v!=='string')p.M6=(v===null||v===undefined)?'':String(v);
+v=p.MF6;if(typeof v!=='string')p.MF6=(v===null||v===undefined)?'':String(v);
+v=p.ML6;if(typeof v!=='string')p.ML6=(v===null||v===undefined)?'':String(v);
+v=p.FALLECIDO;if(typeof v!=='string')p.FALLECIDO=(v===null||v===undefined)?'':String(v);
+v=p.FOTO;if(typeof v!=='string')p.FOTO=(v===null||v===undefined)?'':String(v);
+v=p.TIENEFOTO;if(typeof v!=='string')p.TIENEFOTO=(v===null||v===undefined)?'':String(v);
+v=p.FOTO_FECHA;if(typeof v!=='string')p.FOTO_FECHA=(v===null||v===undefined)?'':String(v);
+v=p.FOTO_RECON;if(typeof v!=='string')p.FOTO_RECON=(v===null||v===undefined)?'':String(v);
+v=p.FOTO_BASE;if(typeof v!=='string')p.FOTO_BASE=(v===null||v===undefined)?'':String(v);
+v=p.ANOCALC;if(typeof v!=='string')p.ANOCALC=(v===null||v===undefined)?'':String(v);
+v=p.ANOCALC_MOTIVO;if(typeof v!=='string')p.ANOCALC_MOTIVO=(v===null||v===undefined)?'':String(v);
+v=p.ANOCALC_DISTANCIA;if(typeof v!=='string')p.ANOCALC_DISTANCIA=(v===null||v===undefined)?'':String(v);
+v=p.ETIQUETAS;if(typeof v!=='string')p.ETIQUETAS=(v===null||v===undefined)?'':String(v);
+v=p.LUGARCALC;if(typeof v!=='string')p.LUGARCALC=(v===null||v===undefined)?'':String(v);
+v=p.LUGARCALC_CONFIANZA;if(typeof v!=='string')p.LUGARCALC_CONFIANZA=(v===null||v===undefined)?'':String(v);
+v=p.LUGARCALC_MOTIVO;if(typeof v!=='string')p.LUGARCALC_MOTIVO=(v===null||v===undefined)?'':String(v);
+v=p.BORRAR;if(typeof v!=='string')p.BORRAR=(v===null||v===undefined)?'':String(v);
+v=p.REVISADA;if(typeof v!=='string')p.REVISADA=(v===null||v===undefined)?'':String(v);
+}
 function lAll(conProgreso){
-var __tL0=arrAhora(),total=0,out=[],ultima,hay=false,msNorm=0;
+var __tL0=arrAhora(),total=0,out=[],ultima,hay=false,msNorm=0,msLectura=0,msConteo=0,msEntre=0;
+var canal=null,pendiente=null,terminado=false;
+try{if(typeof MessageChannel!=='undefined'){
+canal=new MessageChannel();
+canal.port1.onmessage=function(){var f=pendiente;pendiente=null;if(f&&!terminado)f();};
+}}catch(e){canal=null;}
+function cerrar(){terminado=true;pendiente=null;if(canal){canal.port1.close();canal.port2.close();}}
+function ceder(fn){
+var t=arrAhora();
+function siguiente(){msEntre+=arrAhora()-t;fn();}
+if(canal){pendiente=siguiente;canal.port2.postMessage(0);}else setTimeout(siguiente,0);
+}
 function pintar(n){
 window.__etapa='leyendo las fichas ('+n.toLocaleString('es-ES')+' de '+total.toLocaleString('es-ES')+')';
 if(!conProgreso)return;
 try{
 var tx=document.getElementById('pbInicioTxt'),bar=document.getElementById('pbInicio'),pf=bar&&bar.querySelector('.pf');
 if(tx)tx.textContent='Cargando el árbol… '+n.toLocaleString('es-ES')+' de '+total.toLocaleString('es-ES');
-if(pf&&total){pf.classList.remove('indet');pf.style.width=Math.max(3,Math.min(100,Math.round(100*n/total)))+'%';}
+if(pf){pf.classList.remove('indet');pf.style.width=total?Math.max(3,Math.min(100,Math.round(100*n/total)))+'%':'100%';}
 }catch(e){}
 }
 return new Promise(function(res,rej){
+function fallo(e){cerrar();rej(e||new Error('No se pudo leer la base de fichas'));}
 function tanda(){
+if(terminado)return;
+var __tLectura=arrAhora(),r;
+try{
 var rango=hay?IDBKeyRange.lowerBound(ultima,true):undefined;
-var r=db.transaction(ST,'readonly').objectStore(ST).getAll(rango,LALL_LOTE);
-r.onerror=function(){rej(r.error);};
+var tr=db.transaction(ST,'readonly');
+tr.onabort=function(){fallo(tr.error);};
+r=tr.objectStore(ST).getAll(rango,LALL_LOTE);
+}catch(e){fallo(e);return;}
+r.onerror=function(){fallo(r.error);};
 r.onsuccess=function(){
+if(terminado)return;
+msLectura+=arrAhora()-__tLectura;
+try{
 var lote=r.result;
+/* Capturar la clave ANTES de convertir ID a texto: números y textos
+   son claves distintas en IndexedDB. No usar out para avanzar. */
 if(lote.length){ultima=lote[lote.length-1].ID;hay=true;}
 var __tN0=arrAhora();
-for(var i=0;i<lote.length;i++){var p=lote[i];if(!textosTieneClaves(p))TEXTOS_PEND.add(p);LALL_CAMPOS.forEach(function(k){if(p[k]===null||p[k]===undefined)p[k]='';if(typeof p[k]!=='string')p[k]=String(p[k]);});out.push(p);}
-msNorm+=arrAhora()-__tN0;
-if(lote.length<LALL_LOTE){
-arrPaso('leer las fichas de la base (por tandas de '+LALL_LOTE.toLocaleString('es-ES')+')',__tL0,out.length.toLocaleString('es-ES')+' fichas leídas');
-arrPaso('normalizar los campos de las fichas',arrAhora()-msNorm,out.length.toLocaleString('es-ES')+' fichas');
-textosArrancarFondo(out);
-res(out);return;
+for(var i=0,n=lote.length;i<n;i++){
+var p=lote[i];
+if(!textosTieneClaves(p))TEXTOS_PEND.add(p);
+lAllNormalizarFicha(p);
+out.push(p);
 }
+msNorm+=arrAhora()-__tN0;
 pintar(out.length);
-setTimeout(tanda,0);
+if(lote.length<LALL_LOTE){
+var detalle=out.length.toLocaleString('es-ES')+' fichas';
+arrPaso('contar las fichas de la base',arrAhora()-msConteo,detalle);
+arrPaso('leer las fichas de la base (sin normalización)',arrAhora()-msLectura,detalle+' · tandas de '+LALL_LOTE.toLocaleString('es-ES'));
+arrPaso('normalizar los campos de las fichas',arrAhora()-msNorm,detalle);
+arrPaso('ceder el control entre tandas',arrAhora()-msEntre);
+arrPaso('TOTAL carga de fichas (incluye conteo, lectura, normalización, progreso y pausas)',__tL0,detalle);
+cerrar();textosArrancarFondo(out);res(out);return;
+}
+ceder(tanda);
+}catch(e){fallo(e);}
 };
 }
-var rc=db.transaction(ST,'readonly').objectStore(ST).count();
-rc.onerror=function(){rej(rc.error);};
-rc.onsuccess=function(){total=rc.result||0;pintar(0);tanda();};
+var __tConteo=arrAhora(),rc;
+try{var tc=db.transaction(ST,'readonly');tc.onabort=function(){fallo(tc.error);};rc=tc.objectStore(ST).count();}catch(e){fallo(e);return;}
+rc.onerror=function(){fallo(rc.error);};
+rc.onsuccess=function(){if(terminado)return;msConteo=arrAhora()-__tConteo;total=rc.result||0;pintar(0);tanda();};
 });
 }
 /* ===== CONFIGURACIÓN COMÚN DE LA RAÍZ DE DOCUMENTOS =====
