@@ -1234,7 +1234,7 @@ b.parentNode.insertBefore(d,b);
 },20000);
 })();
 </script>
-<script src="nucleo.js?v=2026.12.19.11" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index.html y recarga la página.')"></script>
+<script src="nucleo.js?v=2026.12.19.18" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index.html y recarga la página.')"></script>
 <script>
 var DB='Genealogia',ST='personas',BK='copias',CFG='configuracion',db=null,D=[],PI={},HD={},cid=null,editSec={},fotoPendiente=undefined,treeDepth=4,treeZoom=1,treePanX=0,treePanY=0,treeViewMode='pedigree',__treeJustDragged=false;
 /* Se pone a true en cuanto la base de datos LOCAL (IndexedDB, sin internet)
@@ -1747,7 +1747,7 @@ st.addEventListener('wheel',function(e){e.preventDefault();lamPausar();lamZoomEn
 }
 
 /* ===== VERSION Y REGISTRO DE CAMBIOS (punto 15) ===== */
-var APP_VERSION = '2026.12.19.11';
+var APP_VERSION = '2026.12.19.18';
 try{ARR.pagina='El Libro (index.html '+APP_VERSION+')';}catch(eArr){}
 /* PASO 4: el código común está en nucleo.js (cargado justo antes de este script, con ?v= igual a APP_VERSION). */
 if(typeof NUCLEO_VERSION==='undefined'||NUCLEO_VERSION!==APP_VERSION)console.warn('nucleo.js no coincide con index.html:',typeof NUCLEO_VERSION==='undefined'?'(sin cargar)':NUCLEO_VERSION,'≠',APP_VERSION);
@@ -5325,7 +5325,7 @@ leerFiltrosBusqueda();
 doSrch(document.getElementById('si').value);
 }
 
-function svInternal(v,dir){if(v==='cam')v='bus';if(esLector()&&(v==='inf'||v==='cam'||v==='inv'||v==='ges'))v='bus';if(v==='inf'||v==='inv')v='bus';if(v==='arb'){document.body.classList.add('en-vista-arbol');window.scrollTo(0,0);if(document.documentElement)document.documentElement.scrollTop=0;if(document.body)document.body.scrollTop=0;}else{document.body.classList.remove('en-vista-arbol');}['bus','arb','fic','cro','rel','doc'].forEach(function(id){var el=document.getElementById('v'+id.charAt(0).toUpperCase()+id.slice(1));el.classList.remove('active','dir-fwd','dir-back');});var elActivo=document.getElementById('v'+v.charAt(0).toUpperCase()+v.slice(1));elActivo.classList.add('active',dir==='back'?'dir-back':'dir-fwd');var bs=document.querySelectorAll('#mn button');bs.forEach(function(b){var esActivo=b.getAttribute('data-view')===v;b.classList.toggle('active',esActivo);if(esActivo)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});var btnMas=document.getElementById('navMoreBtn');if(btnMas){var enMas=false;btnMas.classList.toggle('active',enMas);if(enMas)btnMas.setAttribute('aria-current','page');else btnMas.removeAttribute('aria-current');}if(typeof actualizarNavMasMenu==='function')actualizarNavMasMenu();if(v==='arb'&&cid)rTree(cid);if(v==='fic'&&cid)rFic(cid);if(v==='cro')initCronologia();if(v==='rel')initRelacion();if(v==='doc')initDocExplorer();actualizarBarraActiva();}
+function svInternal(v,dir){/* Fase 6a: Buscar y Relación solo usan campos del índice (nombre, sexo, padres, cónyuges, año, fallecido, foto): no esperan. */if(v!=='bus'&&v!=='rel'&&esperarFichasCompletas(function(){svInternal(v,dir);},v==='cro'?undefined:(cid||'-')))return;if(v==='cam')v='bus';if(esLector()&&(v==='inf'||v==='cam'||v==='inv'||v==='ges'))v='bus';if(v==='inf'||v==='inv')v='bus';if(v==='arb'){document.body.classList.add('en-vista-arbol');window.scrollTo(0,0);if(document.documentElement)document.documentElement.scrollTop=0;if(document.body)document.body.scrollTop=0;}else{document.body.classList.remove('en-vista-arbol');}['bus','arb','fic','cro','rel','doc'].forEach(function(id){var el=document.getElementById('v'+id.charAt(0).toUpperCase()+id.slice(1));el.classList.remove('active','dir-fwd','dir-back');});var elActivo=document.getElementById('v'+v.charAt(0).toUpperCase()+v.slice(1));elActivo.classList.add('active',dir==='back'?'dir-back':'dir-fwd');var bs=document.querySelectorAll('#mn button');bs.forEach(function(b){var esActivo=b.getAttribute('data-view')===v;b.classList.toggle('active',esActivo);if(esActivo)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});var btnMas=document.getElementById('navMoreBtn');if(btnMas){var enMas=false;btnMas.classList.toggle('active',enMas);if(enMas)btnMas.setAttribute('aria-current','page');else btnMas.removeAttribute('aria-current');}if(typeof actualizarNavMasMenu==='function')actualizarNavMasMenu();if(v==='arb'&&cid)rTree(cid);if(v==='fic'&&cid)rFic(cid);if(v==='cro')initCronologia();if(v==='rel')initRelacion();if(v==='doc')initDocExplorer();actualizarBarraActiva();}
 /* ===== Integración con el botón "Atrás" del navegador (historial de las 10 pantallas principales) =====
    Cada cambio de pantalla real (vista distinta a la actual) crea una entrada en el historial del
    navegador mediante history.pushState. Al pulsar "Atrás", el navegador dispara 'popstate' y en vez
@@ -6884,6 +6884,7 @@ if(cEl)cEl.textContent='';
 return;
 }
 var fl=busFiltros;
+if((fl.lugar||fl.etiqueta)&&esperarFichasCompletas(function(){doSrch(q);})){document.getElementById('rl').innerHTML='<p style="text-align:center;color:var(--muted);padding:20px"><i class="fa-solid fa-spinner fa-spin"></i> Preparando las fichas…</p>';return;}
 var idsSet=null;
 if(fl.ids&&fl.ids.length){idsSet={};fl.ids.forEach(function(x){idsSet[x]=true;});}
 var obsPalabras=fl.obs?fl.obs.split(' ').filter(Boolean):null;
@@ -6991,7 +6992,7 @@ default:selP(id);/* 'bus', 'arb' y cualquier pantalla futura no contemplada aqu�
 document.addEventListener('keydown',function(e){
 if(e.key==='Escape'&&busquedaRapidaEstaAbierta())cerrarBusquedaRapida();
 });
-function selP(id){if(__treeJustDragged)return;if(!puedeVerPersona(id)){toast('No tienes acceso a esa ficha',true);return;}cid=id;sv('arb');rTree(id);}
+function selP(id){if(__treeJustDragged)return;if(esperarFichasCompletas(function(){selP(id);},id))return;if(!puedeVerPersona(id)){toast('No tienes acceso a esa ficha',true);return;}cid=id;sv('arb');rTree(id);}
 /* Ir a la ficha de una persona quedándose en la propia pantalla de ficha
    (a diferencia de selP, que lleva al Árbol). Se usa para los enlaces a
    Padre/Madre/Cónyuge/Abuelos/Hermanos/Hijos dentro de la ficha, y también
@@ -7167,6 +7168,7 @@ cid=id;editSec={};sv('fic');
 }
 function abrirFichaDesdeArbol(id){if(!puedeVerPersona(id)){if(necesitaConectarParaVer()){toast('Conecta tu cuenta de Google para ver esta ficha (toca la pastilla de Google Drive)',true);}else{toast('No tienes acceso a esa ficha',true);}return;}cid=id;editSec={};sv('fic');}
 function rFic(id){
+if(esperarFichasCompletas(function(){rFic(id);},id))return;
 if(__dualAb){dualRefrescar(id);return;}
 rFicView(id);
 actualizarBarraActiva();
@@ -10477,6 +10479,7 @@ return svg.join('\n');
 }
 
 function rTree(id){
+if(esperarFichasCompletas(function(){rTree(id);},id))return;
 document.body.classList.add('en-vista-arbol');
 window.scrollTo(0,0);
 if(document.documentElement)document.documentElement.scrollTop=0;
@@ -12867,7 +12870,26 @@ restaurarUsuariosCacheLocal();
    quién eres ni tu perfil. pagehide es más fiable que beforeunload en
    móviles (se dispara también al minimizar/cerrar la app). */
 ['pagehide','beforeunload'].forEach(function(ev){window.addEventListener(ev,function(){guardarTraspasoDrive();borrarSoloTokenDrive();});});
-/* 2026.12.19.11: las lecturas de configuración (medias de ANOCALC y copia local de años) no dependen de las fichas: se lanzan junto a lAll, no después. */
+/* 2026.12.19.13 · Fase 4: el Libro arranca con el índice ligero. Hasta que las fichas completas llegan (segundo plano, unos segundos),
+   las pantallas que leen campos que el índice no lleva (lugares, etiquetas, fechas, ficha, árbol…) esperan a que estén. */
+/* Sin «id»: espera a TODAS las fichas. Con «id»: solo a las de su entorno (progenitores, cónyuges e hijos, hasta 6 pasos). */
+function esperarFichasCompletas(fn,id){
+if(typeof fichasPendientes!=='function'||!fichasPendientes())return false;
+var lista=null;
+if(id!==undefined&&id!==null&&id!==''){
+lista=fichasVecindad(id,6,1500);
+if(!fichasHayLigeras(lista))return false;
+}
+var t=null;try{t=setTimeout(function(){toast('Preparando las fichas completas…');},400);}catch(e){}
+(lista?fichasAsegurar(lista):fichasAsegurar()).then(function(){if(t)clearTimeout(t);fn();},function(e){if(t)clearTimeout(t);console.error('Fichas completas:',e);toast('No se han podido preparar las fichas. Recarga la página.',true);});
+return true;
+}
+/* Lo llama nucleo.js cuando ya no queda ninguna ficha ligera: rehace lo que el arranque calculó con datos incompletos. */
+function fichasCompletasListas(){
+try{actualizarDatalistEtiquetas();}catch(e){console.warn(e);}
+try{if(typeof pantallaBusquedaActiva!=='undefined'&&pantallaBusquedaActiva==='eventos')renderEventosFamiliares();}catch(e){console.warn(e);}
+}
+/* 2026.12.19.12: las lecturas de configuración (medias de ANOCALC y copia local de años) no dependen de las fichas: se lanzan junto a lAll, no después. */
 function precargarCFGArranque(){
 try{window.__preCFG={medias:cargarMediasManualesANOCALC(),local:(typeof anocalcLeerLocal==='function'?anocalcLeerLocal():null)};}catch(e){window.__preCFG=null;}
 return window.__preCFG;
@@ -12892,7 +12914,7 @@ Promise.all([(__pre&&__pre.medias)||cargarMediasManualesANOCALC(),(typeof arranc
 }
 var __tOdb0=arrAhora();
 arrPaso('carga y preparación de la página antes de abrir la base',0);
-oDB().then(function(){arrPaso('abrir la base (IndexedDB)',__tOdb0);window.__etapa='leyendo las fichas';precargarCFGArranque();return lAll(true);}).then(function(d){window.__etapa='preparando las fichas';cargarInicial(d);}).catch(function(err){console.error("Error al iniciar:", err);toast('Cargando base de datos...',true);setTimeout(function(){oDB().then(function(){window.__etapa='leyendo las fichas';return lAll(true);}).then(function(d){window.__etapa='preparando las fichas';cargarInicial(d);}).catch(function(err2){console.error("Error al reintentar el arranque:",err2);toast('No se pudo cargar la base de datos: '+err2.message+'. Prueba a cerrar otras pestañas de la app y recarga.',true);});},500);});
+oDB().then(function(){arrPaso('abrir la base (IndexedDB)',__tOdb0);window.__etapa='leyendo las fichas';precargarCFGArranque();return lArranque(true);}).then(function(d){window.__etapa='preparando las fichas';cargarInicial(d);}).catch(function(err){console.error("Error al iniciar:", err);toast('Cargando base de datos...',true);setTimeout(function(){oDB().then(function(){window.__etapa='leyendo las fichas';return lAll(true);}).then(function(d){window.__etapa='preparando las fichas';cargarInicial(d);}).catch(function(err2){console.error("Error al reintentar el arranque:",err2);toast('No se pudo cargar la base de datos: '+err2.message+'. Prueba a cerrar otras pestañas de la app y recarga.',true);});},500);});
 /* ===== MEJORA: ya NO se intenta reconectar con Google en el primer clic/tecla/
    toque en cualquier parte de la página. Aunque se pedía en modo "silencioso"
    (sin pantalla de consentimiento), Google sigue abriendo una ventana/pestaña
@@ -14260,6 +14282,7 @@ var EVENTOS_FAM_MESES=['enero','febrero','marzo','abril','mayo','junio','julio',
 function renderEventosFamiliares(){
 var cont=document.getElementById('eventosFamiliaresLista');
 if(!cont)return;
+if(esperarFichasCompletas(renderEventosFamiliares,miFichaId()||'-')){cont.innerHTML='<p style="text-align:center;color:var(--muted);padding:20px;font-size:13px"><i class="fa-solid fa-spinner fa-spin"></i> Preparando las fichas…</p>';return;}
 /* El centro de los eventos ya no es la persona que se esté viendo en ese
    momento (cid), sino la ficha vinculada a quien ha iniciado sesión (o a la
    identidad recordada de los últimos 30 días en este dispositivo): así los

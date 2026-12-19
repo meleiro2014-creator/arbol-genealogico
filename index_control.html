@@ -1169,12 +1169,12 @@ html[data-tema="muelle"] .mos.adm .sello,html[data-tema="relieve"] .mos.adm .sel
 
 <div class="toast-c" id="toastC" role="status" aria-live="polite" aria-atomic="false"></div>
 
-<script src="nucleo.js?v=2026.12.19.11" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index_control.html y recarga la página.')"></script>
+<script src="nucleo.js?v=2026.12.19.18" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index_control.html y recarga la página.')"></script>
 <script>
 /* ===== index_control.html — paso 5c (v2026.12.11.11) =====
    Panel de control para Cronista y Archivero. Comparte nucleo.js con index.html.
    El árbol solo se carga cuando una herramienta lo necesita (cargarArbolControl). Informes y pósters: informes.js, al abrir su mosaico. Registro de cambios: cambios.js, al abrir el suyo. */
-var APP_VERSION='2026.12.19.11';
+var APP_VERSION='2026.12.19.18';
 try{ARR.pagina='Panel de control (index_control.html '+APP_VERSION+')';}catch(eArr){}
 if(typeof NUCLEO_VERSION==='undefined'||NUCLEO_VERSION!==APP_VERSION)console.warn('nucleo.js no coincide con index_control.html:',typeof NUCLEO_VERSION==='undefined'?'(sin cargar)':NUCLEO_VERSION,'≠',APP_VERSION);
 
@@ -1291,35 +1291,78 @@ function seguirSinConectar(){pedirConexion=false;errorConexion='';actualizarDriv
 /* ===== Árbol local (paso 5b-1) =====
    Las herramientas que lo necesiten llaman a cargarArbolControl(): lee la base local del Libro (IndexedDB) igual que index.html
    (oDB → lAll → bIdx). Solo se carga una vez por visita. Las fotos NO van en memoria: se piden por ID (urlFoto). */
-var arbolPromesa=null,arbolInfo=null;
+var arbolPromesa=null,arbolInfo=null,arbolLigero=false,arbolCompletoPromesa=null,arbolProgresoCb=null;
 function memoriaTexto(){
   var m=performance&&performance.memory;
   return m?('JS: '+(m.usedJSHeapSize/1048576).toFixed(0)+' MB usados de '+(m.jsHeapSizeLimit/1048576).toFixed(0)+' MB'):'el navegador no la mide';
 }
-function cargarArbolControl(desdeBoton){
-  if(arbolPromesa)return arbolPromesa;
+/* Fases 6b y 6c (2026.12.19.16): cargarArbolControl(desdeBoton, ligero).
+   - Sin «ligero» (todas las herramientas salvo Informes y Exportar): el árbol llega COMPLETO, como siempre. Si ya estaba cargado en
+     ligero, se completan las fichas que faltan (completarArbolControl) antes de resolver.
+   - Con «ligero» (Informes y Exportar): se lee solo el índice (lArranque) y las fichas completas se piden cuando hacen falta
+     (informes.js: fichasAsegurarConTextos de las personas del informe; Exportar: expAsegurarFichas antes de generar el archivo).
+   Si el índice no es válido, lArranque lee todo como siempre y el árbol queda completo. El botón «Probar: cargar el árbol» pide el completo. */
+function cargarArbolControl(desdeBoton,ligero){
+  if(arbolPromesa){
+    if(ligero||!arbolLigero)return arbolPromesa;
+    return completarArbolControl();
+  }
   var b=$('#btnArbol');if(b)b.disabled=true;
   $('#dArbol').textContent='cargando…';
   var t0=Date.now();
+  var quiereLigero=!!ligero&&!desdeBoton;
   var __tOdbC=arrAhora();
-  arbolPromesa=oDB().then(function(){arrPaso('abrir la base (IndexedDB)',__tOdbC);return lAll();}).then(function(data){
-    D=data;bIdx(data);return textosAsegurar().then(function(){return data;});}).then(function(data){
+  arbolPromesa=oDB().then(function(){arrPaso('abrir la base (IndexedDB)',__tOdbC);return quiereLigero?lArranque():lAll();}).then(function(data){
+    D=data;bIdx(data);
+    arbolLigero=(typeof fichasPendientes==='function')&&fichasPendientes();
+    if(arbolLigero)return data;
+    return textosAsegurar().then(function(){return data;});}).then(function(data){
     var t1=Date.now(),vis=0;
     for(var i=0;i<D.length;i++){try{if(puedeVerPersona(D[i].ID))vis++;}catch(e){}}
     arbolInfo={fichas:D.length,visibles:vis,msCarga:t1-t0,msVis:Date.now()-t1};
     arrPaso('visibles con tu perfil',arrAhora()-arbolInfo.msVis,vis.toLocaleString('es-ES')+' de '+D.length.toLocaleString('es-ES'));
-    arrPaso('CARGA DEL ÁRBOL EN CONTROL (base + fichas + índices + visibles)',arrAhora()-(t1-t0)-arbolInfo.msVis);
+    arrPaso('CARGA DEL ÁRBOL EN CONTROL ('+(arbolLigero?'índice ligero':'base + fichas')+' + índices + visibles)',arrAhora()-(t1-t0)-arbolInfo.msVis);
     arrGuardarUltimo();
-    $('#dArbol').textContent=D.length.toLocaleString('es-ES')+' fichas cargadas en '+arbolInfo.msCarga+' ms';
+    $('#dArbol').textContent=D.length.toLocaleString('es-ES')+(arbolLigero?' personas (índice ligero; fichas completas bajo demanda)':' fichas cargadas')+' en '+arbolInfo.msCarga+' ms';
     $('#dVisibles').textContent=vis.toLocaleString('es-ES')+' (calculado en '+arbolInfo.msVis+' ms)';
     $('#dMem').textContent=memoriaTexto();
     return arbolInfo;
   }).catch(function(e){
-    arbolPromesa=null;if(b)b.disabled=false;
+    arbolPromesa=null;arbolLigero=false;if(b)b.disabled=false;
     $('#dArbol').textContent='error: '+(e&&e.message?e.message:e);
     throw e;
   });
   return arbolPromesa;
+}
+/* Fase 6d: mientras se completa el árbol, los mosaicos que muestran «Preparando…» (Gestor de datos, Importar, Usuarios, Fotos…) enseñan el avance. */
+function arbolMostrarProgreso(fase,h,t){
+  var tx='Preparando… completando las fichas del árbol'+(fase==='fichas'&&t?': '+h.toLocaleString('es-ES')+' de '+t.toLocaleString('es-ES'):(fase==='textos'?': observaciones y motivos':''))+'…';
+  var els=document.querySelectorAll('.inf-estado');
+  for(var i=0;i<els.length;i++){var el=els[i];if(!el.hidden&&/^Preparando/.test(el.textContent))el.textContent=tx;}
+}
+/* Trae las fichas completas y los textos de TODO el árbol por bloques. arbolProgresoCb(fase,hechas,total) (opcional) avisa del avance. */
+function completarArbolControl(){
+  if(arbolCompletoPromesa)return arbolCompletoPromesa;
+  arbolCompletoPromesa=arbolPromesa.then(function(info){
+    var falta=(typeof fichasPendientes==='function'&&fichasPendientes())||(typeof textosHayPendientes==='function'&&textosHayPendientes());
+    if(!falta){arbolLigero=false;return info;}
+    var t0=arrAhora();
+    $('#dArbol').textContent='completando las fichas del árbol…';
+    arbolMostrarProgreso('',0,0);
+    return fichasAsegurarTodasProgreso(function(fase,h,t){
+      arbolMostrarProgreso(fase,h,t);
+      $('#dArbol').textContent='completando las fichas ('+fase+(t?' '+h.toLocaleString('es-ES')+' de '+t.toLocaleString('es-ES'):'')+')…';
+      if(arbolProgresoCb){try{arbolProgresoCb(fase,h,t);}catch(e){}}
+    }).then(function(){
+      arbolLigero=false;
+      arrPaso('completar las fichas del árbol en Control (fichas + textos)',t0,D.length.toLocaleString('es-ES')+' personas');
+      arrGuardarUltimo();
+      $('#dArbol').textContent=D.length.toLocaleString('es-ES')+' fichas completas';
+      $('#dMem').textContent=memoriaTexto();
+      return info;
+    });
+  }).then(function(info){arbolCompletoPromesa=null;return info;},function(e){arbolCompletoPromesa=null;throw e;});
+  return arbolCompletoPromesa;
 }
 
 function volverAlLibro(){location.href='index.html';}
@@ -1477,7 +1520,7 @@ function abrirInformes(){
   cargarScriptControl('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js').catch(function(){});
   cargarScriptControl('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js').catch(function(){});
   pintarDiagnostico();
-  Promise.all([cargarScriptControl('informes.js?v='+APP_VERSION),cargarArbolControl()]).then(function(){
+  Promise.all([cargarScriptControl('informes.js?v='+APP_VERSION),cargarArbolControl(false,true)]).then(function(){
     informesCargando=false;
     if(typeof INFORMES_VERSION==='undefined'||INFORMES_VERSION!==APP_VERSION)console.warn('informes.js no coincide con index_control.html:',typeof INFORMES_VERSION==='undefined'?'(sin versión)':INFORMES_VERSION,'≠',APP_VERSION);
     if(!informesListo){
@@ -1765,7 +1808,7 @@ function abrirExportar(){
   expCargando=true;c.hidden=true;est.hidden=false;
   est.textContent='Preparando Exportar: cargando el árbol y el generador de GEDCOM…';
   pintarDiagnostico();
-  Promise.all([cargarScriptControl('exportar.js?v='+APP_VERSION),cargarArbolControl()]).then(function(){
+  Promise.all([cargarScriptControl('exportar.js?v='+APP_VERSION),cargarArbolControl(false,true)]).then(function(){
     expCargando=false;
     if(typeof EXPORTAR_VERSION==='undefined'||EXPORTAR_VERSION!==APP_VERSION)console.warn('exportar.js no coincide con index_control.html:',typeof EXPORTAR_VERSION==='undefined'?'(sin versión)':EXPORTAR_VERSION,'≠',APP_VERSION);
     expListo=true;pintarDiagnostico();
@@ -1780,6 +1823,17 @@ function abrirExportar(){
     est.appendChild(document.createElement('br'));est.appendChild(b);
   });
 }
+/* Fase 6c: el exportador recorre todas las personas y lee casi todos los campos (lugares, fechas, notas, textos): antes de generar el
+   archivo se completan las fichas del árbol por bloques, con el avance en el mensaje y en la barra. Si ya están completas, no espera. */
+async function expAsegurarFichas(msg){
+  var falta=(typeof fichasPendientes==='function'&&fichasPendientes())||(typeof textosHayPendientes==='function'&&textosHayPendientes());
+  if(!falta)return;
+  arbolProgresoCb=function(fase,h,t){
+    var tx=fase==='fichas'?('Preparando las fichas completas… '+h.toLocaleString('es-ES')+' de '+t.toLocaleString('es-ES')):'Preparando las observaciones y los motivos…';
+    msg.textContent=tx;actualizarProgresoDrive(tx,'progresoAccionWrap');
+  };
+  try{await completarArbolControl();}finally{arbolProgresoCb=null;}
+}
 async function descargarGedControl(){
   if(!expListo||!esAdministrador())return;
   if(expFormato()==='gdz'){await descargarGdzControl();return;}
@@ -1789,6 +1843,8 @@ async function descargarGedControl(){
   mostrarProgresoDrive('Generando GEDCOM...','progresoAccionWrap');
   await new Promise(function(r){setTimeout(r,100);});
   try{
+    await expAsegurarFichas(msg);
+    msg.textContent='Generando GEDCOM…';
     var fm=document.querySelector('input[name="expFormato"]:checked');
     var r=exportarGedControl(expAlcance(),expPersona,$('#expNivel').value,fm?fm.value:'551');
     if(r.error){msg.textContent=r.error;toast(r.error,true);return;}
@@ -1808,6 +1864,7 @@ async function descargarGdzControl(){
   mostrarProgresoDrive('Preparando el GEDZIP...','progresoAccionWrap');
   await new Promise(function(r){setTimeout(r,100);});
   try{
+    await expAsegurarFichas(msg);
     var r=await exportarGdzControl(expAlcance(),expPersona,$('#expNivel').value,{
       progreso:function(t){actualizarProgresoDrive(t,'progresoAccionWrap');msg.textContent=t;},
       cancelado:function(){return expGdzCancelar;}
