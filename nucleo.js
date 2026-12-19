@@ -3,7 +3,7 @@
    almacén de fotos bajo demanda y constructor del prompt de Gemini (GEM_*).
    Script CLÁSICO (no módulo): todo queda en el ámbito global, igual que cuando estaba en index.html.
    Se carga antes del script principal de index.html. Publicar siempre junto con index.html. */
-var NUCLEO_VERSION='2026.12.19.8';
+var NUCLEO_VERSION='2026.12.19.10';
 /* ===== PLAN 2 · PASO A1 · MEDIR EL ARRANQUE (no cambia el comportamiento) =====
    ARR guarda el tiempo de cada paso del arranque (abrir la base, leer fichas, normalizar, bIdx,
    componentes conexos, visibles, primer pintado), cuántas fichas se leyeron y la memoria si el navegador
@@ -676,7 +676,7 @@ v=p.BORRAR;if(typeof v!=='string')p.BORRAR=(v===null||v===undefined)?'':String(v
 v=p.REVISADA;if(typeof v!=='string')p.REVISADA=(v===null||v===undefined)?'':String(v);
 }
 function lAll(conProgreso){
-var __tL0=arrAhora(),total=0,out=[],ultima,hay=false,msNorm=0,msLectura=0,msConteo=0,msEntre=0;
+var __tL0=arrAhora(),total=0,out=[],ultima,hay=false,msNorm=0,msLectura=0,msEntre=0;
 var canal=null,pendiente=null,terminado=false;
 try{if(typeof MessageChannel!=='undefined'){
 canal=new MessageChannel();
@@ -689,12 +689,12 @@ function siguiente(){msEntre+=arrAhora()-t;fn();}
 if(canal){pendiente=siguiente;canal.port2.postMessage(0);}else setTimeout(siguiente,0);
 }
 function pintar(n){
-window.__etapa='leyendo las fichas ('+n.toLocaleString('es-ES')+' de '+total.toLocaleString('es-ES')+')';
+window.__etapa='leyendo las fichas ('+n.toLocaleString('es-ES')+(total?' de unas '+total.toLocaleString('es-ES'):'')+')';
 if(!conProgreso)return;
 try{
 var tx=document.getElementById('pbInicioTxt'),bar=document.getElementById('pbInicio'),pf=bar&&bar.querySelector('.pf');
-if(tx)tx.textContent='Cargando el árbol… '+n.toLocaleString('es-ES')+' de '+total.toLocaleString('es-ES');
-if(pf){pf.classList.remove('indet');pf.style.width=total?Math.max(3,Math.min(100,Math.round(100*n/total)))+'%':'100%';}
+if(tx)tx.textContent='Cargando el árbol… '+n.toLocaleString('es-ES')+(total?' de unas '+total.toLocaleString('es-ES'):' fichas');
+if(pf&&total){pf.classList.remove('indet');pf.style.width=Math.max(3,Math.min(99,Math.round(100*n/total)))+'%';}
 }catch(e){}
 }
 return new Promise(function(res,rej){
@@ -728,21 +728,20 @@ msNorm+=arrAhora()-__tN0;
 pintar(out.length);
 if(lote.length<LALL_LOTE){
 var detalle=out.length.toLocaleString('es-ES')+' fichas';
-arrPaso('contar las fichas de la base',arrAhora()-msConteo,detalle);
 arrPaso('leer las fichas de la base (sin normalización)',arrAhora()-msLectura,detalle+' · tandas de '+LALL_LOTE.toLocaleString('es-ES'));
 arrPaso('normalizar los campos de las fichas',arrAhora()-msNorm,detalle);
 arrPaso('ceder el control entre tandas',arrAhora()-msEntre);
 arrPaso('TOTAL carga de fichas (incluye conteo, lectura, normalización, progreso y pausas)',__tL0,detalle);
+try{localStorage.setItem('lAllTotalUltimo',String(out.length));}catch(eT){}
 cerrar();textosArrancarFondo(out);res(out);return;
 }
 ceder(tanda);
 }catch(e){fallo(e);}
 };
 }
-var __tConteo=arrAhora(),rc;
-try{var tc=db.transaction(ST,'readonly');tc.onabort=function(){fallo(tc.error);};rc=tc.objectStore(ST).count();}catch(e){fallo(e);return;}
-rc.onerror=function(){fallo(rc.error);};
-rc.onsuccess=function(){if(terminado)return;msConteo=arrAhora()-__tConteo;total=rc.result||0;pintar(0);tanda();};
+/* Sin count() previo (2026.12.19.10): el total de la última carga, guardado en localStorage, solo sirve para estimar el porcentaje de la barra. */
+try{total=parseInt(localStorage.getItem('lAllTotalUltimo'),10)||0;}catch(eTot){total=0;}
+pintar(0);tanda();
 });
 }
 /* ===== CONFIGURACIÓN COMÚN DE LA RAÍZ DE DOCUMENTOS =====
@@ -823,6 +822,7 @@ driveAccessToken=resp.access_token;driveTokenExpira=Date.now()+((resp.expires_in
 guardarSesionDriveLocal();huboSesionDriveActiva=true;
 setTimeout(function(){try{procesarFotosPendientesBorrar();}catch(e){}},4000);
 setTimeout(function(){try{fotosAlConectar();}catch(e){}},9000);
+setTimeout(function(){try{anocalcSincronizarDesdeDrive();}catch(e){}},12000);
 /* Antes se esperaba aquí, con await, a la identidad de Google y a la
    configuración común de Drive antes de dar la conexión por buena: esa
    cadena de llamadas de red adicionales es lo que hacía que "Conectando..."
@@ -2110,11 +2110,13 @@ return(d.files&&d.files.length)?d.files[0]:null;
 Se llama únicamente desde recalcularAnosEstimadosManual, justo después de que el recálculo
 local haya terminado y se haya guardado en el dispositivo. */
 async function guardarAniosCalculadosDrive(){
+var mapa=construirMapaAniosCalculados();
+var fecha=new Date().toISOString();/* fecha de generación del cálculo: la misma en la copia local y en Drive */
+await anocalcGuardarLocal(mapa,fecha);/* primero la copia local: si Drive falla, no queda una copia vieja */
 if(!driveRootFolderId)throw new Error('No hay ninguna carpeta de Drive configurada');
 if(!tokenDriveValido())await conectarGoogleDrive();
 var carpeta=await obtenerCarpetaDatosId(true)||driveRootFolderId;
-var mapa=construirMapaAniosCalculados();
-var contenido=JSON.stringify({formato:'Libro de los Ancestros - años calculados',version:1,fecha:new Date().toISOString(),anios:mapa});
+var contenido=JSON.stringify({formato:'Libro de los Ancestros - años calculados',version:1,fecha:fecha,anios:mapa});
 var existente=await buscarArchivoAniosCalculadosDrive();
 var r=await subirArchivoDrive(ANOS_CALCULADOS_ARCHIVO,contenido,'application/json',carpeta,existente?existente.id:null);
 if(r.status===404&&existente){r=await subirArchivoDrive(ANOS_CALCULADOS_ARCHIVO,contenido,'application/json',carpeta,null);}
@@ -2145,6 +2147,101 @@ var texto=await r.text();
 var x;
 try{x=JSON.parse(texto);}catch(e){throw new Error('El archivo de años calculados de Drive está corrupto');}
 return{anios:(x&&x.anios)||{},fecha:(x&&x.fecha)||null};
+}
+/* ===== ANOCALC: copia local del mapa de años calculados (2026.12.19.9) =====
+anos-calculados.json (Drive) guarda {ID:{valor,origen}} con origen 'NACA' o 'ANOCALC'.
+Aquí se guarda además una copia COMPACTA {ID:año} (solo los de origen ANOCALC) en CFG
+('anocalcMapaLocal') con la fecha de generación del cálculo.
+· Al arrancar (arrancarAnosCalculados) se rellenan SOLO las fichas con ANOCALC vacío; nunca se pisa ni se limpia nada
+  (una ficha recién creada o un valor importado no se pierden). Va en memoria y es instantáneo.
+· Al conectar con Drive (o a los 2 s si ya hay token) anocalcSincronizarDesdeDrive() trae el archivo remoto y, si su fecha
+  es ESTRICTAMENTE más reciente que la de la copia local, lo aplica entero (el mapa manda: lo que no está se limpia, salvo
+  las fichas con año real NACA), lo guarda en la base local y actualiza la copia.
+· guardarAniosCalculadosDrive() guarda la copia local ANTES de subir a Drive, así un fallo de red no deja una copia vieja. */
+var ANOCALC_CFG_CLAVE='anocalcMapaLocal',ANOCALC_SINCRONIZANDO=false;
+
+/* Entrada del mapa → texto del año si es un año calculado; null si no lo es. Acepta también el formato antiguo {ID:año}. */
+function anocalcAnioDeEntrada(e){
+  if(e===undefined||e===null||e==='')return null;
+  if(typeof e==='object'){
+    if(e.origen&&e.origen!=='ANOCALC')return null;
+    e=e.valor;
+    if(e===undefined||e===null||e==='')return null;
+  }
+  var n=parseInt(e,10);
+  return isNaN(n)?null:String(n);
+}
+function anocalcCompactar(mapa){
+  var c={},k,a;
+  if(!mapa||typeof mapa!=='object')return c;
+  for(k in mapa){if(!Object.prototype.hasOwnProperty.call(mapa,k))continue;a=anocalcAnioDeEntrada(mapa[k]);if(a!==null)c[k]=a;}
+  return c;
+}
+async function anocalcGuardarLocal(mapa,fecha){
+  try{
+    await guardarValorCFG(ANOCALC_CFG_CLAVE,{mapa:anocalcCompactar(mapa),fecha:fecha||new Date().toISOString(),guardadoEn:Date.now()});
+  }catch(e){console.warn('ANOCALC: no se pudo guardar la copia local',e);}
+}
+async function anocalcLeerLocal(){
+  try{
+    var v=await leerValorCFG(ANOCALC_CFG_CLAVE);
+    return(v&&typeof v==='object'&&v.mapa&&typeof v.mapa==='object')?v:null;
+  }catch(e){return null;}
+}
+/* opciones.limpiar: quita ANOCALC a las fichas que no están en el mapa (salvo las que tienen año real NACA en el mapa).
+   opciones.soloVacias: solo rellena fichas con ANOCALC vacío. Devuelve también los ids tocados. */
+function aplicarMapaAniosCalculados(mapa,opciones){
+  var op=opciones||{},r={aplicados:0,limpiados:0,ids:[]};
+  if(typeof D==='undefined'||!D||!D.length)return r;
+  /* Mapa vacío o ilegible (archivo corrupto, primera vez): no se toca nada. */
+  if(!mapa||typeof mapa!=='object'||!Object.keys(mapa).length)return r;
+  for(var i=0;i<D.length;i++){
+    var p=D[i];if(!p)continue;
+    var e=mapa[String(p.ID)],a=anocalcAnioDeEntrada(e);
+    if(a!==null){
+      if(p.ANOCALC!==a&&(!op.soloVacias||!p.ANOCALC)){p.ANOCALC=a;r.aplicados++;r.ids.push(p.ID);}
+    }else if(op.limpiar&&(e===undefined||e===null||e==='')){
+      if(p.ANOCALC){p.ANOCALC='';r.limpiados++;r.ids.push(p.ID);}
+    }
+  }
+  return r;
+}
+/* Trae el archivo remoto y lo aplica si es estrictamente más reciente que la copia local. */
+async function anocalcSincronizarDesdeDrive(){
+  if(ANOCALC_SINCRONIZANDO)return null;
+  if(typeof D==='undefined'||!D||!D.length||!driveRootFolderId||!tokenDriveValido())return null;
+  ANOCALC_SINCRONIZANDO=true;
+  try{
+    var local=await anocalcLeerLocal();
+    var remoto=await cargarAniosCalculadosDrive(false);
+    if(!remoto||!remoto.anios||!remoto.fecha)return null;
+    var fechaRemota=Date.parse(remoto.fecha)||0;
+    var fechaLocal=local?(Date.parse(local.fecha||'')||0):0;
+    if(!(fechaRemota>fechaLocal))return null;
+    var res=aplicarMapaAniosCalculados(remoto.anios,{limpiar:true});
+    if(res.ids.length){
+      try{for(var j=0;j<res.ids.length;j+=500)await sPersonas(res.ids.slice(j,j+500),{marcarANOCALCSucio:false});}
+      catch(eS){console.warn('ANOCALC: no se pudo guardar en la base local lo traído de Drive',eS&&eS.message||eS);}
+    }
+    await anocalcGuardarLocal(remoto.anios,remoto.fecha);
+    console.log('ANOCALC: actualizado desde Drive ('+res.aplicados+' aplicados, '+res.limpiados+' limpiados)');
+    if(res.ids.length){try{if(typeof rStats==='function')rStats();}catch(eR){}}
+    return res;
+  }catch(e){return null;/* sin conexión o sin archivo: la copia local basta */}
+  finally{ANOCALC_SINCRONIZANDO=false;}
+}
+/* Se llama tras cargar las fichas (D). No espera a Drive y nunca falla. */
+async function arrancarAnosCalculados(){
+  try{
+    var t0=arrAhora(),local=await anocalcLeerLocal();
+    if(local&&Object.keys(local.mapa).length){
+      var r=aplicarMapaAniosCalculados(local.mapa,{soloVacias:true});
+      arrPaso('años calculados (copia local)',t0,r.aplicados+' rellenadas · '+Object.keys(local.mapa).length.toLocaleString('es-ES')+' entradas');
+    }else{
+      arrPaso('años calculados (sin copia local)',t0,'se usan los guardados en cada ficha');
+    }
+    if(driveRootFolderId&&tokenDriveValido())setTimeout(function(){anocalcSincronizarDesdeDrive();},2000);
+  }catch(e){console.warn('ANOCALC: arranque',e);}
 }
 async function buscarArchivoManualDrive(){
   var q="'"+driveRootFolderId+"' in parents and name='"+MANUAL_DRIVE_FILENAME+"' and trashed=false";
