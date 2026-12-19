@@ -1234,7 +1234,7 @@ b.parentNode.insertBefore(d,b);
 },20000);
 })();
 </script>
-<script src="nucleo.js?v=2026.12.19.4" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index.html y recarga la página.')"></script>
+<script src="nucleo.js?v=2026.12.19.7" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index.html y recarga la página.')"></script>
 <script>
 var DB='Genealogia',ST='personas',BK='copias',CFG='configuracion',db=null,D=[],PI={},HD={},cid=null,editSec={},fotoPendiente=undefined,treeDepth=4,treeZoom=1,treePanX=0,treePanY=0,treeViewMode='pedigree',__treeJustDragged=false;
 /* Se pone a true en cuanto la base de datos LOCAL (IndexedDB, sin internet)
@@ -1747,7 +1747,7 @@ st.addEventListener('wheel',function(e){e.preventDefault();lamPausar();lamZoomEn
 }
 
 /* ===== VERSION Y REGISTRO DE CAMBIOS (punto 15) ===== */
-var APP_VERSION = '2026.12.19.4';
+var APP_VERSION = '2026.12.19.7';
 try{ARR.pagina='El Libro (index.html '+APP_VERSION+')';}catch(eArr){}
 /* PASO 4: el código común está en nucleo.js (cargado justo antes de este script, con ?v= igual a APP_VERSION). */
 if(typeof NUCLEO_VERSION==='undefined'||NUCLEO_VERSION!==APP_VERSION)console.warn('nucleo.js no coincide con index.html:',typeof NUCLEO_VERSION==='undefined'?'(sin cargar)':NUCLEO_VERSION,'≠',APP_VERSION);
@@ -3117,6 +3117,7 @@ var cont=document.getElementById('docExplorerResultadosBusqueda');
 if(!cont)return;
 q=(q||'').trim().toLowerCase();
 if(q.length<2){cont.innerHTML='';return;}
+if(textosHayPendientes()){textosAsegurar().then(function(){docExplorerBuscarPersonas(q);});return;}
 var coincidencias=D.filter(function(p){
 if(!puedeVerPersona(p.ID))return false;
 var texto=fn(p)+' '+(p.OBSERVACIONES||'');
@@ -6886,6 +6887,7 @@ var fl=busFiltros;
 var idsSet=null;
 if(fl.ids&&fl.ids.length){idsSet={};fl.ids.forEach(function(x){idsSet[x]=true;});}
 var obsPalabras=fl.obs?fl.obs.split(' ').filter(Boolean):null;
+if(obsPalabras&&textosHayPendientes()){document.getElementById('rl').innerHTML='<p style="text-align:center;color:var(--muted);padding:20px"><i class="fa-solid fa-spinner fa-spin"></i> Cargando las observaciones…</p>';textosAsegurar().then(function(){doSrch(q);});return;}
 var aceptar=function(p){
 if(!puedeVerPersona(p.ID))return false;
 if(idsSet&&!idsSet[String(p.ID)])return false;
@@ -7577,6 +7579,7 @@ registrarCambiosDesdeSnapshots([antesCambio],[p],'editar');
 }).catch(function(err){toast('Error al guardar: '+err.message,true);}).finally(function(){finOperacionFicha(btn);});
 }
 function rFicView(id){
+var __pT=PI[id];if(__pT&&TEXTOS_PEND.has(__pT)){textosAsegurar([id]).then(function(){if(String(cid)===String(id)&&!haySeccionEditando())rFic(id);});}
 var p=PI[id];
 if(!p){ficEl().innerHTML='<p>No encontrada</p>';return;}
 var al=isAl(p);
@@ -8632,13 +8635,7 @@ var impFotosRenovando=null,impFotosNoReintentarHasta=0;
 /* Guarda solo estas fichas en el almacén principal (transacción corta). No
    reescribe las decenas de miles restantes ni la copia completa. */
 function guardarPersonasSoloAlmacen(ids){
-return new Promise(function(resolve,reject){
-var tx=db.transaction([ST],'readwrite'),st=tx.objectStore(ST);
-ids.forEach(function(id){var pe=PI[id];if(pe){marcarTieneFoto(pe);st.put(pe);}});
-tx.oncomplete=function(){resolve();};
-tx.onerror=function(){reject(tx.error);};
-tx.onabort=function(){reject(tx.error);};
-});
+return textosGuardarSoloAlmacen(ids);
 }
 function leerCampo(idc){var el=document.getElementById(idc);return el?el.value.trim():'';}
 function leerNum(idc){var v=leerCampo(idc);if(v==='')return null;var n=parseFloat(v);return isNaN(n)?null:n;}
@@ -8899,6 +8896,7 @@ if(!(await exigirIdentidadGoogle()))return;
 var pE=PI[idEm],pR=PI[idRe];
 if(!pE||!pR){toast('Ficha no encontrada',true);return;}
 if(String(idEm)===String(idRe)){toast('La donante y la receptora son la misma ficha',true);return;}
+await textosAsegurar([idEm,idRe]);
 var nomE=fn(pE).replace(/\s+/g,' ').trim()||'(sin nombre)',nomR=fn(pR).replace(/\s+/g,' ').trim()||'(sin nombre)';
 /* --- hijos --- */
 var hijos=[];
@@ -9837,6 +9835,7 @@ return sa.some(function(t){return t.length>2&&sb.indexOf(t)>=0;});
 }
 var __dupFsCache={};
 function dupFsId(p){
+if(TEXTOS_PEND.has(p)){textosAsegurar([p.ID]);return '';}
 if(Object.prototype.hasOwnProperty.call(__dupFsCache,p.ID))return __dupFsCache[p.ID];
 var m=/FamilySearch:\s*([A-Z0-9]{3,5}-[A-Z0-9]{2,5})/i.exec(String(p.OBSERVACIONES||''));
 var v=m?m[1].toUpperCase():'';
@@ -11701,7 +11700,7 @@ req.onerror=function(){toast('Error al eliminar la base de datos',true);};
 /* Reemplazo común: quita fotos y campos internos (_x). */
 function reemplazoCopia(k,v){if(k==='FOTO'||k==='FOTO_FECHA'||(k.length&&k.charAt(0)==='_'))return undefined;return v;}
 /* Construye el JSON de datos por trozos de 1.000 fichas (sin un único texto gigante) y devuelve un Blob. */
-async function blobDatosCopia(personas,alProgreso){var cab=JSON.stringify({formato:'Libro de los Ancestros',version:1,fecha:new Date().toISOString()}),partes=[cab.slice(0,-1)+',"personas":['],N=1000;
+async function blobDatosCopia(personas,alProgreso){await textosAsegurar();var cab=JSON.stringify({formato:'Libro de los Ancestros',version:1,fecha:new Date().toISOString()}),partes=[cab.slice(0,-1)+',"personas":['],N=1000;
 for(var i=0;i<personas.length;i+=N){var s=JSON.stringify(personas.slice(i,i+N),reemplazoCopia);partes.push((i?',':'')+s.slice(1,-1));if(alProgreso)alProgreso(i,personas.length);await new Promise(function(r){setTimeout(r,0);});}
 partes.push(']}');return new Blob(partes,{type:'application/json'});}
 
@@ -11823,6 +11822,7 @@ try{
 if(D&&D.length){
 mostrarProgresoDrive('Comparando la copia oficial con lo que tienes en este dispositivo...',contenedorId);
 await new Promise(function(ok){setTimeout(ok,30);});
+await textosAsegurar();
 var cmpD2=compararLocalConOficial(personas,D);
 ocultarProgresoDrive(contenedorId);
 if(cmpD2.soloLocal.length||cmpD2.masRecientesLocal.length){
@@ -11851,9 +11851,12 @@ ocultarProgresoDrive(contenedorId);
 var avisoFotos=textoFotos?(' Se fusionarán también las fotos ('+resultadoFusion.nuevasOEditadas+' nuevas o editadas'+(resultadoFusion.conservadasLocales?', '+resultadoFusion.conservadasLocales+' conservadas de este dispositivo por ser más recientes':'')+').'):' Esta operación no incluye fotos (siguen tal cual estaban en este dispositivo).';
 if(!(await confirmarApp('Se restaura la copia del árbol oficial: se reemplazarán los '+D.length+' registros actuales por los '+personas.length+' de la copia descargada de Drive.'+avisoFotos)))return;
 var marcaRestaurada=marcaArbolPendiente;marcaArbolPendiente=null;
+var marcaSeq=marcaSeqPendiente;marcaSeqPendiente=null;
 mostrarProgresoDrive('Guardando los '+personas.length+' registros en este dispositivo...',contenedorId);
 sAll(personas).then(function(){
 D=personas;bIdx(D);cid=null;editSec={};
+/* Plan 2 · D4: este dispositivo queda en la secuencia de la copia restaurada (sin secuencia = se restaurará completo otra vez) */
+d4GuardarBase(marcaSeq?marcaSeq.seq:null,marcaSeq?marcaSeq.publicadoEn:null).catch(function(eSeq){console.warn('D4: no se pudo anotar la secuencia',eSeq);});
 ocultarProgresoDrive(contenedorId);
 init();
 if(marcaRestaurada){guardarMarcaVista(LS_ARBOL_VISTO,marcaRestaurada);pintarAvisosActualizacion();}
@@ -12342,7 +12345,7 @@ document.addEventListener('DOMContentLoaded',function(){aplicarTema(temaActual()
    es más nuevo (o nunca se descargó), el icono del arbolito / de las fotos late y se
    muestra una frase explicándolo. Es solo un aviso: no descarga nada por su cuenta. */
 var LS_ARBOL_VISTO='lb_arbol_oficial_visto',LS_FOTOS_VISTO='lb_fotos_drive_visto';
-var remotoArbolMod=null,remotoArbolPersonas=null,remotoFotosMod=null,fotoFolderIdCache=null,marcaArbolPendiente=null,marcarArbolVistoTrasSubir=false;
+var remotoArbolMod=null,remotoArbolPersonas=null,remotoFotosMod=null,fotoFolderIdCache=null,marcaArbolPendiente=null,marcaSeqPendiente=null,marcarArbolVistoTrasSubir=false;
 function leerMarcaVista(k){try{return localStorage.getItem(k)||'';}catch(e){return '';}}
 function guardarMarcaVista(k,v){try{if(v)localStorage.setItem(k,v);}catch(e){}}
 function hayNovedadRemota(remoto,key){
@@ -12573,7 +12576,7 @@ if(permiso!=='granted')permiso=await handle.requestPermission({mode:modo});
 return permiso==='granted';
 }catch(e){return false;}
 }
-async function restaurarArbolOficialPrincipal(){
+async function restaurarArbolOficialCompleto(){
 var btn=document.getElementById('restaurarArbolPrincipalBtn');
 if(btn&&btn.disabled)return;
 if(!D||!D.length){
@@ -12599,6 +12602,74 @@ mensaje='Se descargará la última copia oficial del árbol desde Google Drive y
 }
 if(!(await confirmarApp(mensaje,opciones)))return;
 await restaurarDesdeDrive('driveOpProgresoPrincipal');
+}
+
+/* ===== Plan 2 · D4 · Botón del arbolito: poner este dispositivo al día =====
+   Primero intenta actualizar aplicando solo los paquetes de diferencias (nucleo.js: d4Preparar / d4Aplicar), que descargan
+   unos pocos KB en vez de los ~150 MB de la copia completa. Si no se puede (falta un paquete, la suma de personas no cuadra,
+   hay más de 30 pendientes, el dispositivo no sabe de qué publicación viene…), se ofrece restaurar la copia completa por el
+   camino de siempre (restaurarArbolOficialCompleto → restaurarDesdeDrive), que ya incluye el aviso de D2 sobre lo local. */
+function d4Tamano(b){if(!b)return 'unos pocos KB';if(b<1048576)return Math.max(1,Math.round(b/1024)).toLocaleString('es-ES')+' KB';return (b/1048576).toLocaleString('es-ES',{maximumFractionDigits:1})+' MB';}
+async function restaurarArbolOficialPrincipal(){
+var btn=document.getElementById('restaurarArbolPrincipalBtn');
+if(btn&&btn.disabled)return;
+if(!D||!D.length){await restaurarDesdeDrive('driveOpProgresoPrincipal');return;}
+if(!datosLocalesListos){toast('Espera a que termine de cargarse el árbol de este dispositivo',true);return;}
+if(d4EnCurso)return;
+var cont='driveOpProgresoPrincipal',plan=null,irACompleto=false;
+d4EnCurso=true;if(btn)btn.disabled=true;
+try{
+mostrarProgresoDrive('Comprobando la copia oficial...',cont);
+if(!await exigirIdentidadGoogle(true))return;
+if(!GOOGLE_CLIENT_ID||GOOGLE_CLIENT_ID.indexOf('TU_CLIENT_ID')===0){toast('Falta configurar el Client ID de Google en el código',true);return;}
+if(!driveRootFolderId){toast('No hay ninguna carpeta de Drive configurada',true);return;}
+if(!tokenDriveValido()){
+actualizarProgresoDrive('Conectando con Google Drive...',cont);
+try{await conectarGoogleDrive();}catch(err){toast('No se pudo conectar con Google Drive: '+err.message,true);return;}
+}
+try{plan=await d4Preparar(function(m){actualizarProgresoDrive(m,cont);});}
+catch(eP){
+if(eP&&eP.message==='sesion_caducada'){avisarSesionDriveCaducada();return;}
+plan={modo:'completo',motivo:'no se pudieron comprobar las diferencias ('+((eP&&eP.message)||eP)+')'};
+}
+ocultarProgresoDrive(cont);
+if(plan.modo==='alDia'){
+guardarMarcaVista(LS_ARBOL_VISTO,plan.modificadoEn);pintarAvisosActualizacion();registrarSincronizacionDrive();
+toast('Este dispositivo ya está al día con la copia oficial (publicación '+plan.seqOficial+')');
+return;
+}
+if(plan.modo==='completo'){
+var mC='No se puede poner este dispositivo al día solo con las diferencias: '+plan.motivo+'.\n\nSe puede restaurar la copia oficial completa (descarga todo el árbol, unos 150 MB). Antes de sustituir nada se comparará con lo que tienes aquí y se te avisará de lo que no esté en la copia oficial.\n\n¿Quieres restaurar la copia completa?';
+irACompleto=await confirmarApp(mC,{titulo:'Hace falta restaurar la copia completa',textoAceptar:'Restaurar copia completa',textoCancelar:'Cancelar'});
+return;
+}
+var lin=[];
+if(plan.nuevas)lin.push('• '+plan.nuevas.toLocaleString('es-ES')+' ficha(s) nueva(s)');
+if(plan.cambiadas)lin.push('• '+plan.cambiadas.toLocaleString('es-ES')+' ficha(s) modificada(s)');
+if(plan.borradas)lin.push('• '+plan.borradas.toLocaleString('es-ES')+' ficha(s) borrada(s)');
+if(!lin.length)lin.push('• Ninguna ficha de este dispositivo cambia: ya tiene todo lo que traen esos paquetes.');
+var mD='Se va a poner este dispositivo al día con la copia oficial (publicación '+plan.seqLocal+' → '+plan.seqOficial+': '+plan.paquetes+' paquete(s), '+d4Tamano(plan.bytes)+').\n\n'+lin.join('\n');
+if(plan.conservadas.length){
+var nomC=plan.conservadas.slice(0,5).map(function(c){return c.nombre+' ('+c.id+')';}).join(', ');
+mD+='\n\nNo se tocarán '+plan.conservadas.length.toLocaleString('es-ES')+' ficha(s) que tienes con cambios sin enviar, para no perderlos: '+nomC+(plan.conservadas.length>5?'…':'')+'.';
+}
+mD+='\n\nLas demás fichas y las fotos no se tocan.';
+if(!(await confirmarApp(mD,{titulo:'Poner al día con la copia oficial',textoAceptar:'Poner al día',textoCancelar:'Cancelar'})))return;
+mostrarProgresoDrive('Aplicando los cambios en este dispositivo...',cont);
+await new Promise(function(ok){setTimeout(ok,30);});
+var res;
+try{res=await d4Aplicar(plan,function(m){actualizarProgresoDrive(m,cont);});}
+catch(eA){ocultarProgresoDrive(cont);toast('No se pudo poner al día: '+((eA&&eA.message)||eA)+'. No se ha cambiado nada en este dispositivo.',true);return;}
+if(cid&&!PI[cid])cid=null;
+editSec={};
+ocultarProgresoDrive(cont);
+init();
+guardarMarcaVista(LS_ARBOL_VISTO,plan.modificadoEn);pintarAvisosActualizacion();registrarSincronizacionDrive();actualizarFechaArbolOficial();
+toast('Al día con la copia oficial (publicación '+plan.seqOficial+'): '+res.nuevas+' nueva(s), '+res.cambiadas+' modificada(s), '+res.borradas+' borrada(s)'+(res.conservadas?', '+res.conservadas+' conservada(s) por tener cambios tuyos sin enviar':''));
+}finally{
+d4EnCurso=false;if(btn)btn.disabled=false;ocultarProgresoDrive(cont);
+}
+if(irACompleto)await restaurarArbolOficialCompleto();
 }
 
 /* ===== Cancelación de la restauración: la descarga de fotos es, con
@@ -12641,7 +12712,7 @@ try{
 var archivo;
 try{
 var q="'"+folderId+"' in parents and name='"+DRIVE_BACKUP_FILENAME+"' and trashed=false";
-var r=await fetch('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(q)+'&fields=files(id,name,modifiedTime)&spaces=drive',{headers:{Authorization:'Bearer '+driveAccessToken},signal:_signal});
+var r=await fetch('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(q)+'&fields=files(id,name,modifiedTime,appProperties)&spaces=drive',{headers:{Authorization:'Bearer '+driveAccessToken},signal:_signal});
 if(r.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
 var d=await r.json();
 archivo=(d.files&&d.files.length)?d.files[0]:null;
@@ -12653,6 +12724,7 @@ if(!rContenido.ok)throw new Error('No se pudo descargar el archivo (código '+rC
 var texto=await rContenido.text();
 if(_cancelada())return;
 marcaArbolPendiente=archivo.modifiedTime||null;
+marcaSeqPendiente=d4LeerPropiedades(archivo); /* Plan 2 · D4: de qué publicación viene la copia que se restaura */
 /* ===== Restaurar árbol oficial ahora es SOLO datos =====
    Antes, aquí mismo se preguntaba si también se querían traer las fotos
    (backup-fotos.json, un único archivo con todas las fotos incrustadas) y
@@ -12747,6 +12819,8 @@ var orphans=0;
 data.forEach(function(r){if(r.PADRE && !idsSet[r.PADRE])orphans++; if(r.MADRE && !idsSet[r.MADRE])orphans++;});
 D = data;
 bIdx(data);
+/* Plan 2 · D4: un árbol cargado de un archivo no viene de ninguna publicación oficial */
+try{guardarValorCFG('arbolSeqLocal',null);guardarValorCFG('arbolBaseFecha',null);}catch(eSeq){}
 sAll(data).then(function(n){
 toast(n+' personas importadas correctamente');
 if(skipped) toast(skipped+' fila(s) omitida(s) por datos incompletos', true);
@@ -12810,7 +12884,7 @@ function continuar(){arrPaso('configuración de medias ANOCALC',__tM0);var __tIn
 cargarMediasManualesANOCALC().then(continuar).catch(function(err){console.error('Error cargando configuración de medias ANOCALC:',err);continuar();});
 }
 var __tOdb0=arrAhora();
-oDB().then(function(){arrPaso('abrir la base (IndexedDB)',__tOdb0);window.__etapa='leyendo las fichas';return lAll();}).then(function(d){window.__etapa='preparando las fichas';cargarInicial(d);}).catch(function(err){console.error("Error al iniciar:", err);toast('Cargando base de datos...',true);setTimeout(function(){oDB().then(function(){window.__etapa='leyendo las fichas';return lAll();}).then(function(d){window.__etapa='preparando las fichas';cargarInicial(d);}).catch(function(err2){console.error("Error al reintentar el arranque:",err2);toast('No se pudo cargar la base de datos: '+err2.message+'. Prueba a cerrar otras pestañas de la app y recarga.',true);});},500);});
+oDB().then(function(){arrPaso('abrir la base (IndexedDB)',__tOdb0);window.__etapa='leyendo las fichas';return lAll(true);}).then(function(d){window.__etapa='preparando las fichas';cargarInicial(d);}).catch(function(err){console.error("Error al iniciar:", err);toast('Cargando base de datos...',true);setTimeout(function(){oDB().then(function(){window.__etapa='leyendo las fichas';return lAll(true);}).then(function(d){window.__etapa='preparando las fichas';cargarInicial(d);}).catch(function(err2){console.error("Error al reintentar el arranque:",err2);toast('No se pudo cargar la base de datos: '+err2.message+'. Prueba a cerrar otras pestañas de la app y recarga.',true);});},500);});
 /* ===== MEJORA: ya NO se intenta reconectar con Google en el primer clic/tecla/
    toque en cualquier parte de la página. Aunque se pedía en modo "silencioso"
    (sin pantalla de consentimiento), Google sigue abriendo una ventana/pestaña
