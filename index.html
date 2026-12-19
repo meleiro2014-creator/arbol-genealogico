@@ -1234,7 +1234,7 @@ b.parentNode.insertBefore(d,b);
 },20000);
 })();
 </script>
-<script src="nucleo.js?v=2026.12.19.1" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index.html y recarga la página.')"></script>
+<script src="nucleo.js?v=2026.12.19.4" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index.html y recarga la página.')"></script>
 <script>
 var DB='Genealogia',ST='personas',BK='copias',CFG='configuracion',db=null,D=[],PI={},HD={},cid=null,editSec={},fotoPendiente=undefined,treeDepth=4,treeZoom=1,treePanX=0,treePanY=0,treeViewMode='pedigree',__treeJustDragged=false;
 /* Se pone a true en cuanto la base de datos LOCAL (IndexedDB, sin internet)
@@ -1747,7 +1747,7 @@ st.addEventListener('wheel',function(e){e.preventDefault();lamPausar();lamZoomEn
 }
 
 /* ===== VERSION Y REGISTRO DE CAMBIOS (punto 15) ===== */
-var APP_VERSION = '2026.12.19.1';
+var APP_VERSION = '2026.12.19.4';
 try{ARR.pagina='El Libro (index.html '+APP_VERSION+')';}catch(eArr){}
 /* PASO 4: el código común está en nucleo.js (cargado justo antes de este script, con ?v= igual a APP_VERSION). */
 if(typeof NUCLEO_VERSION==='undefined'||NUCLEO_VERSION!==APP_VERSION)console.warn('nucleo.js no coincide con index.html:',typeof NUCLEO_VERSION==='undefined'?'(sin cargar)':NUCLEO_VERSION,'≠',APP_VERSION);
@@ -11815,6 +11815,30 @@ for(var jFoto=0;jFoto<D.length;jFoto++){
 if(D[jFoto]&&D[jFoto].FOTO){fotosReserva[D[jFoto].ID]=D[jFoto].FOTO;fotosReservaFecha[D[jFoto].ID]=D[jFoto].FOTO_FECHA||'';}
 }
 var resultadoFusion=fusionarFotosEnDatos(personas,fotosMap,fotosReserva,fotosReservaFecha);
+/* ===== Plan 2 · D2: aviso antes de restaurar =====
+   Compara lo guardado en este dispositivo con la copia que se va a traer. Si hay fichas que solo existen aquí, o
+   fichas con fecha de edición local posterior, se avisa con las cifras y se ofrece guardar antes un archivo con ellas.
+   Nada se pierde sin avisar: tras este aviso sigue la confirmación de siempre, donde se puede cancelar. */
+try{
+if(D&&D.length){
+mostrarProgresoDrive('Comparando la copia oficial con lo que tienes en este dispositivo...',contenedorId);
+await new Promise(function(ok){setTimeout(ok,30);});
+var cmpD2=compararLocalConOficial(personas,D);
+ocultarProgresoDrive(contenedorId);
+if(cmpD2.soloLocal.length||cmpD2.masRecientesLocal.length){
+var nomD2=cmpD2.soloLocal.slice(0,6).map(function(p){return (fn(p).trim()||'sin nombre')+' ('+p.ID+')';}).join(', ');
+var msgD2='La copia oficial no contiene todo lo que tienes en este dispositivo:\n\n';
+if(cmpD2.soloLocal.length)msgD2+='• '+cmpD2.soloLocal.length.toLocaleString('es-ES')+' ficha(s) solo existen aquí y desaparecerán al restaurar'+(nomD2?' (por ejemplo: '+nomD2+(cmpD2.soloLocal.length>6?'…':'')+')':'')+'.\n';
+if(cmpD2.masRecientesLocal.length)msgD2+='• '+cmpD2.masRecientesLocal.length.toLocaleString('es-ES')+' ficha(s) difieren de la oficial y su fecha de edición aquí es posterior: pueden ser cambios tuyos todavía sin publicar.\n';
+if(cmpD2.soloOficial)msgD2+='• La copia oficial trae '+cmpD2.soloOficial.toLocaleString('es-ES')+' ficha(s) que no tienes aquí.\n';
+msgD2+='\n¿Quieres guardar antes un archivo con las fichas de este dispositivo que se perderían o se pisarían? Después podrás decidir si continúas con la restauración.';
+if(await confirmarApp(msgD2,{titulo:'Esta copia oficial va por detrás de lo que tienes aquí',textoAceptar:'Guardar archivo con esas fichas',textoCancelar:'Seguir sin guardar'})){
+var nGuardadas=descargarFichasLocalesSinPublicar(cmpD2);
+toast('Archivo descargado con '+nGuardadas.toLocaleString('es-ES')+' ficha(s) de este dispositivo');
+}
+}
+}
+}catch(eD2){console.warn('D2: no se pudo comparar con la copia oficial',eD2);try{ocultarProgresoDrive(contenedorId);}catch(e2){}}
 ocultarProgresoDrive(contenedorId);
 /* ===== Mensaje de confirmación =====
    Este archivo de texto es la copia del ÁRBOL OFICIAL descargada de Drive
@@ -12318,7 +12342,7 @@ document.addEventListener('DOMContentLoaded',function(){aplicarTema(temaActual()
    es más nuevo (o nunca se descargó), el icono del arbolito / de las fotos late y se
    muestra una frase explicándolo. Es solo un aviso: no descarga nada por su cuenta. */
 var LS_ARBOL_VISTO='lb_arbol_oficial_visto',LS_FOTOS_VISTO='lb_fotos_drive_visto';
-var remotoArbolMod=null,remotoFotosMod=null,fotoFolderIdCache=null,marcaArbolPendiente=null,marcarArbolVistoTrasSubir=false;
+var remotoArbolMod=null,remotoArbolPersonas=null,remotoFotosMod=null,fotoFolderIdCache=null,marcaArbolPendiente=null,marcarArbolVistoTrasSubir=false;
 function leerMarcaVista(k){try{return localStorage.getItem(k)||'';}catch(e){return '';}}
 function guardarMarcaVista(k,v){try{if(v)localStorage.setItem(k,v);}catch(e){}}
 function hayNovedadRemota(remoto,key){
@@ -12341,6 +12365,11 @@ if(bFotos)bFotos.classList.toggle('pide-actualizar',nuevasFotos);
 if(!caja)return;
 var partes=[];
 if(nuevoArbol)partes.push('<i class="fa-solid fa-tree"></i> Hay una versión nueva del árbol. Pulsa el arbolito para descargarla.');
+/* Plan 2 · D1: compara las personas de la copia oficial (anotadas al publicar) con las de este dispositivo. */
+if(conectado&&remotoArbolPersonas!==null&&Array.isArray(D)&&D.length&&remotoArbolPersonas!==D.length){
+var difP=D.length-remotoArbolPersonas;
+partes.push('<i class="fa-solid fa-scale-balanced"></i> La copia oficial'+(remotoArbolMod?' (publicada el '+formatoFechaCambio(remotoArbolMod)+')':'')+' tiene '+remotoArbolPersonas.toLocaleString('es-ES')+' personas y este dispositivo tiene '+D.length.toLocaleString('es-ES')+(difP>0?' ('+difP.toLocaleString('es-ES')+' más). Antes de actualizar, comprueba que no tienes cambios sin enviar.':' ('+(-difP).toLocaleString('es-ES')+' menos).'));
+}
 caja.innerHTML=partes.join('<br>');
 caja.style.display=partes.length?'block':'none';
 }
@@ -12363,6 +12392,7 @@ if(!conectado){el.textContent='';if(btn){btn.title=tituloBase;btn.setAttribute('
 try{
 var archivo=await buscarArchivoBackupDrive();
 remotoArbolMod=(archivo&&archivo.modifiedTime)||null;
+remotoArbolPersonas=null;try{var __np=archivo&&archivo.appProperties&&parseInt(archivo.appProperties.personas,10);if(__np>0)remotoArbolPersonas=__np;}catch(eP){}
 if(marcarArbolVistoTrasSubir&&remotoArbolMod){guardarMarcaVista(LS_ARBOL_VISTO,remotoArbolMod);marcarArbolVistoTrasSubir=false;}
 var txt=(archivo&&archivo.modifiedTime)?('Última actualización: '+formatoFechaCambio(archivo.modifiedTime)):'';
 el.textContent=txt;
@@ -12479,6 +12509,7 @@ memMiga('Subida a Drive · subir el alias backup-arbol.json');
 var existenteAlias=await buscarArchivoBackupDrive();
 var rAlias=await subirArchivoDriveBlob(DRIVE_BACKUP_FILENAME,blobDatos,'application/json',carpetaArbolOficial,existenteAlias?existenteAlias.id:null);
 if(!rAlias.ok){aliasOk=false;aliasError='Drive respondió '+rAlias.status;}
+else{try{actualizarProgresoDrive('Preparando el paquete de diferencias...',contenedorId);var rPub=await anotarPublicacionArbolOficial(carpetaArbolOficial,function(m){actualizarProgresoDrive(m,contenedorId);});if(rPub&&rPub.resumen)console.info('Publicación:',rPub.resumen);if(rPub&&rPub.error)toast('Aviso: la copia se publicó, pero no se pudo preparar el paquete de diferencias ('+rPub.error+'). Los dispositivos restaurarán la copia completa.',true);}catch(eMarca){}}
 }catch(errAlias){aliasOk=false;aliasError=errAlias.message;}
 /* backup-fotos.json ya no se genera ni se sube: nada lo lee (restaurar el árbol oficial es solo datos y las fotos están una a una en FOTO). */
 registrarUltimaCopia();

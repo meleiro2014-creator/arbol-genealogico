@@ -636,6 +636,8 @@ html[data-tema="muelle"] .mos.adm .sello,html[data-tema="relieve"] .mos.adm .sel
         <h3><i class="fa-brands fa-google-drive" aria-hidden="true"></i> En Google Drive</h3>
         <dl>
           <dt>Última publicación</dt><dd id="arbPub">—</dd>
+          <dt>Personas en la copia oficial</dt><dd id="arbOficialN">—</dd>
+          <dt>Cambios con conformidad sin publicar</dt><dd id="arbSinPub">—</dd>
           <dt>Copias fechadas</dt><dd id="arbHist">—</dd>
           <dt>Árbol de este dispositivo</dt><dd id="arbLocalN">—</dd>
         </dl>
@@ -1167,12 +1169,12 @@ html[data-tema="muelle"] .mos.adm .sello,html[data-tema="relieve"] .mos.adm .sel
 
 <div class="toast-c" id="toastC" role="status" aria-live="polite" aria-atomic="false"></div>
 
-<script src="nucleo.js?v=2026.12.19.1" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index_control.html y recarga la página.')"></script>
+<script src="nucleo.js?v=2026.12.19.4" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index_control.html y recarga la página.')"></script>
 <script>
 /* ===== index_control.html — paso 5c (v2026.12.11.11) =====
    Panel de control para Cronista y Archivero. Comparte nucleo.js con index.html.
    El árbol solo se carga cuando una herramienta lo necesita (cargarArbolControl). Informes y pósters: informes.js, al abrir su mosaico. Registro de cambios: cambios.js, al abrir el suyo. */
-var APP_VERSION='2026.12.19.1';
+var APP_VERSION='2026.12.19.4';
 try{ARR.pagina='Panel de control (index_control.html '+APP_VERSION+')';}catch(eArr){}
 if(typeof NUCLEO_VERSION==='undefined'||NUCLEO_VERSION!==APP_VERSION)console.warn('nucleo.js no coincide con index_control.html:',typeof NUCLEO_VERSION==='undefined'?'(sin cargar)':NUCLEO_VERSION,'≠',APP_VERSION);
 
@@ -1516,7 +1518,7 @@ function leerCifraCambios(){
   cifraCambiosEstado='leyendo…';pintarDiagnostico();
   /* Primero la carpeta común de la familia (la misma que fija el Libro al conectar), luego el archivo. */
   cargarConfigRaizDrive().catch(function(){}).then(function(){return refrescarCambiosDesdeDrive();}).then(function(){
-    cifraCambiosLeida=true;actualizarContadorCambios();pintarDiagnostico();
+    cifraCambiosLeida=true;actualizarContadorCambios();pintarDiagnostico();try{pintarArbol();}catch(eP){}
   }).catch(function(e){
     cifraCambiosEstado='no se pudo leer: '+(e&&e.message?e.message:e);$('#cmdCambios').textContent='?';pintarDiagnostico();
   });
@@ -1625,7 +1627,7 @@ async function importarGedControl(inp){
    enseñar los botones se cargan cambios.js y el árbol de este dispositivo, para que el selector de carpeta se abra con
    el clic (el navegador lo exige). La cifra del mosaico (hace cuántos días se publicó) se lee al conectar con una sola
    petición a Drive; la lista de copias fechadas solo se lee con la pantalla abierta, cuando cambios.js ya está. */
-var arbListo=false,arbCargando=false,arbLeyendo=false,arbPubMod=null,arbPubTxt='sin leer (se lee al conectar con Google)',arbHist=null;
+var arbListo=false,arbCargando=false,arbLeyendo=false,arbPubMod=null,arbPubPersonas=null,arbPubTxt='sin leer (se lee al conectar con Google)',arbHist=null;
 function arbHaceDias(iso){
   var d=Math.floor((Date.now()-new Date(iso).getTime())/86400000);
   return d<=0?'hoy':(d===1?'ayer':'hace '+d+' d');
@@ -1635,6 +1637,7 @@ function leerCifraArbol(forzarPantalla){
   arbLeyendo=true;arbPubTxt='leyendo…';pintarArbol();
   cargarConfigRaizDrive().catch(function(){}).then(function(){return buscarArchivoBackupDrive();}).then(function(a){
     arbPubMod=(a&&a.modifiedTime)||null;
+    arbPubPersonas=null;try{var np=a&&a.appProperties&&parseInt(a.appProperties.personas,10);if(np>0)arbPubPersonas=np;}catch(eP){}
     arbPubTxt=arbPubMod?(formatoFechaCambio(arbPubMod)+' ('+arbHaceDias(arbPubMod)+')'):'todavía no hay árbol oficial en Drive';
     $('#cmdArbol').textContent=arbPubMod?arbHaceDias(arbPubMod):'sin publicar';
     if(typeof esNombreBackupHistorico==='function'&&(arbListo||forzarPantalla===true)){
@@ -1647,8 +1650,19 @@ function leerCifraArbol(forzarPantalla){
     arbPubTxt='no se pudo leer: '+(e&&e.message?e.message:e);$('#cmdArbol').textContent='?';
   }).then(function(){arbLeyendo=false;pintarArbol();});
 }
+/* Plan 2 · D1: cambios aprobados («conforme») después de la última publicación. Solo cuenta los del Registro;
+   las ediciones directas del Archivero no pasan por él (lo cubrirá D3). */
+function arbCambiosSinPublicar(){
+  if(!cifraCambiosLeida||!arbPubMod||typeof CAMBIOS_CACHE==='undefined')return null;
+  var t=Date.parse(arbPubMod);if(isNaN(t))return null;
+  return CAMBIOS_CACHE.filter(function(c){var r=Date.parse(c&&c.resueltoEn);return c&&c.estado==='conforme'&&!isNaN(r)&&r>t;}).length;
+}
 function pintarArbol(){
   if(!$('#arbPub'))return;
+  var sp=arbCambiosSinPublicar();
+  $('#arbSinPub').textContent=!tokenDriveValido()?'conecta con Google para verlo':(sp===null?'sin leer (se leen al conectar)':(sp===0?'ninguno: la copia oficial está al día con el Registro':sp.toLocaleString('es-ES')+' desde la última publicación: conviene volver a subir el árbol'));
+  $('#arbOficialN').textContent=!tokenDriveValido()?'conecta con Google para verlo':(arbPubPersonas?(arbPubPersonas.toLocaleString('es-ES')+((D&&D.length&&D.length!==arbPubPersonas)?' (este dispositivo tiene '+D.length.toLocaleString('es-ES')+')':'')):'sin dato (se anota en la próxima publicación)');
+  if(arbPubMod&&tokenDriveValido()){$('#cmdArbol').textContent=arbHaceDias(arbPubMod)+(sp?' · '+sp+' sin publicar':'');}
   $('#arbPub').textContent=tokenDriveValido()?arbPubTxt:'conecta con Google para verlo';
   if(arbHist)$('#arbHist').textContent=arbHist.length?(arbHist.length+' · la más reciente: '+arbHist[0].name):'ninguna';
   else $('#arbHist').textContent=tokenDriveValido()?'—':'conecta con Google para verlo';
