@@ -3,7 +3,7 @@
    almacén de fotos bajo demanda y constructor del prompt de Gemini (GEM_*).
    Script CLÁSICO (no módulo): todo queda en el ámbito global, igual que cuando estaba en index.html.
    Se carga antes del script principal de index.html. Publicar siempre junto con index.html. */
-var NUCLEO_VERSION='2026.12.19.10';
+var NUCLEO_VERSION='2026.12.19.11';
 /* ===== PLAN 2 · PASO A1 · MEDIR EL ARRANQUE (no cambia el comportamiento) =====
    ARR guarda el tiempo de cada paso del arranque (abrir la base, leer fichas, normalizar, bIdx,
    componentes conexos, visibles, primer pintado), cuántas fichas se leyeron y la memoria si el navegador
@@ -2231,9 +2231,9 @@ async function anocalcSincronizarDesdeDrive(){
   finally{ANOCALC_SINCRONIZANDO=false;}
 }
 /* Se llama tras cargar las fichas (D). No espera a Drive y nunca falla. */
-async function arrancarAnosCalculados(){
+async function arrancarAnosCalculados(localPrelanzada){
   try{
-    var t0=arrAhora(),local=await anocalcLeerLocal();
+    var t0=arrAhora(),local=await(localPrelanzada||anocalcLeerLocal());
     if(local&&Object.keys(local.mapa).length){
       var r=aplicarMapaAniosCalculados(local.mapa,{soloVacias:true});
       arrPaso('años calculados (copia local)',t0,r.aplicados+' rellenadas · '+Object.keys(local.mapa).length.toLocaleString('es-ES')+' entradas');
@@ -3190,8 +3190,25 @@ var CAMPOS_CONYUGE=['M1','M2','M3','M4','M5','M6'];
 "PADRE|MADRE" (con '' para el progenitor que falte). */
 var HERM_PM={};
 var __firmaEstructuralBIdx=null;
-function bIdx(d){
-var __tB0=arrAhora();
+/* 2026.12.19.11: bIdx(d,{diferirNombres:true}) no calcula aún los textos de búsqueda por nombre (_nombreBusq/_nombreTokens, el tramo
+   más caro: normTxt con NFD sobre todas las fichas); el arranque del Libro los rellena después del primer pintado con
+   bIdxNombresDiferidos(). Mientras faltan, puntuarNombre() (index.html) los calcula al vuelo para cada ficha que mira.
+   Cualquier bIdx(d) completo posterior cancela el relleno pendiente. */
+var BIDX_NOMBRES_GEN=0;
+function bIdxNombresDiferidos(d){
+var gen=++BIDX_NOMBRES_GEN,i=0,n=d.length,t0=arrAhora(),LOTE=5000;
+function tanda(){
+if(gen!==BIDX_NOMBRES_GEN)return;
+var fin=Math.min(i+LOTE,n);
+for(;i<fin;i++){var p=d[i];if(!p)continue;p._nombreBusq=normTxt(String(p.NOMBRE||'')+' '+String(p.APELLIDO1||'')+' '+String(p.APELLIDO2||''));p._nombreTokens=p._nombreBusq?p._nombreBusq.split(' '):[];}
+if(i<n)setTimeout(tanda,0);
+else arrPaso('nombres de búsqueda (después del primer pintado, en segundo plano)',t0,n.toLocaleString('es-ES')+' fichas');
+}
+setTimeout(tanda,0);
+}
+function bIdx(d,opc){
+var __tB0=arrAhora(),__dif=!!(opc&&opc.diferirNombres);
+BIDX_NOMBRES_GEN++;
 PI={};HD={};HERM_PM={};
 d.forEach(function(p){PI[p.ID]=p;});
 var __h=0;
@@ -3211,8 +3228,8 @@ HERM_PM[key].push(p.ID);
    guardado. */
 /* Texto de busqueda de la persona: SOLO nombre y apellidos (con espacios), ya normalizado.
    ID, lugares, anos, observaciones y etiquetas se buscan desde el panel de Filtros. */
-p._nombreBusq=normTxt(String(p.NOMBRE||'')+' '+String(p.APELLIDO1||'')+' '+String(p.APELLIDO2||''));
-p._nombreTokens=p._nombreBusq?p._nombreBusq.split(' '):[];
+if(!__dif){p._nombreBusq=normTxt(String(p.NOMBRE||'')+' '+String(p.APELLIDO1||'')+' '+String(p.APELLIDO2||''));
+p._nombreTokens=p._nombreBusq?p._nombreBusq.split(' '):[];}
 /* ===== OPTIMIZACIÓN (caché de componentes conexos / rama de amigo):
    calcularComponentesConexos() y personasVisiblesAmigo() ya tenían su
    propia caché, pero invalidarCachePersonasVisibles() se llamaba sin
@@ -3229,7 +3246,7 @@ for(var i=0;i<estr.length;i++){__h=(__h*31+estr.charCodeAt(i))|0;}
 __h=(__h*31+d.length)|0;
 if(typeof invalidarCachePersonasVisibles==='function'&&__h!==__firmaEstructuralBIdx)invalidarCachePersonasVisibles();
 __firmaEstructuralBIdx=__h;
-arrPaso('construir los índices (bIdx)',__tB0,d.length.toLocaleString('es-ES')+' fichas');
+arrPaso('construir los índices (bIdx)',__tB0,d.length.toLocaleString('es-ES')+' fichas'+(__dif?' · nombres de búsqueda diferidos':''));
 }
 function gHerm(id){var p=PI[id]; if(!p) return [];var pa=p.PADRE, ma=p.MADRE;if(!pa&&!ma)return[];var ids=HERM_PM[(pa||'')+'|'+(ma||'')]||[];var r=[];for(var i=0;i<ids.length;i++){if(ids[i]!==id&&PI[ids[i]])r.push(PI[ids[i]]);}return r;}
 function fn(p){return String(p.NOMBRE||'')+' '+String(p.APELLIDO1||'')+' '+String(p.APELLIDO2||'');}
