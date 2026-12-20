@@ -4,7 +4,155 @@
    Necesita cambios.js (barra de progreso, cuadro de confirmación, registro de cambios): index_control.html carga los dos.
    Lo que en el Libro abre otras pantallas (ficha, panel dividido, búsqueda, estadísticas) lo define index_control.html
    con su propia versión. Se carga solo al abrir el mosaico. Script clásico, no módulo. */
-var GESTOR_VERSION='2026.12.17.3';
+var GESTOR_VERSION='2026.12.20.9';
+/* El registro de cambios solo se genera para Cronistas: registrarCambiosDesdeSnapshots sale en su primera línea si eres Archivero.
+   Por eso, al Archivero ya no se le copia el árbol entero («antes») en cada acción (≈1,3 s y ≈210 MB con 130.000 fichas): devuelve null
+   y quien llama solo registra si hay «antes». NO usar en «separar ficha» (gesFusFalsoSeparar…), que usa la copia para deshacer. */
+/* Fase B2: «firma» barata de cada ficha (un número) para saber, tras una acción, qué fichas cambiaron
+   y guardar solo esas (sPersonas) en vez de reescribir todo el almacén local (sAll). No clona nada. */
+/* C1 · Categorías a la carta (solo Archivero): bloques que el dueño oculta; no se calculan ni se muestran.
+   Nunca se pueden ocultar Integridad ni Borrado. Se guardan en este dispositivo (clave gesCatOcultas). */
+var GES_BLOQUES_OCULTABLES=[['apellidos','Apellidos y nombres'],['inconsistencias','Inconsistencias'],['duplicados','Duplicados y fusiones en falso'],['completitud','Datos faltantes'],['lugares','Lugares y apellidos no homogéneos']];
+var GES_OCULTAS={};
+function gesOculto(b){return esAdministrador()&&GES_OCULTAS[b]===1;}
+function gesCartaHtml(){
+if(!esAdministrador())return'';
+var n=0;GES_BLOQUES_OCULTABLES.forEach(function(b){if(GES_OCULTAS[b[0]]===1)n++;});
+var h='<button class="ef-btn ghost" style="padding:4px 12px;font-size:11px" onclick="gesCartaAbrir()"><i class="fa-solid fa-sliders"></i> Categorías a la carta'+(n?' ('+n+' oculta'+(n===1?'':'s')+')':'')+'</button><button class="ef-btn ghost" style="padding:4px 12px;font-size:11px" onclick="gesMantenimientoSeguro()"><i class="fa-solid fa-broom"></i> Mantenimiento seguro</button>'+(GES_DIARIO?'<button class="ef-btn ghost" style="padding:4px 12px;font-size:11px" onclick="gesDiarioDeshacer()"><i class="fa-solid fa-rotate-left"></i> Deshacer último lote ('+esc(GES_DIARIO.tipo)+', '+GES_DIARIO.antes.length+')</button>':'');
+if(GES_UI.cartaAbierta){
+h+='<div style="flex-basis:100%;margin-top:6px;padding:8px 10px;border:1px solid var(--border,#ccc);border-radius:8px;font-size:12px"><b>Muestra y calcula solo lo que usas.</b> Lo desmarcado no se calcula (el Gestor va más rápido). Integridad y Borrado siempre se muestran.';
+GES_BLOQUES_OCULTABLES.forEach(function(b){h+='<label style="display:block;margin-top:4px"><input type="checkbox" '+(GES_OCULTAS[b[0]]===1?'':'checked ')+'onchange="gesCartaCambiar(\''+b[0]+'\',this.checked)"> '+b[1]+'</label>';});
+h+='</div>';
+}
+return h;
+}
+function gesCartaAbrir(){GES_UI.cartaAbierta=!GES_UI.cartaAbierta;gesRender();}
+async function gesCartaCambiar(b,visible){
+if(visible)delete GES_OCULTAS[b];else GES_OCULTAS[b]=1;
+try{await guardarValorCFG('gesCatOcultas',GES_OCULTAS);}catch(e){}
+mostrarProgresoAccion('Actualizando el Gestor de datos...');
+try{await cederPantalla();rGesLigero();}finally{ocultarProgresoAccion();}
+}
+
+/* C2 · Mantenimiento seguro: un botón, una vista previa, una confirmación. Aplica por orden
+   integridad → duplicados seguros → lugares nivel A → apellidos nivel A, re-detectando entre etapas, con las
+   mismas acciones de siempre (confirmaciones silenciadas) y repintando el Gestor una sola vez al final. */
+var GES_LOTE_AUTO=false;
+function gesMantPrevio(){
+var integ=detectarIntegridadReferencial().filter(function(x){return x.tipo==='ref_rota'&&typeof x.aplicar==='function';});
+var dups=detectarDuplicados().filter(function(pr){return pr.seguro&&!DUP_IGNORADOS[pr.a.ID+'|'+pr.b.ID];});
+var lug=gesDetectarLugares().filter(function(g){return g.nivel==='A';});
+var ape=gesDetectarApellidos().filter(function(g){return g.nivel==='A';});
+return{integ:integ,dups:dups,lug:lug,ape:ape};
+}
+async function gesMantenimientoSeguro(){
+if(!esAdministrador())return;
+if(!(await exigirIdentidadGoogle()))return;
+mostrarProgresoAccion('Preparando la vista previa...');
+var pv;
+try{await cederPantalla();pv=gesMantPrevio();}catch(e){toast('No se pudo preparar la vista previa: '+e.message,true);return;}finally{ocultarProgresoAccion();}
+if(!pv.integ.length&&!pv.dups.length&&!pv.lug.length&&!pv.ape.length){toast('No hay nada seguro que arreglar ahora mismo');return;}
+if(!(await confirmarApp('Mantenimiento seguro. Se aplicará, por este orden:\n\n  · '+pv.integ.length+' vínculo(s) a IDs inexistentes (se desvinculan)\n  · '+pv.dups.length+' pareja(s) de duplicados SEGUROS (se fusionan; no se puede deshacer)\n  · '+pv.lug.length+' grupo(s) de lugares de Nivel A\n  · '+pv.ape.length+' grupo(s) de apellidos de Nivel A\n\nHaz antes una copia local del árbol. No cierres la pestaña hasta que termine.',{titulo:'Mantenimiento seguro',textoAceptar:'Aplicar todo'})))return;
+GES_LOTE_AUTO=true;
+var resumen=[];
+try{
+if(pv.integ.length){
+mostrarProgresoAccion('Desvinculando IDs inexistentes...');
+try{
+await cederPantalla();
+var antesI=gesAntesSiHaceFalta(D),nI=0;
+pv.integ.forEach(function(it){if(it.aplicar())nI++;});
+if(nI){await gesGuardarYRefrescar(antesI,'vincular',nI+' vínculo(s) corregido(s)');resumen.push(nI+' vínculos');}
+}finally{ocultarProgresoAccion();}
+}
+var previo=-1;
+for(var ronda=0;ronda<10;ronda++){
+var dups=detectarDuplicados().filter(function(pr){return pr.seguro&&!DUP_IGNORADOS[pr.a.ID+'|'+pr.b.ID];});
+if(!dups.length||dups.length===previo)break;
+previo=dups.length;
+await gesArreglarDuplicadosSeguros({items:dups.map(function(pr){return{tipo:'dup',seguro:true,aId:pr.a.ID,bId:pr.b.ID};})});
+}
+if(previo>0)resumen.push('duplicados');
+var lug=gesDetectarLugares().filter(function(g){return g.nivel==='A';});
+if(lug.length){await gesAplicarLugaresCore(lug.map(function(g){return{g:g,forma:g.canonica};}));resumen.push(lug.length+' grupos de lugares');}
+var ape=gesDetectarApellidos().filter(function(g){return g.nivel==='A';});
+if(ape.length){await gesApeAplicarCore(ape.map(function(g){return{g:g,forma:g.recomendada};}));resumen.push(ape.length+' grupos de apellidos');}
+}catch(err){toast('El mantenimiento se interrumpió: '+err.message,true);}
+finally{GES_LOTE_AUTO=false;}
+mostrarProgresoAccion('Actualizando el Gestor de datos...');
+try{await cederPantalla();rGesLigero();}finally{ocultarProgresoAccion();}
+toast('Mantenimiento seguro terminado'+(resumen.length?': '+resumen.join(', '):''));
+}
+/* C3 · Diario local y «Deshacer último lote» (solo Archivero, unificaciones de lugares y apellidos).
+   Guarda el «antes» de las fichas tocadas y su firma «después». Solo se deshace si ninguna de esas fichas
+   ha cambiado desde entonces. Clave local gesDiario; máximo 5.000 fichas por lote. */
+var GES_DIARIO=null;
+async function gesDiarioGuardar(tipo,antesArr,ids){
+if(!esAdministrador())return;
+try{
+if(!ids||!ids.length||ids.length>5000){GES_DIARIO=null;await guardarValorCFG('gesDiario',null);return;}
+var firmas={};ids.forEach(function(id){if(PI[id])firmas[String(id)]=gesFirmaFicha(PI[id]);});
+GES_DIARIO={tipo:tipo,fecha:new Date().toISOString(),antes:antesArr,firmas:firmas};
+await guardarValorCFG('gesDiario',GES_DIARIO);
+}catch(e){GES_DIARIO=null;}
+}
+async function gesDiarioDeshacer(){
+if(!esAdministrador()||!GES_DIARIO)return;
+if(!(await exigirIdentidadGoogle()))return;
+var d=GES_DIARIO,cambiadas=0,faltan=0;
+d.antes.forEach(function(a){var p=PI[a.ID];if(!p){faltan++;return;}if(gesFirmaFicha(p)!==d.firmas[String(a.ID)])cambiadas++;});
+if(faltan||cambiadas){toast('No se puede deshacer: '+(cambiadas?cambiadas+' ficha(s) han cambiado desde ese lote. ':'')+(faltan?faltan+' ficha(s) ya no existen.':''),true);return;}
+if(!(await confirmarApp('Se restaurarán '+d.antes.length+' ficha(s) a como estaban antes de la unificación de '+d.tipo+' del '+new Date(d.fecha).toLocaleString('es-ES')+'.',{titulo:'Deshacer último lote',textoAceptar:'Deshacer'})))return;
+mostrarProgresoAccion('Deshaciendo el último lote...');
+try{
+await cederPantalla();
+var ids=[];
+d.antes.forEach(function(a){var p=PI[a.ID];Object.keys(a).forEach(function(k){p[k]=a[k];});ids.push(a.ID);});
+bIdx(D);
+await sPersonas(ids);
+rStats();
+GES_DIARIO=null;
+try{await guardarValorCFG('gesDiario',null);}catch(e2){}
+toast('Lote deshecho: '+ids.length+' ficha(s) restaurada(s)');
+await cederPantalla();
+rGesLigero();
+}catch(err){toast('No se pudo deshacer: '+err.message,true);}
+finally{ocultarProgresoAccion();}
+}
+var GES_FIRMAS=null;
+function gesFirmaFicha(p){
+var h1=0,h2=-2128831035,k,v,s,i,n,c;
+for(k in p){
+v=p[k];
+if(v===null||v===undefined)s='';
+else if(typeof v==='object'){try{s=JSON.stringify(v);}catch(e){s='';}}
+else s=String(v);
+n=s.length;
+for(i=0;i<n;i++){c=s.charCodeAt(i);h1=(Math.imul(h1,31)+c)|0;h2=Math.imul(h2^c,16777619);}
+h1=(Math.imul(h1,31)+1)|0;h2=Math.imul(h2^1,16777619);
+}
+return (h1>>>0)*2097152+(h2>>>11);
+}
+function gesFirmasTomar(arr){
+try{var m=new Map();(arr||[]).forEach(function(p){if(p&&p.ID!==undefined&&p.ID!==null&&p.ID!=='')m.set(String(p.ID),gesFirmaFicha(p));});GES_FIRMAS={n:(arr||[]).length,m:m};}catch(e){GES_FIRMAS=null;}
+}
+/* Devuelve los IDs de las fichas cambiadas, o null si hay que guardar todo (se eliminó o creó alguna
+   ficha, o no hay firmas de antes). Siempre consume las firmas. */
+function gesIdsTocados(arr){
+var f=GES_FIRMAS;GES_FIRMAS=null;
+if(!f||!arr||arr.length!==f.n)return null;
+var ids=[];
+try{
+for(var j=0;j<arr.length;j++){
+var p=arr[j];if(!p||p.ID===undefined||p.ID===null||p.ID==='')return null;
+var a=f.m.get(String(p.ID));
+if(a===undefined)return null;
+if(a!==gesFirmaFicha(p))ids.push(p.ID);
+}
+}catch(e){return null;}
+return ids;
+}
+function gesAntesSiHaceFalta(arr){gesFirmasTomar(arr);return esAdministrador()?null:mapaPersonas(arr);}
 /* Gestor de datos: el Archivero ve todas sus categorias; el Cronista solo las dos de
    escritura no homogenea (apellidos y lugares) y, en solo lectura, cónyuges con nombres parecidos; el amigo (o quien no haya conectado) no accede. */
 function puedeUsarGestorDatos(){return esAdministrador()||esColaborador();}
@@ -1043,7 +1191,7 @@ if(!(await confirmarApp('Se van a ELIMINAR DEFINITIVAMENTE '+marcadas.length+' f
 mostrarProgresoAccion('Borrando '+marcadas.length+' ficha(s)...');
 try{
 await cederPantalla();
-var antes=mapaPersonas(D);
+var antes=gesAntesSiHaceFalta(D);
 var r=gesBorrarConstruir(ids);
 D=r.nuevos;
 if(cid&&ids[String(cid)]){cid=null;editSec={};}
@@ -1345,7 +1493,7 @@ if(!(await confirmarApp('Se fusionarán los dos cónyuges en una sola ficha.\nSe
 mostrarProgresoAccion('Fusionando los dos cónyuges...');
 try{
 await cederPantalla();
-var antes=mapaPersonas(D);
+var antes=gesAntesSiHaceFalta(D);
 if(!(await fusionarPersonas(idMantener,idEliminar,true))){rGesLigero();return;}
 gesLimpiarConyugesRepetidos(idMantener);
 if(cid===idEliminar)cid=idMantener;
@@ -1706,6 +1854,7 @@ if(!newId)return;
 mostrarProgresoAccion('Separando la ficha...');
 try{
 await cederPantalla();
+GES_FIRMAS=null;
 var antes=mapaPersonas(D);
 var hoy=new Date().toISOString().slice(0,10);
 var N={ID:newId,APROX:'',MotivoAprox:'',NoVISIBLE:x.NoVISIBLE||'',APELLIDO1:x.APELLIDO1||'',APELLIDO2:x.APELLIDO2||'',NOMBRE:x.NOMBRE||'',PADRE:'',MADRE:'',LUGARNAC:'',LUGARDEF:'',OBSERVACIONES:'',SEXO:x.SEXO||'',FechaEdicion:hoy,NACD:null,NACM:null,NACA:null,DEFD:null,DEFM:null,DEFA:null,M1:'',MF1:'',ML1:'',M2:'',MF2:'',ML2:'',M3:'',MF3:'',ML3:'',M4:'',MF4:'',ML4:'',M5:'',MF5:'',ML5:'',M6:'',MF6:'',ML6:'',FALLECIDO:'',FOTO:'',FOTO_FECHA:'',ANOCALC:'',ANOCALC_MOTIVO:'',ANOCALC_DISTANCIA:'',ETIQUETAS:x.ETIQUETAS||'',LUGARCALC:'',LUGARCALC_CONFIANZA:'',LUGARCALC_MOTIVO:'',REVISADA:''};
@@ -3294,6 +3443,7 @@ function gesEsSoloLecturaColab(c){
 return c.grupo==='integridad'||c.grupo==='borrado'||c.grupo==='duplicados'||c.fuente==='anocalc'||c.fuente==='fallecidos'||c.fuente==='huecos'||c.fuente==='conyuges';
 }
 function gesBloqueadoColab(catId){
+if(GES_CALCULANDO){toast('El Gestor sigue calculando las categorías: espera un momento',true);return true;}
 if(esAdministrador())return false;
 var c=gesCatPorId(catId);
 if(c&&!c.soloLectura)return false;
@@ -3322,7 +3472,27 @@ res.unshift(c);
 }
 return res;
 }
-function gesConstruirTodas(){
+/* Pista A (A2/A3): la construcción de categorías es un generador que cede el paso (yield) entre bloques.
+   gesConstruirTodas() la recorre entera de golpe (igual que siempre); al abrir el Gestor, el Archivero la recorre
+   pintando lo ya calculado y con las acciones bloqueadas hasta terminar (GES_CALCULANDO). */
+var GES_CALCULANDO=false,GES_TOKEN_CALC=0;
+function gesConstruirTodas(){var it=gesConstruirTodasGen(),r=it.next();while(!r.done)r=it.next();return r.value;}
+async function gesConstruirProgresivo(){
+var token=++GES_TOKEN_CALC;GES_CALCULANDO=true;
+try{
+var it=gesConstruirTodasGen(),r=it.next();
+while(!r.done){
+if(token!==GES_TOKEN_CALC)return;
+GES_CACHE=r.value.slice();gesRender();
+await cederPantalla();
+r=it.next();
+}
+if(token!==GES_TOKEN_CALC)return;
+GES_CACHE=r.value;
+}finally{if(token===GES_TOKEN_CALC)GES_CALCULANDO=false;}
+gesRender();gesTrasRender();
+}
+function* gesConstruirTodasGen(){
 var cats=[];
 /* Fichas marcadas para borrar desde la ficha (campo BORRAR): borrado masivo con casillas. */
 var marcadasBorrar=D.filter(function(p){return p.BORRAR==='1';});
@@ -3344,6 +3514,7 @@ descripcion:sinEnlazarDet.items.length+' persona(s) no unidas por parentesco (pa
 items:sinEnlazarDet.items,
 accionMasiva:{etiqueta:'Marcar para borrar las seleccionadas'}
 });
+yield cats;
 /* §4.0 Integridad referencial: se comprueba y se muestra ANTES que nada más, porque si hay
 IDs duplicados o vínculos rotos, cualquier otra cifra de este Gestor (edades, duplicados por
 nombre, completitud...) puede estar calculada sobre un dato ya dañado. Es además la comprobación
@@ -3368,6 +3539,7 @@ descripcion:'El padre, la madre o un cónyuge registrado en estas fichas apunta 
 items:refRotas.map(function(x){return{verId:x.verId,mensaje:x.mensaje,aplicar:x.aplicar};}),
 accionMasiva:refRotas.length?{etiqueta:'Desvincular todos los IDs inexistentes ('+refRotas.length+')'}:null
 });
+yield cats;
 /* §4.0b Discrepancias en nombre/apellidos: mismo patrón de agrupado por `etiqueta` que
 §4.1 (más abajo), pero con su propio detector (detectarDiscrepanciasApellidos) y su propio
 grupo/fuente ('apellidos') para no mezclarse con las inconsistencias de fechas/vínculos. */
@@ -3386,7 +3558,7 @@ var apeMetaPorEtq={
 'Nombre y primer apellido idénticos':{sev:'revision',icono:'fa-clone'},
 'Primer y segundo apellido idénticos':{sev:'revision',icono:'fa-clone'}
 };
-var apeProblemas=detectarDiscrepanciasApellidos();
+var apeProblemas=gesOculto('apellidos')?[]:detectarDiscrepanciasApellidos();
 var apePorEtq={};
 apeProblemas.forEach(function(pr){
 var etq=String(pr.etiqueta||'Otras discrepancias de apellidos').trim();
@@ -3414,7 +3586,7 @@ accionMasiva:lista[0].clave?null:todasAplicables?{etiqueta:'Solucionar todas ('+
 });
 /* §4.0c Apellidos mal partidos entre Primer y Segundo apellido (ver apcDetectar) */
 try{
-var apc=apcDetectar();
+var apc=gesOculto('apellidos')?{part:[],junt:[]}:apcDetectar();
 if(apc.part.length)cats.push({
 id:'ape_particula_final',fuente:'ape_part',grupo:'apellidos',
 titulo:'Primer apellido acaba en «de», «de la»…',
@@ -3432,11 +3604,12 @@ items:apc.junt.map(function(c){return{tipo:'apc',caso:c,verId:c.pid};}),
 accionMasiva:null
 });
 }catch(eApc){}
+yield cats;
 /* §4.1 Inconsistencias: agrupadas por `etiqueta`, sin tocar detectarInconsistencias().
 El Gestor de datos pasa getYearDesdeSnapshot para que las comprobaciones de edad usen
 exclusivamente el año calculado tal y como quedó guardado en Drive al pulsar "Recalcular",
 nunca un cálculo hecho aquí mismo. */
-var incs=detectarInconsistencias(getYearDesdeSnapshot);
+var incs=gesOculto('inconsistencias')?[]:detectarInconsistencias(getYearDesdeSnapshot);
 var porEtq={};
 incs.forEach(function(pr){
 var etq=String(pr.etiqueta||'Otras inconsistencias').trim();
@@ -3477,8 +3650,9 @@ items:lista.map(function(pr){return{verId:pr.verId,mensaje:pr.mensaje,icono:pr.i
 accionMasiva:todasAplicables?{etiqueta:'Solucionar todas ('+lista.length+')'}:null
 });
 });
+yield cats;
 /* §4.2 Duplicados por nivel de confianza (mismos cortes y limite de 150 que el antiguo modal) */
-var todos=detectarDuplicados();
+var todos=gesOculto('duplicados')?[]:detectarDuplicados();
 var pares=todos.filter(function(pr){return !DUP_IGNORADOS[pr.a.ID+'|'+pr.b.ID];}).slice(0,GES_CFG.LIMITE_DUPLICADOS);
 var niveles=[
 {id:'dup_seguro',titulo:'Duplicados seguros (se arreglan con un botón)',sev:'critica',min:-Infinity,max:Infinity,color:'#1e8449',soloSeguros:true},
@@ -3508,7 +3682,7 @@ items:ramasDup,
 accionMasiva:null
 });
 /* Cónyuges con nombres parecidos: personas con 2 o más cónyuges que parecen la misma persona. */
-var conyPar=gesDetectarConyugesParecidos();
+var conyPar=gesOculto('duplicados')?[]:gesDetectarConyugesParecidos();
 if(conyPar.length)cats.push({
 id:'conyuges_parecidos',fuente:'conyuges',grupo:'duplicados',
 titulo:'Cónyuges con nombres parecidos',
@@ -3517,11 +3691,12 @@ descripcion:conyPar.length+' caso(s) de una persona con dos o más cónyuges cuy
 items:conyPar,
 accionMasiva:null
 });
-['pre','post'].forEach(function(per){var ffCat=gesFfCategoria(per);if(ffCat)cats.push(ffCat);});
+if(!gesOculto('duplicados'))['pre','post'].forEach(function(per){var ffCat=gesFfCategoria(per);if(ffCat)cats.push(ffCat);});
+yield cats;
 /* §4.3 Completitud: mismas categorias que datosFaltantesCategorias(), salvo las de años,
 lugar de nacimiento, padre/madre y foto (esas tres últimas se quitaron del Gestor: son
 datos habituales de completar más tarde y no aportaban valor como aviso recurrente). */
-datosFaltantesCategorias().forEach(function(g){
+(gesOculto('completitud')?[]:datosFaltantesCategorias()).forEach(function(g){
 if(/año|anio/i.test(g.titulo))return;
 if(g.titulo==='Sin lugar de nacimiento'||g.titulo==='Sin padre ni madre registrados'||g.titulo==='Sin foto')return;
 var icono='fa-circle-question';
@@ -3605,7 +3780,8 @@ descripcion:'Figuran como vivas pero superan los 100 años según su año de nac
 items:cents.map(function(p){var y=getYearDesdeSnapshot(p);return{verId:p.ID,mensaje:'<b>'+esc(fn(p))+'</b> ('+esc(pdAnioTexto(p))+') · '+esc(String(anioActual-y))+' años'};}),
 accionMasiva:{etiqueta:'Marcar todas como fallecidas ('+cents.length+')'}
 });
-cats=cats.concat(gesCategoriasHomogeneidad());
+yield cats;
+if(!gesOculto('lugares'))cats=cats.concat(gesCategoriasHomogeneidad());
 return cats;
 }
 /* --- Acciones del Gestor --- */
@@ -3620,10 +3796,22 @@ async function gesGuardarYRefrescar(antes,tipoRegistro,textoOk){
 bIdx(D);
 actualizarProgresoAccion('Guardando los cambios en este dispositivo...');
 await cederPantalla();
-await sAll(D);
+var idsTocados=gesIdsTocados(D);
+if(GES_DIARIO&&(idsTocados===null||idsTocados.length)){GES_DIARIO=null;try{guardarValorCFG('gesDiario',null);}catch(eD){}}
+if(idsTocados===null)await sAll(D);
+else if(idsTocados.length)await sPersonas(idsTocados);
 rStats();
 if(textoOk)toast(textoOk);
-try{actualizarProgresoAccion('Registrando el cambio...');await registrarCambiosDesdeSnapshots(antes,D,tipoRegistro);}catch(errReg){}
+try{if(antes){
+/* B1b: si solo cambiaron algunas fichas (sin crear ni borrar), el registro compara solo esas: las demás no
+   generan ningún registro, así que el resultado es idéntico y se evita comparar las 130.000. */
+var antesReg=antes,despuesReg=D,saltar=false;
+if(idsTocados!==null){
+if(!idsTocados.length)saltar=true;
+else{var setT={};antesReg={};idsTocados.forEach(function(id){setT[String(id)]=1;if(antes[id]!==undefined)antesReg[id]=antes[id];});despuesReg=D.filter(function(p){return setT[String(p.ID)]===1;});}
+}
+if(!saltar){actualizarProgresoAccion('Registrando el cambio...');await registrarCambiosDesdeSnapshots(antesReg,despuesReg,tipoRegistro);}
+}}catch(errReg){}
 actualizarProgresoAccion('Actualizando el Gestor de datos...');
 await cederPantalla();
 rGesLigero();
@@ -3655,7 +3843,7 @@ if(typeof it.aplicar!=='function')return;
 mostrarProgresoAccion('Aplicando la corrección...');
 try{
 await cederPantalla();
-var antes=mapaPersonas(D);
+var antes=gesAntesSiHaceFalta(D);
 if(!it.aplicar())return;
 await gesGuardarYRefrescar(antes,'vincular','Corrección aplicada');
 }catch(err){toast('No se pudo guardar: '+err.message,true);}
@@ -3687,7 +3875,7 @@ if(!(await confirmarApp('Se desvincularán automáticamente los '+conSolucionInt
 mostrarProgresoAccion('Desvinculando los IDs inexistentes...');
 try{
 await cederPantalla();
-var antesInt=mapaPersonas(D);
+var antesInt=gesAntesSiHaceFalta(D);
 var aplicadasInt=0;
 conSolucionInt.forEach(function(it){if(it.aplicar())aplicadasInt++;});
 if(aplicadasInt){
@@ -3723,7 +3911,7 @@ if(!(await confirmarApp(msgConfirma)))return;
 mostrarProgresoAccion('Aplicando las correcciones (0 de '+lote.length+')...',0);
 try{
 await cederPantalla();
-var antes=mapaPersonas(D);
+var antes=gesAntesSiHaceFalta(D);
 var aplicadas=0;
 for(var iLote=0;iLote<lote.length;iLote++){
 if(lote[iLote].aplicar())aplicadas++;
@@ -3755,7 +3943,7 @@ if(!(await confirmarApp('Se fusionarán las dos fichas en una sola.\nSe conserva
 mostrarProgresoAccion('Fusionando las dos fichas...');
 try{
 await cederPantalla();
-var antesFusion=mapaPersonas(D);
+var antesFusion=gesAntesSiHaceFalta(D);
 if(!(await fusionarPersonas(idMantener,idEliminar)))return;
 actualizarProgresoAccion('Guardando los cambios en este dispositivo...');
 await cederPantalla();
@@ -3763,7 +3951,7 @@ await sAll(D);
 rStats();
 if(cid===idEliminar)cid=idMantener;
 toast('Fichas fusionadas correctamente');
-try{actualizarProgresoAccion('Registrando el cambio...');await registrarCambiosDesdeSnapshots(antesFusion,D,'fusionar');}catch(errReg){}
+try{if(antesFusion){actualizarProgresoAccion('Registrando el cambio...');await registrarCambiosDesdeSnapshots(antesFusion,D,'fusionar');}}catch(errReg){}
 actualizarProgresoAccion('Actualizando el Gestor de datos...');
 await cederPantalla();
 rGesLigero();
@@ -3785,7 +3973,7 @@ if(!(await confirmarApp('Se van a fusionar '+plan.length+' par(es) de fichas:\n'
 mostrarProgresoAccion('Fusionando las fichas duplicadas...');
 try{
 await cederPantalla();
-var antes=mapaPersonas(D);
+var antes=gesAntesSiHaceFalta(D);
 var n=0,elim={};
 for(var i=0;i<plan.length;i++){
 var st=plan[i];
@@ -3805,11 +3993,11 @@ if(!(await exigirIdentidadGoogle()))return;
 var items=cat.items.filter(function(it){return it.tipo==='dup'&&it.seguro;});
 if(!items.length)return;
 var LOTE=100,lote=items.slice(0,LOTE),restantes=items.length-lote.length;
-if(!(await confirmarApp('Se fusionarán automáticamente '+(restantes?lote.length+' de '+items.length:lote.length)+' pareja(s) de duplicados SEGUROS (sin incompatibilidades), junto con sus padres si también están duplicados. En cada pareja se conserva la ficha con más hijos y datos.'+(restantes?' Se hace en lotes de '+LOTE+': pulsa el botón de nuevo para seguir.':'')+'\nEsta acción no se puede deshacer. Si quieres, descarga antes una copia con Herramientas → Guardar copia.')))return;
+if(!(GES_LOTE_AUTO||await confirmarApp('Se fusionarán automáticamente '+(restantes?lote.length+' de '+items.length:lote.length)+' pareja(s) de duplicados SEGUROS (sin incompatibilidades), junto con sus padres si también están duplicados. En cada pareja se conserva la ficha con más hijos y datos.'+(restantes?' Se hace en lotes de '+LOTE+': pulsa el botón de nuevo para seguir.':'')+'\nEsta acción no se puede deshacer. Si quieres, descarga antes una copia con Herramientas → Guardar copia.')))return;
 mostrarProgresoAccion('Fusionando duplicados seguros (0 de '+lote.length+')...',0);
 try{
 await cederPantalla();
-var antes=mapaPersonas(D);
+var antes=gesAntesSiHaceFalta(D);
 var n=0,elim={};
 for(var i=0;i<lote.length;i++){
 var it=lote[i];
@@ -4026,7 +4214,7 @@ if(!(await confirmarApp(msg,{titulo:'Fusionar la rama',textoAceptar:'Fusionar'})
 mostrarProgresoAccion('Fusionando la rama ('+plan.length+' parejas)...',0);
 try{
 await cederPantalla();
-var antes=mapaPersonas(D);
+var antes=gesAntesSiHaceFalta(D);
 var n=0,elim={};
 for(var i=0;i<plan.length;i++){
 var st=plan[i];
@@ -4201,7 +4389,7 @@ if(!(await confirmarApp(msg,{titulo:'Aplicar selección',textoAceptar:'Aplicar'}
 mostrarProgresoAccion('Aplicando la selección (0 de '+fusiones.length+')...',0);
 try{
 await cederPantalla();
-var antes=mapaPersonas(D);
+var antes=gesAntesSiHaceFalta(D);
 var n=0,omitidas=0,elim={},keepers={};
 for(var i=0;i<fusiones.length;i++){
 var f=fusiones[i];
@@ -4739,7 +4927,7 @@ var preview=resumen.slice(0,12).map(function(r){
 return '  · '+r.g.variantes.map(function(v){return '"'+v.txt+'"';}).join(' / ')+'  →  "'+r.forma+'" ('+r.n+' ficha'+(r.n===1?'':'s')+')';
 }).join('\n');
 var extra=resumen.length>12?('\n  … y '+(resumen.length-12)+' grupo(s) más'):'';
-if(!(await confirmarApp('Se unificarán '+resumen.length+' grupo(s) de lugares, modificando '+idsLista.length+' ficha(s) en total:\n\n'+preview+extra,{titulo:'Aplicar unificación de lugares',textoAceptar:'Aplicar'})))return;
+if(!(GES_LOTE_AUTO||await confirmarApp('Se unificarán '+resumen.length+' grupo(s) de lugares, modificando '+idsLista.length+' ficha(s) en total:\n\n'+preview+extra,{titulo:'Aplicar unificación de lugares',textoAceptar:'Aplicar'})))return;
 mostrarProgresoAccion('Unificando lugares en '+idsLista.length+' ficha(s)...');
 try{
 await cederPantalla();
@@ -4749,6 +4937,7 @@ bIdx(D);
 actualizarProgresoAccion('Guardando los cambios en este dispositivo...');
 await cederPantalla();
 await sPersonas(idsLista);
+await gesDiarioGuardar('lugares',antes,idsLista);
 rStats();
 toast('Lugares unificados: '+resumen.length+' grupo(s), '+idsLista.length+' ficha(s) actualizada(s)');
 try{
@@ -4932,7 +5121,7 @@ var preview=resumen.slice(0,12).map(function(r){
 return '  · '+r.g.variantes.map(function(v){return '"'+v.txt+'"';}).join(' / ')+'  →  "'+r.forma+'" ('+r.n+' ficha'+(r.n===1?'':'s')+')';
 }).join('\n');
 var extra=resumen.length>12?('\n  … y '+(resumen.length-12)+' grupo(s) más'):'';
-if(!(await confirmarApp('Se unificarán '+resumen.length+' grupo(s) de apellidos, modificando '+idsLista.length+' ficha(s) en total:\n\n'+preview+extra,{titulo:'Aplicar unificación de apellidos',textoAceptar:'Aplicar'})))return;
+if(!(GES_LOTE_AUTO||await confirmarApp('Se unificarán '+resumen.length+' grupo(s) de apellidos, modificando '+idsLista.length+' ficha(s) en total:\n\n'+preview+extra,{titulo:'Aplicar unificación de apellidos',textoAceptar:'Aplicar'})))return;
 mostrarProgresoAccion('Unificando apellidos en '+idsLista.length+' ficha(s)...');
 try{
 await cederPantalla();
@@ -4942,6 +5131,7 @@ bIdx(D);
 actualizarProgresoAccion('Guardando los cambios en este dispositivo...');
 await cederPantalla();
 await sPersonas(idsLista);
+await gesDiarioGuardar('apellidos',antes,idsLista);
 rStats();
 toast('Apellidos unificados: '+resumen.length+' grupo(s), '+idsLista.length+' ficha(s) actualizada(s)');
 try{
@@ -5126,6 +5316,8 @@ function apcTokens(s){return apcLimpia(s).split(' ').filter(Boolean);}
 function apcClaveIgn(p){return String(p.ID)+'|'+normTxt(p.APELLIDO1)+'|'+normTxt(p.APELLIDO2);}
 async function gesCargarIgnoradosApc(){
 try{var v=await leerValorCFG('apcIgnorados');if(v&&typeof v==='object')APC_IGNORADOS=v;}catch(e){}
+try{var vd=await leerValorCFG('gesDiario');GES_DIARIO=(vd&&vd.antes&&vd.firmas)?vd:null;}catch(e){}
+try{var vo=await leerValorCFG('gesCatOcultas');if(vo&&typeof vo==='object')GES_OCULTAS=vo;}catch(e){}
 }
 /* Si el primer apellido termina en partícula suelta devuelve {base, part}; si no, null. */
 function apcParticulaFinal(a1){
@@ -5465,7 +5657,7 @@ if(am)return -am;
 return b.items.length-a.items.length;
 });
 if(res){
-if(!cats.length){res.innerHTML='';}
+if(!cats.length){res.innerHTML=gesCartaHtml();}
 else{
 var total=0;cats.forEach(function(c){total+=c.items.length;});
 res.innerHTML=
@@ -5473,20 +5665,24 @@ res.innerHTML=
 '<span class="ges-pill"><i class="fa-solid fa-list"></i> '+total+' elemento'+(total===1?'':'s')+' pendiente'+(total===1?'':'s')+'</span>'+
 '<span class="ges-pill">Actualizado '+new Date().toLocaleTimeString('es-ES')+'</span>'+
 (GES_ANIOS_SNAPSHOT_FECHA&&esAdministrador()?'<span class="ges-pill" title="Fecha del último \'Recalcular año calculado (ANOCALC)\' en Herramientas"><i class="fa-solid fa-calculator"></i> Años calculados el '+esc(new Date(GES_ANIOS_SNAPSHOT_FECHA).toLocaleString('es-ES'))+'</span>':'')+
-'<button class="ef-btn ghost" style="padding:4px 12px;font-size:11px" onclick="rGes(true)"><i class="fa-solid fa-rotate"></i> Recargar de Drive</button>';
+'<button class="ef-btn ghost" style="padding:4px 12px;font-size:11px" onclick="rGes(true)"><i class="fa-solid fa-rotate"></i> Recargar de Drive</button>'+gesCartaHtml();
 }
 }
 /* Aviso NO bloqueante: si falló la descarga del snapshot de años calculados, se avisa aquí
 arriba, pero las categorías que no dependen de él (duplicados, lugares, completitud, huecos
 de ID) se siguen mostrando debajo con normalidad. */
 var avisoSnapshot=GES_SNAPSHOT_ERROR?('<div class="ges-ok" style="border-color:#C4653A;margin-bottom:10px"><i class="fa-solid fa-triangle-exclamation" style="font-size:20px;color:#C4653A"></i><div><b>No se pudo cargar el archivo de años calculados desde Drive.</b><br>'+esc(GES_SNAPSHOT_ERROR)+'<br>Las comprobaciones que dependen del año calculado (inconsistencias de edad, personas sin año estimable, mayores de 100 años) están pausadas hasta reconectar; el resto de comprobaciones de abajo (duplicados, lugares, completitud, huecos de ID) siguen funcionando con normalidad.<br><button class="ef-btn ghost" style="margin-top:10px;padding:4px 12px;font-size:11px" onclick="rGes(true)"><i class="fa-solid fa-rotate"></i> Reintentar</button></div></div>'):'';
+if(!cats.length&&GES_CALCULANDO){
+cont.innerHTML=avisoSnapshot+'<div class="ges-ok"><i class="fa-solid fa-spinner fa-spin" style="font-size:22px"></i><div>Calculando las categorías…</div></div>';
+return;
+}
 if(!cats.length){
 /* §3: si todas las categorias estan a 0, un unico mensaje de exito (salvo que haya un aviso de Drive que mostrar) */
 cont.innerHTML=avisoSnapshot+'<div class="ges-ok"><i class="fa-solid fa-circle-check" style="font-size:22px"></i><div>'+(esAdministrador()?'Todo limpio: no queda ningún problema pendiente en el árbol.':((GES_PERMISOS_COLAB&&GES_PERMISOS_COLAB.length)?'Todo limpio: no queda nada pendiente en los apartados habilitados para ti.':'El Archivero todavía no ha habilitado ningún apartado del Gestor para tu perfil.'))+'</div></div>';
 return;
 }
 var titulosGrupo={integridad:'Integridad de los datos',borrado:'Borrado de fichas',apellidos:'Discrepancias en nombre y apellidos',inconsistencias:'Inconsistencias',duplicados:'Posibles duplicados',completitud:'Completitud',lugares:'Lugares',otros:'Otros'};
-var h=avisoSnapshot,grupoAnterior=null;
+var h=avisoSnapshot+(GES_CALCULANDO?'<div class="ges-ok" style="margin-bottom:10px"><i class="fa-solid fa-spinner fa-spin" style="font-size:18px"></i><div>Calculando el resto de categorías… Las acciones se activan al terminar.</div></div>':''),grupoAnterior=null;
 cats.forEach(function(c){
 if(c.grupo!==grupoAnterior){
 h+='<div class="herr-section" style="margin:18px 4px 4px">'+(titulosGrupo[c.grupo]||c.grupo)+'</div>';
@@ -5525,12 +5721,14 @@ async function rGesInterno(forzar){
 var cont=document.getElementById('gesPanel'),res=document.getElementById('gesResumen');
 if(res)res.innerHTML='';
 if(cont)cont.innerHTML='';
-await gesCargarPermisosColab();
-await gesCargarIgnoradosApc();
-await gesCargarIgnoradosFf();
+/* Pista A: el Archivero siempre necesita el snapshot de años; se descarga a la vez que los permisos y los ignorados
+   (antes iban uno tras otro). El resultado se usa más abajo con el mismo manejo de errores de siempre. */
+var pSnapAdm=null;
+if(esAdministrador()){try{pSnapAdm=cargarAniosCalculadosDrive(forzar);pSnapAdm.catch(function(){});}catch(eSn){pSnapAdm=null;}}
+await Promise.all([gesCargarPermisosColab(),gesCargarIgnoradosApc(),gesCargarIgnoradosFf()]);
 if(esAdministrador()||(GES_PERMISOS_COLAB||[]).some(function(i){return GES_PERMISOS_DEFECTO.indexOf(i)<0;})){
 try{
-var snap=await cargarAniosCalculadosDrive(forzar);
+var snap=await (pSnapAdm||cargarAniosCalculadosDrive(forzar));
 GES_ANIOS_SNAPSHOT=snap.anios;
 GES_ANIOS_SNAPSHOT_FECHA=snap.fecha;
 GES_SNAPSHOT_ERROR=null;
@@ -5545,9 +5743,10 @@ GES_SNAPSHOT_ERROR=null;
 }
 actualizarProgresoAccion('Analizando el árbol (inconsistencias, duplicados, lugares...)');
 await cederPantalla();
-GES_CACHE=construirCategoriasMantenimiento();
+if(esAdministrador()){await gesConstruirProgresivo();}
+else{GES_CACHE=construirCategoriasMantenimiento();
 gesRender();
-gesTrasRender();
+gesTrasRender();}
 }
 /* Refresco ligero: se usa tras aplicar una correccion puntual ("Solucionar" en una linea,
 fusionar un duplicado, unificar un lugar, marcar fallecidos...), en vez de rGes(). rGes() siempre
@@ -5559,6 +5758,8 @@ basta con recalcular las categorias con los datos ya actualizados y volver a pin
 el panel vacio, conservando ademas la posicion de scroll para poder seguir pulsando "Solucionar"
 linea a linea sin que la vista se mueva. */
 function rGesLigero(){
+if(GES_LOTE_AUTO)return;
+GES_TOKEN_CALC++;GES_CALCULANDO=false;
 var scrollAntes=gesScrollY();
 GES_CACHE=construirCategoriasMantenimiento();
 gesRender();
