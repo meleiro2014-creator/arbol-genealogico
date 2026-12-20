@@ -12788,6 +12788,27 @@ init();
 });
 }
 function init(){rStats(); doSrch(document.getElementById('si').value); if(busquedaRapidaEstaAbierta())doSrchRapida(document.getElementById('quickSearchInput').value); if(cid) rTree(cid); comprobarInsignaNovedades(); aplicarPantallaBusqueda();}
+/* Estas dos funciones tienen que estar a nivel global: las usan selP, rTree, svInternal, doSrch… y nucleo.js (fichasCompletasListas).
+   Estaban dentro del manejador de DOMContentLoaded y quedaban locales: al pulsar una persona saltaba «esperarFichasCompletas is not defined». */
+/* 2026.12.19.13 · Fase 4: el Libro arranca con el índice ligero. Hasta que las fichas completas llegan (segundo plano, unos segundos),
+   las pantallas que leen campos que el índice no lleva (lugares, etiquetas, fechas, ficha, árbol…) esperan a que estén. */
+/* Sin «id»: espera a TODAS las fichas. Con «id»: solo a las de su entorno (progenitores, cónyuges e hijos, hasta 6 pasos). */
+function esperarFichasCompletas(fn,id){
+if(typeof fichasPendientes!=='function'||!fichasPendientes())return false;
+var lista=null;
+if(id!==undefined&&id!==null&&id!==''){
+lista=fichasVecindad(id,6,1500);
+if(!fichasHayLigeras(lista))return false;
+}
+var t=null,t2=null;try{t=setTimeout(function(){toast('Preparando las fichas completas…');},400);t2=setTimeout(function(){toast('Las fichas tardan en llegar. Si no avanza, recarga la página.',true);},6000);}catch(e){}
+(lista?fichasAsegurar(lista):fichasAsegurar()).then(function(){if(t)clearTimeout(t);if(t2)clearTimeout(t2);try{fn();}catch(eF){console.error('Abrir ficha:',eF);toast('No se pudo abrir la ficha: '+((eF&&eF.message)||eF),true);}},function(e){if(t)clearTimeout(t);if(t2)clearTimeout(t2);console.error('Fichas completas:',e);toast('No se han podido preparar las fichas: '+((e&&e.message)||e)+'. Recarga la página.',true);});
+return true;
+}
+/* Lo llama nucleo.js cuando ya no queda ninguna ficha ligera: rehace lo que el arranque calculó con datos incompletos. */
+function fichasCompletasListas(){
+try{actualizarDatalistEtiquetas();}catch(e){console.warn(e);}
+try{if(typeof pantallaBusquedaActiva!=='undefined'&&pantallaBusquedaActiva==='eventos')renderEventosFamiliares();}catch(e){console.warn(e);}
+}
 document.addEventListener('DOMContentLoaded',function(){
 /* Pinta de inmediato, con lo que quedó en caché local de la sesión anterior,
    una cara y un nombre en el carrusel: así se ve algo desde el primer
@@ -12825,25 +12846,6 @@ restaurarUsuariosCacheLocal();
    quién eres ni tu perfil. pagehide es más fiable que beforeunload en
    móviles (se dispara también al minimizar/cerrar la app). */
 ['pagehide','beforeunload'].forEach(function(ev){window.addEventListener(ev,function(){guardarTraspasoDrive();borrarSoloTokenDrive();});});
-/* 2026.12.19.13 · Fase 4: el Libro arranca con el índice ligero. Hasta que las fichas completas llegan (segundo plano, unos segundos),
-   las pantallas que leen campos que el índice no lleva (lugares, etiquetas, fechas, ficha, árbol…) esperan a que estén. */
-/* Sin «id»: espera a TODAS las fichas. Con «id»: solo a las de su entorno (progenitores, cónyuges e hijos, hasta 6 pasos). */
-function esperarFichasCompletas(fn,id){
-if(typeof fichasPendientes!=='function'||!fichasPendientes())return false;
-var lista=null;
-if(id!==undefined&&id!==null&&id!==''){
-lista=fichasVecindad(id,6,1500);
-if(!fichasHayLigeras(lista))return false;
-}
-var t=null,t2=null;try{t=setTimeout(function(){toast('Preparando las fichas completas…');},400);t2=setTimeout(function(){toast('Las fichas tardan en llegar. Si no avanza, recarga la página.',true);},6000);}catch(e){}
-(lista?fichasAsegurar(lista):fichasAsegurar()).then(function(){if(t)clearTimeout(t);if(t2)clearTimeout(t2);try{fn();}catch(eF){console.error('Abrir ficha:',eF);toast('No se pudo abrir la ficha: '+((eF&&eF.message)||eF),true);}},function(e){if(t)clearTimeout(t);if(t2)clearTimeout(t2);console.error('Fichas completas:',e);toast('No se han podido preparar las fichas: '+((e&&e.message)||e)+'. Recarga la página.',true);});
-return true;
-}
-/* Lo llama nucleo.js cuando ya no queda ninguna ficha ligera: rehace lo que el arranque calculó con datos incompletos. */
-function fichasCompletasListas(){
-try{actualizarDatalistEtiquetas();}catch(e){console.warn(e);}
-try{if(typeof pantallaBusquedaActiva!=='undefined'&&pantallaBusquedaActiva==='eventos')renderEventosFamiliares();}catch(e){console.warn(e);}
-}
 /* 2026.12.19.12: las lecturas de configuración (medias de ANOCALC y copia local de años) no dependen de las fichas: se lanzan junto a lAll, no después. */
 function precargarCFGArranque(){
 try{window.__preCFG={medias:cargarMediasManualesANOCALC(),local:(typeof anocalcLeerLocal==='function'?anocalcLeerLocal():null)};}catch(e){window.__preCFG=null;}
