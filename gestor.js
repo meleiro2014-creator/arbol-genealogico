@@ -4,7 +4,7 @@
    Necesita cambios.js (barra de progreso, cuadro de confirmación, registro de cambios): index_control.html carga los dos.
    Lo que en el Libro abre otras pantallas (ficha, panel dividido, búsqueda, estadísticas) lo define index_control.html
    con su propia versión. Se carga solo al abrir el mosaico. Script clásico, no módulo. */
-var GESTOR_VERSION='2026.12.20.9';
+var GESTOR_VERSION='2026.12.20.10';
 /* El registro de cambios solo se genera para Cronistas: registrarCambiosDesdeSnapshots sale en su primera línea si eres Archivero.
    Por eso, al Archivero ya no se le copia el árbol entero («antes») en cada acción (≈1,3 s y ≈210 MB con 130.000 fichas): devuelve null
    y quien llama solo registra si hay «antes». NO usar en «separar ficha» (gesFusFalsoSeparar…), que usa la copia para deshacer. */
@@ -18,7 +18,7 @@ function gesOculto(b){return esAdministrador()&&GES_OCULTAS[b]===1;}
 function gesCartaHtml(){
 if(!esAdministrador())return'';
 var n=0;GES_BLOQUES_OCULTABLES.forEach(function(b){if(GES_OCULTAS[b[0]]===1)n++;});
-var h='<button class="ef-btn ghost" style="padding:4px 12px;font-size:11px" onclick="gesCartaAbrir()"><i class="fa-solid fa-sliders"></i> Categorías a la carta'+(n?' ('+n+' oculta'+(n===1?'':'s')+')':'')+'</button><button class="ef-btn ghost" style="padding:4px 12px;font-size:11px" onclick="gesMantenimientoSeguro()"><i class="fa-solid fa-broom"></i> Mantenimiento seguro</button>'+(GES_DIARIO?'<button class="ef-btn ghost" style="padding:4px 12px;font-size:11px" onclick="gesDiarioDeshacer()"><i class="fa-solid fa-rotate-left"></i> Deshacer último lote ('+esc(GES_DIARIO.tipo)+', '+GES_DIARIO.antes.length+')</button>':'');
+var h='<button class="ef-btn ghost" style="padding:4px 12px;font-size:11px" onclick="gesCartaAbrir()"><i class="fa-solid fa-sliders"></i> Categorías a la carta'+(n?' ('+n+' oculta'+(n===1?'':'s')+')':'')+'</button><button class="ef-btn ghost" style="padding:4px 12px;font-size:11px" onclick="gesMantenimientoSeguro()"><i class="fa-solid fa-broom"></i> Mantenimiento seguro</button>'+'<label style="font-size:11px;display:inline-flex;align-items:center;gap:4px"><input type="checkbox" '+(GES_DIFERIR?'checked ':'')+'onchange="gesDiferirCambiar(this.checked)"> Guardar al final</label>'+(GES_PEND.n>0?'<button class="ef-btn" style="padding:4px 12px;font-size:11px" onclick="gesPendGuardar()"><i class="fa-solid fa-floppy-disk"></i> Guardar '+GES_PEND.n+' cambio'+(GES_PEND.n===1?'':'s')+' pendiente'+(GES_PEND.n===1?'':'s')+'</button>':'')+(GES_DIARIO?'<button class="ef-btn ghost" style="padding:4px 12px;font-size:11px" onclick="gesDiarioDeshacer()"><i class="fa-solid fa-rotate-left"></i> Deshacer último lote ('+esc(GES_DIARIO.tipo)+', '+GES_DIARIO.antes.length+')</button>':'');
 if(GES_UI.cartaAbierta){
 h+='<div style="flex-basis:100%;margin-top:6px;padding:8px 10px;border:1px solid var(--border,#ccc);border-radius:8px;font-size:12px"><b>Muestra y calcula solo lo que usas.</b> Lo desmarcado no se calcula (el Gestor va más rápido). Integridad y Borrado siempre se muestran.';
 GES_BLOQUES_OCULTABLES.forEach(function(b){h+='<label style="display:block;margin-top:4px"><input type="checkbox" '+(GES_OCULTAS[b[0]]===1?'':'checked ')+'onchange="gesCartaCambiar(\''+b[0]+'\',this.checked)"> '+b[1]+'</label>';});
@@ -79,6 +79,7 @@ var ape=gesDetectarApellidos().filter(function(g){return g.nivel==='A';});
 if(ape.length){await gesApeAplicarCore(ape.map(function(g){return{g:g,forma:g.recomendada};}));resumen.push(ape.length+' grupos de apellidos');}
 }catch(err){toast('El mantenimiento se interrumpió: '+err.message,true);}
 finally{GES_LOTE_AUTO=false;}
+if(GES_PEND.n>0)await gesPendGuardar();
 mostrarProgresoAccion('Actualizando el Gestor de datos...');
 try{await cederPantalla();rGesLigero();}finally{ocultarProgresoAccion();}
 toast('Mantenimiento seguro terminado'+(resumen.length?': '+resumen.join(', '):''));
@@ -119,6 +120,34 @@ rGesLigero();
 }catch(err){toast('No se pudo deshacer: '+err.message,true);}
 finally{ocultarProgresoAccion();}
 }
+/* Modo «Guardar al final» (solo Archivero): cada acción se aplica en pantalla y en memoria al instante, pero
+   NO se guarda ni se registra hasta pulsar «Guardar N cambios». Un solo guardado para todo el lote.
+   Si cierras la pestaña con cambios pendientes, el navegador avisa; lo no guardado se pierde. */
+var GES_DIFERIR=true;
+var GES_PEND={n:0,firmas:null,antes:null,tipo:'editar'};
+function gesDiferirActivo(){return esAdministrador()&&GES_DIFERIR===true&&!GES_LOTE_AUTO;}
+window.addEventListener('beforeunload',function(e){if(GES_PEND.n>0){e.preventDefault();e.returnValue='';}});
+async function gesDiferirCambiar(activo){
+GES_DIFERIR=!!activo;
+try{await guardarValorCFG('gesDiferir',GES_DIFERIR?1:0);}catch(e){}
+if(!GES_DIFERIR&&GES_PEND.n>0){await gesPendGuardar();return;}
+gesRender();
+}
+async function gesPendGuardar(){
+if(GES_PEND.n<=0)return;
+mostrarProgresoAccion('Guardando '+GES_PEND.n+' cambio(s) pendiente(s)...');
+try{
+await cederPantalla();
+GES_FIRMAS=GES_PEND.firmas;
+var antes=GES_PEND.antes,tipo=GES_PEND.tipo,n=GES_PEND.n;
+await gesPersistirYRegistrar(antes,tipo,null);
+GES_PEND={n:0,firmas:null,antes:null,tipo:'editar'};
+toast(n+' cambio(s) guardado(s)');
+await cederPantalla();
+rGesLigero();
+}catch(err){toast('No se pudo guardar: '+err.message+'. Los cambios siguen pendientes.',true);}
+finally{ocultarProgresoAccion();}
+}
 var GES_FIRMAS=null;
 function gesFirmaFicha(p){
 var h1=0,h2=-2128831035,k,v,s,i,n,c;
@@ -152,7 +181,9 @@ if(a!==gesFirmaFicha(p))ids.push(p.ID);
 }catch(e){return null;}
 return ids;
 }
-function gesAntesSiHaceFalta(arr){gesFirmasTomar(arr);return esAdministrador()?null:mapaPersonas(arr);}
+function gesAntesSiHaceFalta(arr){
+if(gesDiferirActivo()&&GES_PEND.n>0){GES_FIRMAS=null;return GES_PEND.antes||null;}
+gesFirmasTomar(arr);return esAdministrador()?null:mapaPersonas(arr);}
 /* Gestor de datos: el Archivero ve todas sus categorias; el Cronista solo las dos de
    escritura no homogenea (apellidos y lugares) y, en solo lectura, cónyuges con nombres parecidos; el amigo (o quien no haya conectado) no accede. */
 function puedeUsarGestorDatos(){return esAdministrador()||esColaborador();}
@@ -3792,10 +3823,7 @@ return cat;
 }
 /* Cola común de las acciones del Gestor: reindexa, guarda, registra y repinta el panel, con la
 barra de progreso (mostrarProgresoAccion) ya visible desde quien la llama. */
-async function gesGuardarYRefrescar(antes,tipoRegistro,textoOk){
-bIdx(D);
-actualizarProgresoAccion('Guardando los cambios en este dispositivo...');
-await cederPantalla();
+async function gesPersistirYRegistrar(antes,tipoRegistro,textoOk){
 var idsTocados=gesIdsTocados(D);
 if(GES_DIARIO&&(idsTocados===null||idsTocados.length)){GES_DIARIO=null;try{guardarValorCFG('gesDiario',null);}catch(eD){}}
 if(idsTocados===null)await sAll(D);
@@ -3803,8 +3831,7 @@ else if(idsTocados.length)await sPersonas(idsTocados);
 rStats();
 if(textoOk)toast(textoOk);
 try{if(antes){
-/* B1b: si solo cambiaron algunas fichas (sin crear ni borrar), el registro compara solo esas: las demás no
-   generan ningún registro, así que el resultado es idéntico y se evita comparar las 130.000. */
+/* B1b: si solo cambiaron algunas fichas (sin crear ni borrar), el registro compara solo esas. */
 var antesReg=antes,despuesReg=D,saltar=false;
 if(idsTocados!==null){
 if(!idsTocados.length)saltar=true;
@@ -3812,6 +3839,24 @@ else{var setT={};antesReg={};idsTocados.forEach(function(id){setT[String(id)]=1;
 }
 if(!saltar){actualizarProgresoAccion('Registrando el cambio...');await registrarCambiosDesdeSnapshots(antesReg,despuesReg,tipoRegistro);}
 }}catch(errReg){}
+}
+async function gesGuardarYRefrescar(antes,tipoRegistro,textoOk){
+bIdx(D);
+if(gesDiferirActivo()){
+/* Modo «Guardar al final»: se acumula; no se guarda ni se registra todavía. */
+if(GES_PEND.n===0){GES_PEND.firmas=GES_FIRMAS||null;GES_PEND.antes=antes||null;}
+GES_FIRMAS=null;
+GES_PEND.n++;GES_PEND.tipo=tipoRegistro;
+rStats();
+if(textoOk)toast(textoOk+' (pendiente de guardar)');
+actualizarProgresoAccion('Actualizando el Gestor de datos...');
+await cederPantalla();
+rGesLigero();
+return;
+}
+actualizarProgresoAccion('Guardando los cambios en este dispositivo...');
+await cederPantalla();
+await gesPersistirYRegistrar(antes,tipoRegistro,textoOk);
 actualizarProgresoAccion('Actualizando el Gestor de datos...');
 await cederPantalla();
 rGesLigero();
@@ -3945,16 +3990,8 @@ try{
 await cederPantalla();
 var antesFusion=gesAntesSiHaceFalta(D);
 if(!(await fusionarPersonas(idMantener,idEliminar)))return;
-actualizarProgresoAccion('Guardando los cambios en este dispositivo...');
-await cederPantalla();
-await sAll(D);
-rStats();
 if(cid===idEliminar)cid=idMantener;
-toast('Fichas fusionadas correctamente');
-try{if(antesFusion){actualizarProgresoAccion('Registrando el cambio...');await registrarCambiosDesdeSnapshots(antesFusion,D,'fusionar');}}catch(errReg){}
-actualizarProgresoAccion('Actualizando el Gestor de datos...');
-await cederPantalla();
-rGesLigero();
+await gesGuardarYRefrescar(antesFusion,'fusionar','Fichas fusionadas correctamente');
 }catch(err){toast('No se pudo guardar la fusión: '+err.message,true);}
 finally{ocultarProgresoAccion();}
 }
@@ -5316,6 +5353,7 @@ function apcTokens(s){return apcLimpia(s).split(' ').filter(Boolean);}
 function apcClaveIgn(p){return String(p.ID)+'|'+normTxt(p.APELLIDO1)+'|'+normTxt(p.APELLIDO2);}
 async function gesCargarIgnoradosApc(){
 try{var v=await leerValorCFG('apcIgnorados');if(v&&typeof v==='object')APC_IGNORADOS=v;}catch(e){}
+try{var vdf=await leerValorCFG('gesDiferir');if(vdf===0||vdf===false)GES_DIFERIR=false;}catch(e){}
 try{var vd=await leerValorCFG('gesDiario');GES_DIARIO=(vd&&vd.antes&&vd.firmas)?vd:null;}catch(e){}
 try{var vo=await leerValorCFG('gesCatOcultas');if(vo&&typeof vo==='object')GES_OCULTAS=vo;}catch(e){}
 }
