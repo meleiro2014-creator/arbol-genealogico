@@ -11817,31 +11817,6 @@ for(var jFoto=0;jFoto<D.length;jFoto++){
 if(D[jFoto]&&D[jFoto].FOTO){fotosReserva[D[jFoto].ID]=D[jFoto].FOTO;fotosReservaFecha[D[jFoto].ID]=D[jFoto].FOTO_FECHA||'';}
 }
 var resultadoFusion=fusionarFotosEnDatos(personas,fotosMap,fotosReserva,fotosReservaFecha);
-/* ===== Plan 2 · D2: aviso antes de restaurar =====
-   Compara lo guardado en este dispositivo con la copia que se va a traer. Si hay fichas que solo existen aquí, o
-   fichas con fecha de edición local posterior, se avisa con las cifras y se ofrece guardar antes un archivo con ellas.
-   Nada se pierde sin avisar: tras este aviso sigue la confirmación de siempre, donde se puede cancelar. */
-try{
-if(D&&D.length){
-mostrarProgresoDrive('Comparando la copia oficial con lo que tienes en este dispositivo...',contenedorId);
-await new Promise(function(ok){setTimeout(ok,30);});
-await textosAsegurar();
-var cmpD2=compararLocalConOficial(personas,D);
-ocultarProgresoDrive(contenedorId);
-if(cmpD2.soloLocal.length||cmpD2.masRecientesLocal.length){
-var nomD2=cmpD2.soloLocal.slice(0,6).map(function(p){return (fn(p).trim()||'sin nombre')+' ('+p.ID+')';}).join(', ');
-var msgD2='La copia oficial no contiene todo lo que tienes en este dispositivo:\n\n';
-if(cmpD2.soloLocal.length)msgD2+='• '+cmpD2.soloLocal.length.toLocaleString('es-ES')+' ficha(s) solo existen aquí y desaparecerán al restaurar'+(nomD2?' (por ejemplo: '+nomD2+(cmpD2.soloLocal.length>6?'…':'')+')':'')+'.\n';
-if(cmpD2.masRecientesLocal.length)msgD2+='• '+cmpD2.masRecientesLocal.length.toLocaleString('es-ES')+' ficha(s) difieren de la oficial y su fecha de edición aquí es posterior: pueden ser cambios tuyos todavía sin publicar.\n';
-if(cmpD2.soloOficial)msgD2+='• La copia oficial trae '+cmpD2.soloOficial.toLocaleString('es-ES')+' ficha(s) que no tienes aquí.\n';
-msgD2+='\n¿Quieres guardar antes un archivo con las fichas de este dispositivo que se perderían o se pisarían? Después podrás decidir si continúas con la restauración.';
-if(await confirmarApp(msgD2,{titulo:'Esta copia oficial va por detrás de lo que tienes aquí',textoAceptar:'Guardar archivo con esas fichas',textoCancelar:'Seguir sin guardar'})){
-var nGuardadas=descargarFichasLocalesSinPublicar(cmpD2);
-toast('Archivo descargado con '+nGuardadas.toLocaleString('es-ES')+' ficha(s) de este dispositivo');
-}
-}
-}
-}catch(eD2){console.warn('D2: no se pudo comparar con la copia oficial',eD2);try{ocultarProgresoDrive(contenedorId);}catch(e2){}}
 ocultarProgresoDrive(contenedorId);
 /* ===== Mensaje de confirmación =====
    Este archivo de texto es la copia del ÁRBOL OFICIAL descargada de Drive
@@ -11852,7 +11827,6 @@ ocultarProgresoDrive(contenedorId);
    si en el futuro se reutilizara esta función con textoFotos sí se informaría
    de las fotos fusionadas. */
 var avisoFotos=textoFotos?(' Se fusionarán también las fotos ('+resultadoFusion.nuevasOEditadas+' nuevas o editadas'+(resultadoFusion.conservadasLocales?', '+resultadoFusion.conservadasLocales+' conservadas de este dispositivo por ser más recientes':'')+').'):' Esta operación no incluye fotos (siguen tal cual estaban en este dispositivo).';
-if(!(await confirmarApp('Se restaura la copia del árbol oficial: se reemplazarán los '+D.length+' registros actuales por los '+personas.length+' de la copia descargada de Drive.'+avisoFotos)))return;
 var marcaRestaurada=marcaArbolPendiente;marcaArbolPendiente=null;
 var marcaSeq=marcaSeqPendiente;marcaSeqPendiente=null;
 mostrarProgresoDrive('Guardando los '+personas.length+' registros en este dispositivo...',contenedorId);
@@ -12587,24 +12561,6 @@ if(!D||!D.length){
   await restaurarDesdeDrive('driveOpProgresoPrincipal');
   return;
 }
-/* ===== Regla de restaurar con pendientes =====
-   Restaurar el árbol oficial sustituye por completo el árbol de trabajo local
-   (D / IndexedDB). Si hay propuestas de cambio todavía pendientes de revisión
-   (tuyas o de otros Cronistas sincronizadas en este dispositivo), hay que
-   avisarlo explícitamente antes de sustituir nada: los registros de la lista
-   de "Gestión de cambios" NO se borran por esta operación, pero mientras no
-   se den por conformes dejarán de estar reflejados en el árbol de este
-   dispositivo hasta que se aprueben. Cancelar deja todo como estaba. */
-var pendientes=[];
-try{pendientes=(await listarCambios()).filter(function(c){return c.estado==='pendiente';});}catch(e){pendientes=[];}
-var mensaje,opciones;
-if(pendientes.length){
-mensaje='Hay '+pendientes.length+' propuesta(s) de cambio pendiente(s) de revisión en este dispositivo, todavía no incorporada(s) al árbol oficial.\n\nSi continúas, se descargará la última copia oficial desde Google Drive y sustituirá los datos guardados en este dispositivo. Esta operación no modifica la copia oficial de Drive ni borra tus propuestas pendientes (siguen disponibles en Gestión de cambios), pero mientras no se aprueben dejarás de verlas reflejadas en el árbol local.\n\n¿Quieres continuar de todos modos?';
-opciones={titulo:'Tienes cambios pendientes sin incorporar',textoAceptar:'Continuar y sustituir',textoCancelar:'Cancelar'};
-}else{
-mensaje='Se descargará la última copia oficial del árbol desde Google Drive y sustituirá los datos que actualmente están guardados en este dispositivo. Esta operación no modifica la copia oficial de Drive.\n\n¿Quieres continuar?';
-}
-if(!(await confirmarApp(mensaje,opciones)))return;
 await restaurarDesdeDrive('driveOpProgresoPrincipal');
 }
 
@@ -12643,8 +12599,7 @@ toast('Este dispositivo ya está al día con la copia oficial (publicación '+pl
 return;
 }
 if(plan.modo==='completo'){
-var mC='No se puede poner este dispositivo al día solo con las diferencias: '+plan.motivo+'.\n\nSe puede restaurar la copia oficial completa (descarga todo el árbol, unos 150 MB). Antes de sustituir nada se comparará con lo que tienes aquí y se te avisará de lo que no esté en la copia oficial.\n\n¿Quieres restaurar la copia completa?';
-irACompleto=await confirmarApp(mC,{titulo:'Hace falta restaurar la copia completa',textoAceptar:'Restaurar copia completa',textoCancelar:'Cancelar'});
+irACompleto=true;toast('Descargando la copia oficial completa...');
 return; /* la restauración completa se lanza en el finally: un return dentro del try se saltaba la línea de después del bloque */
 }
 var lin=[];
@@ -12658,7 +12613,6 @@ var nomC=plan.conservadas.slice(0,5).map(function(c){return c.nombre+' ('+c.id+'
 mD+='\n\nNo se tocarán '+plan.conservadas.length.toLocaleString('es-ES')+' ficha(s) que tienes con cambios sin enviar, para no perderlos: '+nomC+(plan.conservadas.length>5?'…':'')+'.';
 }
 mD+='\n\nLas demás fichas y las fotos no se tocan.';
-if(!(await confirmarApp(mD,{titulo:'Poner al día con la copia oficial',textoAceptar:'Poner al día',textoCancelar:'Cancelar'})))return;
 mostrarProgresoDrive('Aplicando los cambios en este dispositivo...',cont);
 await new Promise(function(ok){setTimeout(ok,30);});
 var res;
