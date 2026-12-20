@@ -2802,7 +2802,6 @@ async function d4Preparar(alProgreso){
             nuevas:0,cambiadas:0,iguales:0,borradas:0,borradasConservadas:0,conservadas:[],personasOficial:null,_aplicar:null};
   var completo=function(m){plan.modo='completo';plan.motivo=m;plan._aplicar=null;arrPaso('poner al día (D4): restaurar completo',t0,m);return plan;};
   if(!Array.isArray(D)||!D.length)return completo('este dispositivo no tiene el árbol guardado');
-  await textosAsegurar();
   var seqLocal=await leerValorCFG('arbolSeqLocal'),baseDia=d4Dia(await leerValorCFG('arbolBaseFecha'));
   av('Comprobando la copia oficial en Drive...');
   var archivo=await buscarArchivoBackupDrive();
@@ -2851,6 +2850,7 @@ async function d4Preparar(alProgreso){
     if(admin&&baseDia){var fl=d2Val(local.FechaEdicion);if(fl&&fl>baseDia)return 'editada aquí después de la última actualización';}
     return '';
   };
+  await textosAsegurar(); /* solo aquí hacen falta los textos locales (para comparar fichas); antes se cargaban siempre, incluso al restaurar completo */
   var aplicar=[],borrarOk=[],nuevas=0;
   for(k in nuevoPorId){
     var nueva=nuevoPorId[k],local=PI[k];
