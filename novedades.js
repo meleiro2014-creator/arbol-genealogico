@@ -2,6 +2,11 @@
    Se carga solo al abrirlo desde index.html (cargarNovedades()). Script clásico, no módulo.
    Publicar siempre junto con index.html. */
 var APP_CHANGELOG = [
+  { version:'2026.12.19.18', fecha:'2026-12-20', cambios:[
+    'Documentos compartidos: un padrón u otro documento que nombra a varias personas se guarda una sola vez y se enlaza desde la carpeta de cada familiar. En «Documentos», ábrelo y pulsa «Vincular con otras personas…» (o «Vincular a la familia»).',
+    'Los documentos enlazados se ven con el distintivo de enlace y «Compartido · en la ficha de…»; desde cualquiera de ellos puedes ir al original, vincular a más personas o quitar el enlace sin tocar el original.',
+    'Pueden vincular el Archivero y los Cronistas; el Guardián solo los ve. La abeja avisa de esta opción en la ficha y al abrir un documento sin vincular.'
+  ]},
   { version:'2026.12.15.1', fecha:'2026-12-15', cambios:[
     'Registro de cambios: lo que un Cronista cambia en una misma ficha (ediciones, vínculos, fusiones) se agrupa en un solo registro mientras está pendiente, y un solo «Conforme» lo aplica todo.',
     'El archivo cambios-arbol.json pesa mucho menos: ya no guarda campos internos de búsqueda.'
