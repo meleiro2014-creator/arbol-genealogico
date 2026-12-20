@@ -6992,7 +6992,8 @@ default:selP(id);/* 'bus', 'arb' y cualquier pantalla futura no contemplada aqu�
 document.addEventListener('keydown',function(e){
 if(e.key==='Escape'&&busquedaRapidaEstaAbierta())cerrarBusquedaRapida();
 });
-function selP(id){if(__treeJustDragged)return;if(esperarFichasCompletas(function(){selP(id);},id))return;if(!puedeVerPersona(id)){toast('No tienes acceso a esa ficha',true);return;}cid=id;sv('arb');rTree(id);}
+function selP(id){if(__treeJustDragged){if(__vistaActual==='arb')return;__treeJustDragged=false;} /* el filtro de «acabo de arrastrar» solo vale dentro del árbol; fuera, un valor atascado bloqueaba en silencio todos los clics */
+if(esperarFichasCompletas(function(){selP(id);},id))return;if(!puedeVerPersona(id)){toast('No tienes acceso a esa ficha',true);return;}cid=id;try{sv('arb');rTree(id);}catch(eS){console.error('Abrir árbol:',eS);toast('No se pudo abrir el árbol: '+((eS&&eS.message)||eS),true);}}
 /* Ir a la ficha de una persona quedándose en la propia pantalla de ficha
    (a diferencia de selP, que lleva al Árbol). Se usa para los enlaces a
    Padre/Madre/Cónyuge/Abuelos/Hermanos/Hijos dentro de la ficha, y también
@@ -12834,8 +12835,8 @@ if(id!==undefined&&id!==null&&id!==''){
 lista=fichasVecindad(id,6,1500);
 if(!fichasHayLigeras(lista))return false;
 }
-var t=null;try{t=setTimeout(function(){toast('Preparando las fichas completas…');},400);}catch(e){}
-(lista?fichasAsegurar(lista):fichasAsegurar()).then(function(){if(t)clearTimeout(t);fn();},function(e){if(t)clearTimeout(t);console.error('Fichas completas:',e);toast('No se han podido preparar las fichas. Recarga la página.',true);});
+var t=null,t2=null;try{t=setTimeout(function(){toast('Preparando las fichas completas…');},400);t2=setTimeout(function(){toast('Las fichas tardan en llegar. Si no avanza, recarga la página.',true);},6000);}catch(e){}
+(lista?fichasAsegurar(lista):fichasAsegurar()).then(function(){if(t)clearTimeout(t);if(t2)clearTimeout(t2);try{fn();}catch(eF){console.error('Abrir ficha:',eF);toast('No se pudo abrir la ficha: '+((eF&&eF.message)||eF),true);}},function(e){if(t)clearTimeout(t);if(t2)clearTimeout(t2);console.error('Fichas completas:',e);toast('No se han podido preparar las fichas: '+((e&&e.message)||e)+'. Recarga la página.',true);});
 return true;
 }
 /* Lo llama nucleo.js cuando ya no queda ninguna ficha ligera: rehace lo que el arranque calculó con datos incompletos. */
