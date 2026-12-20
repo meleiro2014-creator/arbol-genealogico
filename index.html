@@ -11856,7 +11856,7 @@ if(!(await confirmarApp('Se restaura la copia del árbol oficial: se reemplazar�
 var marcaRestaurada=marcaArbolPendiente;marcaArbolPendiente=null;
 var marcaSeq=marcaSeqPendiente;marcaSeqPendiente=null;
 mostrarProgresoDrive('Guardando los '+personas.length+' registros en este dispositivo...',contenedorId);
-sAll(personas).then(function(){
+return sAll(personas).then(function(){
 D=personas;bIdx(D);cid=null;editSec={};
 /* Plan 2 · D4: este dispositivo queda en la secuencia de la copia restaurada (sin secuencia = se restaurará completo otra vez) */
 d4GuardarBase(marcaSeq?marcaSeq.seq:null,marcaSeq?marcaSeq.publicadoEn:null).catch(function(eSeq){console.warn('D4: no se pudo anotar la secuencia',eSeq);});
@@ -11864,7 +11864,8 @@ ocultarProgresoDrive(contenedorId);
 init();
 if(marcaRestaurada){guardarMarcaVista(LS_ARBOL_VISTO,marcaRestaurada);pintarAvisosActualizacion();}
 toast('Copia restaurada: '+D.length+' personas');
-}).catch(function(err){ocultarProgresoDrive(contenedorId);toast('No se pudo restaurar la copia: '+err.message,true);});
+return true;
+}).catch(function(err){ocultarProgresoDrive(contenedorId);toast('No se pudo restaurar la copia: '+((err&&err.message)||err),true);return false;});
 }
 
 
@@ -12644,7 +12645,7 @@ return;
 if(plan.modo==='completo'){
 var mC='No se puede poner este dispositivo al día solo con las diferencias: '+plan.motivo+'.\n\nSe puede restaurar la copia oficial completa (descarga todo el árbol, unos 150 MB). Antes de sustituir nada se comparará con lo que tienes aquí y se te avisará de lo que no esté en la copia oficial.\n\n¿Quieres restaurar la copia completa?';
 irACompleto=await confirmarApp(mC,{titulo:'Hace falta restaurar la copia completa',textoAceptar:'Restaurar copia completa',textoCancelar:'Cancelar'});
-return;
+return; /* la restauración completa se lanza en el finally: un return dentro del try se saltaba la línea de después del bloque */
 }
 var lin=[];
 if(plan.nuevas)lin.push('• '+plan.nuevas.toLocaleString('es-ES')+' ficha(s) nueva(s)');
@@ -12671,8 +12672,8 @@ guardarMarcaVista(LS_ARBOL_VISTO,plan.modificadoEn);pintarAvisosActualizacion();
 toast('Al día con la copia oficial (publicación '+plan.seqOficial+'): '+res.nuevas+' nueva(s), '+res.cambiadas+' modificada(s), '+res.borradas+' borrada(s)'+(res.conservadas?', '+res.conservadas+' conservada(s) por tener cambios tuyos sin enviar':''));
 }finally{
 d4EnCurso=false;if(btn)btn.disabled=false;ocultarProgresoDrive(cont);
+if(irACompleto){irACompleto=false;await restaurarArbolOficialCompleto();}
 }
-if(irACompleto)await restaurarArbolOficialCompleto();
 }
 
 /* ===== Cancelación de la restauración: la descarga de fotos es, con
@@ -12740,9 +12741,8 @@ marcaSeqPendiente=d4LeerPropiedades(archivo); /* Plan 2 · D4: de qué publicaci
    FOTO de Drive con barra de progreso propia -- más lento por foto, pero no
    depende de bajar un archivo enorme de una sola vez. */
 actualizarProgresoDrive('Comprobando el contenido de la copia...',contenedorId);
-restaurarDesdeJSONTexto(texto,null,contenedorId);
-registrarSincronizacionDrive();
-actualizarFechaArbolOficial();
+var restauradaOk=await restaurarDesdeJSONTexto(texto,null,contenedorId); /* ahora se espera: antes se anotaba la sincronización y se ocultaba el progreso sin haber terminado (ni confirmado) */
+if(restauradaOk){registrarSincronizacionDrive();actualizarFechaArbolOficial();}
 }catch(err){if(err&&err.name==='AbortError'){_finRestore();toast('Restauración cancelada. No se ha modificado nada en este dispositivo.');return;}_finRestore();toast('No se pudo restaurar desde Drive: '+err.message,true);}
 _finRestore();
 }
