@@ -1346,6 +1346,8 @@ t.push('«Familia extendida» te lleva a sus abuelos, bisabuelos y tatarabuelos.
 t.push('Pulsa «Cronología» (arriba) y verás su vida año a año.');
 t.push('En «Documentos» (arriba) están sus archivos y papeles.');
 t.push('«Familia extendida» te lleva a sus abuelos, bisabuelos y tatarabuelos.');
+/* Documentos compartidos: solo a quien puede vincular (Archivero y Cronistas). */
+try{if(puedeVincularDocs())t.push('¿Un documento nombra a varios familiares? En «Documentos» ábrelo y pulsa «Vincular»: aparecerá en sus carpetas sin copiarlo.');}catch(eV){}
 }
 return t;
 }
@@ -1402,7 +1404,7 @@ function abejaCerrar(pant,ev){
 if(ev)ev.stopPropagation();
 try{localStorage.setItem(ABEJA_LS_OC+pant,'1');}catch(e){}
 if(pant==='inicio')abejaAplicarInicio();
-else{var t=document.getElementById('abejaTiraFicha');if(t)t.remove();}
+else{var t=document.getElementById(pant==='docs'?'abejaTiraDocs':'abejaTiraFicha');if(t)t.remove();}
 try{toast('Abeja guía oculta. Volverá la próxima vez que abras el Libro');}catch(e){}
 }
 function abejaActualizarBotonHerr(){
@@ -1413,7 +1415,7 @@ function abejaAlternarGlobal(){
 var on=abejaActiva();
 try{
 if(on)localStorage.setItem(ABEJA_LS,'0');
-else{localStorage.removeItem(ABEJA_LS);['inicio','ficha'].forEach(function(k){localStorage.removeItem(ABEJA_LS_OC+k);});}
+else{localStorage.removeItem(ABEJA_LS);['inicio','ficha','docs'].forEach(function(k){localStorage.removeItem(ABEJA_LS_OC+k);});}
 }catch(e){}
 abejaActualizarBotonHerr();abejaAplicarInicio();
 try{if(typeof __vistaActual!=='undefined'&&__vistaActual==='fic'&&cid&&!haySeccionEditando())rFic(cid);}catch(e){}
@@ -1425,7 +1427,7 @@ document.addEventListener('focusin',function(e){if(campo(e.target))document.body
 document.addEventListener('focusout',function(){setTimeout(function(){if(!campo(document.activeElement))document.body.classList.remove('ab-teclado');},150);});
 document.addEventListener('DOMContentLoaded',function(){
 /* Cada vez que se abre el Libro, la abeja vuelve aunque se cerrara con la ×. */
-try{['inicio','ficha'].forEach(function(k){localStorage.removeItem(ABEJA_LS_OC+k);});}catch(e){}
+try{['inicio','ficha','docs'].forEach(function(k){localStorage.removeItem(ABEJA_LS_OC+k);});}catch(e){}
 abejaAplicarInicio();abejaActualizarBotonHerr();});
 })();
 function frasesSiguiente(){
@@ -3136,6 +3138,7 @@ if(!p){toast('Esa persona ya no existe en esta base de datos',true);return;}
 if(!puedeVerPersona(id)){toast('No tienes acceso a esa ficha',true);return;}
 DOC_EXPLORER_PERSONA={id:id,nombre:fn(p)};
 DOC_EXPLORER_ARCHIVOS=[];
+DOC_EXPLORER_ENLACES=[];
 DOC_EXPLORER_CARPETA_ID=null;
 docExplorerCmpResetear();
 var input=document.getElementById('docExplorerBuscarPersona');if(input)input.value='';
@@ -4498,6 +4501,7 @@ if(/_persona\.json$/i.test(nombre))return false;
 if(/_archivo-documental\.json$/i.test(nombre))return false;
 if(/_biografia\.json$/i.test(nombre))return false;
 if(/_catalogo\.json$/i.test(nombre))return false;
+if(/_enlace\.json$/i.test(nombre))return false; /* ficha de enlace a un documento compartido (ver «Documentos compartidos») */
 if(nombre===DOC_EXPLORER_OCULTOS_NOMBRE)return false;
 return true;
 }
@@ -4508,6 +4512,421 @@ function docExplorerEsAgregadoDePersona(nombre){
    importación (Google Fotos) — ninguno de los dos es "un documento" que
    deba aparecer en la rejilla. */
 return /\.json$/i.test(nombre)&&!docExplorerEsSidecarPropio(nombre);
+}
+
+/* ==========================================================================
+   DOCUMENTOS COMPARTIDOS ENTRE VARIAS PERSONAS (enlaces)
+   --------------------------------------------------------------------------
+   Un padrón o cualquier documento puede nombrar a toda una familia. En vez de
+   copiarlo en la carpeta de cada miembro (Drive no permite un archivo en dos
+   carpetas), el documento vive UNA sola vez, en la carpeta de la primera
+   persona (la «principal»), y en la carpeta de cada familiar se guarda una
+   ficha de enlace de pocos KB: «<nombre>__<12 primeras del id>_enlace.json».
+   - Ficha de enlace (tipo:'enlace-documento'): driveFileId del original, id y
+     nombre de la persona principal, sidecarFileId del original y una nota.
+   - En el sidecar del original se anota personasVinculadas:[ids] (solo para
+     mostrar «Aparece también en…»; si falta, los enlaces siguen funcionando).
+   - Los enlaces NO entran en DOC_EXPLORER_ARCHIVOS (van en DOC_EXPLORER_ENLACES),
+     así que no afectan a duplicados, comparador, renombrar ni eliminar.
+   - docExplorerEsSidecarPropio() excluye «_enlace.json»: no es ficha de ningún archivo.
+   - Quitar un enlace solo mueve su .json a BASURA; el original no se toca.
+   - Si el original va a BASURA (o se borra), el enlace se ve «no disponible» y
+     vuelve a funcionar al restaurar el original. Los enlaces cuya persona
+     principal no puede ver quien mira se ocultan (puedeVerPersona).
+   - Pueden crear/quitar enlaces el Archivero y los Cronistas (puedeVincularDocs). ========================================================================== */
+var DOC_EXPLORER_ENLACES=[];
+var DOC_EXPLORER_ABRIR_TRAS_CARGA=null; /* driveFileId a abrir en el detalle cuando termine de cargar la carpeta (lo usa «Ir al documento original») */
+var DOC_VINC=null; /* estado del selector «Vincular con otras personas» */
+function docExplorerEsEnlace(nombre){return /_enlace\.json$/i.test(String(nombre||''));}
+function puedeVincularDocs(){return !esLector()&&(esAdministrador()||esColaborador());}
+function docEnlaceNombre(nombreDrive,driveFileId){
+var base=String(nombreDrive||'documento').replace(/\.[^.]+$/,'').replace(/[^\p{L}\p{N} ._-]/gu,'').trim().slice(0,60)||'documento';
+return base+'__'+String(driveFileId||'').slice(0,12)+'_enlace.json';
+}
+function docEnlaceNombrePersona(id,respaldo){
+var p=PI&&PI[id];
+return p?(fn(p).trim()||('ID '+id)):(respaldo||('ID '+id));
+}
+async function docExplorerLeerJsonDrive(fileId){
+if(!fileId)return null;
+try{
+var r=await fetch('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(fileId)+'?alt=media',{headers:{Authorization:'Bearer '+driveAccessToken}});
+if(!r.ok)return null;
+return JSON.parse(await r.text());
+}catch(e){return null;}
+}
+/* Lee las fichas de enlace de la carpeta (ya listada en «todos») y consulta el estado de cada original. */
+async function docExplorerLeerEnlaces(todos){
+var fichas=todos.filter(function(f){return docExplorerEsEnlace(f.name);});
+var res=[],vistos={};
+if(!fichas.length)return res;
+var LOTE=15,i;
+for(i=0;i<fichas.length;i+=LOTE){
+await Promise.all(fichas.slice(i,i+LOTE).map(async function(f){
+var c=await docExplorerLeerJsonDrive(f.id);
+if(!c||c.tipo!=='enlace-documento'||!c.driveFileId)return;
+res.push({enlaceFileId:f.id,enlaceNombre:f.name,driveFileId:String(c.driveFileId),nombreDrive:c.nombreDrive||'(sin nombre)',mimeType:c.mimeType||'',size:null,createdTime:null,personaPrincipalId:String(c.personaPrincipalId||''),personaPrincipalNombre:c.personaPrincipalNombre||'',sidecarFileId:c.sidecarFileId||null,nota:c.nota||'',creadoPor:c.creadoPor||'',creadoEn:c.creadoEn||'',disponible:null,metaOriginal:null,metaCargada:false});
+}));
+}
+res=res.filter(function(en){
+if(vistos[en.driveFileId])return false; /* dos fichas al mismo original: se muestra una */
+vistos[en.driveFileId]=true;
+/* Privacidad: si quien mira no puede ver a la persona principal, no se le enseña el documento. */
+if(en.personaPrincipalId&&!puedeVerPersona(en.personaPrincipalId))return false;
+return true;
+});
+var basuraId=null;
+try{basuraId=await obtenerCarpetaBasura(false);}catch(e){}
+for(i=0;i<res.length;i+=LOTE){
+await Promise.all(res.slice(i,i+LOTE).map(async function(en){
+try{
+var r=await fetch('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(en.driveFileId)+'?fields=id,name,mimeType,size,createdTime,trashed,parents',{headers:{Authorization:'Bearer '+driveAccessToken}});
+if(r.status===404||r.status===403){en.disponible=false;return;}
+if(!r.ok)return; /* estado desconocido: se trata como disponible */
+var d=await r.json();
+en.nombreDrive=d.name||en.nombreDrive;en.mimeType=d.mimeType||en.mimeType;en.size=d.size;en.createdTime=d.createdTime;
+en.disponible=!d.trashed&&!(basuraId&&(d.parents||[]).indexOf(basuraId)>=0);
+}catch(e){}
+}));
+}
+res.sort(function(a,b){return String(a.nombreDrive||'').localeCompare(String(b.nombreDrive||''),'es');});
+return res;
+}
+function docExplorerHtmlEnlaceTarjeta(en,i){
+var ok=en.disponible!==false;
+var cach=DOC_EXPLORER_MINI_CACHE[en.driveFileId];
+var icono=docsIconoPorMime(en.mimeType,en.nombreDrive);
+var principal=docEnlaceNombrePersona(en.personaPrincipalId,en.personaPrincipalNombre);
+var h='<div style="position:relative"><div style="cursor:pointer'+(ok?'':';opacity:.65')+'" onclick="docExplorerVerDetalleEnlace('+i+')">';
+h+='<span style="position:absolute;top:-6px;right:-6px;background:'+(ok?'#4a7c8c':'#c9922a')+';color:#fff;border-radius:10px;font-size:10px;padding:1px 6px;z-index:1" title="'+(ok?'Documento compartido: el original está en otra ficha':'Documento no disponible')+'"><i class="fa-solid fa-link" aria-hidden="true"></i></span>';
+h+='<div style="aspect-ratio:1;background:var(--bg);border:1px dashed '+(ok?'#4a7c8c':'#c9922a')+';border-radius:8px;display:flex;align-items:center;justify-content:center;overflow:hidden">'+
+(cach&&ok?'<img id="docExplorerMiniE'+i+'" style="width:100%;height:100%;object-fit:cover" src="'+cach+'">':'<i id="docExplorerMiniE'+i+'" class="fa-solid fa-'+icono+'" style="color:var(--muted);font-size:24px"></i>')+'</div>';
+h+='<p style="font-size:11px;margin-top:4px;overflow-wrap:anywhere"><strong>'+esc(en.nombreDrive||'')+'</strong><br><span style="color:'+(ok?'#4a7c8c':'#a9791f')+'">'+(ok?'Compartido · en la ficha de '+esc(principal):'No disponible')+'</span></p>';
+h+='</div></div>';
+return h;
+}
+function docExplorerMiniaturasEnlaces(){
+if(!tokenDriveValido())return;
+DOC_EXPLORER_ENLACES.forEach(function(en,i){
+if(en.disponible===false||DOC_EXPLORER_MINI_CACHE[en.driveFileId])return;
+fetch('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(en.driveFileId)+'?fields=thumbnailLink',{headers:{Authorization:'Bearer '+driveAccessToken}})
+.then(function(r){return r.ok?r.json():null;})
+.then(function(d){
+if(!d||!d.thumbnailLink)return;
+DOC_EXPLORER_MINI_CACHE[en.driveFileId]=d.thumbnailLink;
+var elImg=document.getElementById('docExplorerMiniE'+i);
+if(elImg&&elImg.tagName==='I'){elImg.outerHTML='<img id="docExplorerMiniE'+i+'" style="width:100%;height:100%;object-fit:cover" src="'+d.thumbnailLink+'">';}
+}).catch(function(){});
+});
+}
+/* Familia cercana de una persona: padre, madre, cónyuges, hermanos e hijos (solo los que quien mira puede ver). */
+function docVincFamiliaIds(pid){
+var p=PI&&PI[pid],r=[],vistos={};
+if(!p)return r;
+function add(x){x=String(x==null?'':x);if(!x||vistos[x]||x===String(pid)||!PI[x]||!puedeVerPersona(x))return;vistos[x]=true;r.push(x);}
+add(p.PADRE);add(p.MADRE);
+CAMPOS_CONYUGE.forEach(function(c){add(p[c]);});
+try{gHerm(pid).forEach(function(h){add(h.ID);});}catch(e){}
+(HD[pid]||[]).forEach(add);
+return r;
+}
+/* Pequeño aviso en los documentos que aún no están vinculados (la abeja guía; solo a quien puede vincular). */
+function docExplorerHtmlAbejaVincular(el,idx){
+try{
+if(!puedeVincularDocs()||!abejaVisible('docs')||!DOC_EXPLORER_PERSONA)return '';
+var yaV=((el.meta&&el.meta.personasVinculadas)||[]).length;
+if(yaV)return '';
+var fam=docVincFamiliaIds(DOC_EXPLORER_PERSONA.id).length;
+var txt=fam?'¿Este documento nombra también a sus padres, hermanos o hijos? No lo copies: vincúlalo y aparecerá en sus carpetas. ':'¿Este documento nombra a más familiares? No lo copies: vincúlalo y aparecerá en sus carpetas. ';
+var enlace=fam?'<a href="javascript:void(0)" onclick="docExplorerAbrirVincular(\'archivo\','+idx+',true)" style="color:var(--accent);font-weight:600">Vincular a la familia</a>':'<a href="javascript:void(0)" onclick="docExplorerAbrirVincular(\'archivo\','+idx+')" style="color:var(--accent);font-weight:600">Vincular</a>';
+return '<div class="abeja-tira abeja-ficha" id="abejaTiraDocs" style="margin-top:12px"><button type="button" class="ab-bee" onclick="abejaZumbar(this)" aria-label="Consejo de la abeja"></button><div class="ab-globo"><span class="ab-txt" role="status">'+esc(txt)+enlace+'</span><button type="button" class="ab-x" onclick="abejaCerrar(\'docs\',event)" aria-label="Ocultar la abeja guía en esta pantalla">×</button></div></div>';
+}catch(e){return '';}
+}
+/* Bloque «Aparece también en…» + botón «Vincular» del detalle de un documento original. */
+function docExplorerHtmlVinculos(el,idx,soloLectura){
+var ids=((el.meta&&el.meta.personasVinculadas)||[]).map(String).filter(function(x){return PI[x]&&puedeVerPersona(x);});
+var h='<div style="margin-top:12px;padding-top:10px;border-top:1px dashed var(--border)">';
+h+='<div style="font-size:12px;font-weight:600;color:var(--muted);margin-bottom:6px"><i class="fa-solid fa-link" aria-hidden="true"></i> Documento compartido</div>';
+if(ids.length){
+h+='<p style="font-size:12px;margin:0 0 6px">Aparece también en: '+ids.map(function(x){return '<a href="javascript:void(0)" onclick="docExplorerSeleccionarPersona(\''+safeId(x)+'\')" style="color:var(--accent)">'+esc(docEnlaceNombrePersona(x))+'</a>';}).join(', ')+'.</p>';
+}else if(soloLectura){
+h+='<p style="font-size:12px;color:var(--muted);margin:0">Este documento no está vinculado a otras personas.</p>';
+}
+if(!soloLectura&&puedeVincularDocs()){
+h+='<button type="button" class="ef-btn ghost" onclick="docExplorerAbrirVincular(\'archivo\','+idx+')"><i class="fa-solid fa-link" aria-hidden="true"></i> Vincular con otras personas…</button>';
+if(!ids.length)h+='<p style="font-size:11px;color:var(--muted);margin:4px 0 0">Si nombra a más familiares, no lo dupliques: se queda guardado aquí y aparece en la carpeta de cada uno.</p>';
+}
+h+='</div>';
+if(soloLectura&&!ids.length)return '';
+if(!soloLectura)h+=docExplorerHtmlAbejaVincular(el,idx);
+return h;
+}
+async function docExplorerVerDetalleEnlace(i){
+var en=DOC_EXPLORER_ENLACES[i];
+if(!en)return;
+var det=document.getElementById('docExplorerDetalle');
+if(!det)return;
+var lector=esLector();
+var principal=docEnlaceNombrePersona(en.personaPrincipalId,en.personaPrincipalNombre);
+function cabecera(){
+var b='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h3 style="margin:0">'+esc(en.nombreDrive||'')+'</h3><div style="display:flex;gap:8px">';
+if(!lector&&puedeVincularDocs())b+='<button type="button" class="ef-btn ghost" onclick="docExplorerQuitarEnlace('+i+',this)"><i class="fa-solid fa-link-slash" aria-hidden="true"></i> Quitar enlace</button>';
+b+='<button type="button" class="ef-btn ghost" onclick="document.getElementById(\'docExplorerDetalle\').style.display=\'none\'">Cerrar</button></div></div>';
+return b;
+}
+var h=cabecera();
+if(en.disponible===false){
+h+='<div style="background:#fdf6e8;border:1px solid #e6cf8f;border-radius:8px;padding:10px;margin-top:10px;font-size:12px"><strong>Documento no disponible.</strong> El original, guardado en la ficha de '+esc(principal)+', se ha eliminado o movido. Si se restaura, este enlace vuelve a funcionar solo.'+(lector?'':' También puedes quitar el enlace.')+'</div>';
+det.innerHTML=h;det.style.display='block';det.scrollIntoView({behavior:'smooth',block:'start'});
+return;
+}
+det.innerHTML=h+docExplorerHtmlCargando('Leyendo el documento original...');
+det.style.display='block';
+det.scrollIntoView({behavior:'smooth',block:'start'});
+if(!en.metaCargada){
+en.metaOriginal=en.sidecarFileId?await docExplorerLeerJsonDrive(en.sidecarFileId):null;
+en.metaCargada=true;
+}
+if(DOC_EXPLORER_ENLACES[i]!==en)return;
+var m=en.metaOriginal;
+h+='<div style="background:#eaf3f6;border:1px solid #b9d3dc;border-radius:8px;padding:10px;margin-top:10px;font-size:12px"><i class="fa-solid fa-link" aria-hidden="true"></i> <strong>Documento compartido.</strong> El original está guardado en la ficha de <strong>'+esc(principal)+'</strong>'+(en.personaPrincipalId?' (ID '+esc(en.personaPrincipalId)+')':'')+'. Aquí solo hay un enlace: no ocupa espacio.'+(en.nota?'<br>'+esc(en.nota):'')+'</div>';
+h+=docExplorerHtmlVisor({driveFileId:en.driveFileId,mimeType:en.mimeType,nombreDrive:en.nombreDrive});
+var filas=[];
+if(m){
+filas.push(['Tipo',m.esDocumento?'Documento':'Fotografía']);
+if(m.tipo)filas.push(['Subtipo',esc(m.tipo)]);
+if(m.fecha)filas.push(['Fecha',esc(String(m.fecha).slice(0,10))+(m.fechaEstimada?' (estimada)':'')]);
+if(m.lugar)filas.push(['Lugar',esc(m.lugar)]);
+if(m.etiquetas&&m.etiquetas.length)filas.push(['Etiquetas',esc(m.etiquetas.join(', '))]);
+if(m.comentarios)filas.push(['Comentarios',esc(m.comentarios)]);
+}
+if(filas.length)h+='<table style="margin-top:10px;width:100%;font-size:13px">'+filas.map(function(f){return '<tr><th style="text-align:left;width:140px;color:var(--muted);font-weight:600;padding:3px 0;vertical-align:top">'+f[0]+'</th><td style="padding:3px 0">'+f[1]+'</td></tr>';}).join('')+'</table>';
+if(m&&m.ocrTexto)h+='<details style="margin-top:10px"><summary style="cursor:pointer;font-size:12px;font-weight:600;color:var(--muted)">Texto del documento (OCR)</summary><div style="white-space:pre-wrap;font-size:12px;background:var(--bg);padding:10px;border-radius:8px;margin-top:6px">'+esc(m.ocrTexto)+'</div></details>';
+/* «Aparece en»: la persona principal + las vinculadas que quien mira puede ver */
+var aparece=[];
+if(en.personaPrincipalId)aparece.push(en.personaPrincipalId);
+((m&&m.personasVinculadas)||[]).forEach(function(x){x=String(x);if(aparece.indexOf(x)<0)aparece.push(x);});
+aparece=aparece.filter(function(x){return PI[x]&&puedeVerPersona(x);});
+if(aparece.length)h+='<p style="font-size:12px;margin-top:10px">Aparece en: '+aparece.map(function(x){return '<a href="javascript:void(0)" onclick="docExplorerSeleccionarPersona(\''+safeId(x)+'\')" style="color:var(--accent)">'+esc(docEnlaceNombrePersona(x))+'</a>';}).join(', ')+'.</p>';
+h+='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">';
+if(en.personaPrincipalId&&puedeVerPersona(en.personaPrincipalId))h+='<button type="button" class="ef-btn ghost" onclick="docExplorerIrAlOriginal('+i+')"><i class="fa-solid fa-arrow-right" aria-hidden="true"></i> Ir al documento original</button>';
+if(!lector&&puedeVincularDocs())h+='<button type="button" class="ef-btn ghost" onclick="docExplorerAbrirVincular(\'enlace\','+i+')"><i class="fa-solid fa-link" aria-hidden="true"></i> Vincular con más personas…</button>';
+if(!lector)h+='<a class="ef-btn ghost" target="_blank" rel="noopener" href="https://drive.google.com/file/d/'+encodeURIComponent(en.driveFileId)+'/view"><i class="fa-brands fa-google-drive" aria-hidden="true"></i> Abrir archivo original en Drive</a>';
+h+='</div>';
+det.innerHTML=h;
+}
+function docExplorerIrAlOriginal(i){
+var en=DOC_EXPLORER_ENLACES[i];
+if(!en||!en.personaPrincipalId)return;
+if(!puedeVerPersona(en.personaPrincipalId)){toast('No tienes acceso a la ficha donde está guardado el original',true);return;}
+DOC_EXPLORER_ABRIR_TRAS_CARGA=en.driveFileId;
+docExplorerSeleccionarPersona(en.personaPrincipalId);
+}
+async function docExplorerQuitarEnlace(i,btn){
+if(!puedeVincularDocs()){toast('Solo el Archivero y los Cronistas pueden quitar enlaces',true);return;}
+var en=DOC_EXPLORER_ENLACES[i];
+if(!en||!DOC_EXPLORER_PERSONA)return;
+if(!(await exigirIdentidadGoogle()))return;
+if(!(await confirmarApp('Se quitará de la carpeta de '+DOC_EXPLORER_PERSONA.nombre+' el enlace a "'+en.nombreDrive+'". El documento original NO se toca: sigue en la ficha de '+docEnlaceNombrePersona(en.personaPrincipalId,en.personaPrincipalNombre)+' y en las demás personas vinculadas.',{titulo:'Quitar enlace',textoAceptar:'Quitar enlace'})))return;
+botonCargando(btn,true,'Quitando...');
+try{
+var quien=(googleIdentidad&&(googleIdentidad.name||googleIdentidad.email))||'alguien';
+var basuraId=await obtenerCarpetaBasura(true);
+await driveMoverArchivoConPropiedades(en.enlaceFileId,basuraId,DOC_EXPLORER_CARPETA_ID,{origenPersonaId:String(DOC_EXPLORER_PERSONA.id),origenPersonaNombre:DOC_EXPLORER_PERSONA.nombre||'',origenFolderId:DOC_EXPLORER_CARPETA_ID,papeleraPor:quien,papeleraEn:new Date().toISOString(),esFichaDe:en.driveFileId,esEnlace:'1'});
+if(en.sidecarFileId&&en.disponible!==false)await docEnlaceActualizarLista(en.sidecarFileId,[],[String(DOC_EXPLORER_PERSONA.id)]).catch(function(e){console.warn('No se pudo actualizar personasVinculadas del original:',e.message);});
+DOC_EXPLORER_ENLACES.splice(i,1);
+var det=document.getElementById('docExplorerDetalle');if(det)det.style.display='none';
+toast('Enlace quitado');
+docExplorerPintarLista();
+}catch(err){toast('No se pudo quitar el enlace: '+err.message,true);}
+finally{botonCargando(btn,false);}
+}
+/* Añade/quita ids de personasVinculadas en el sidecar del original, releyéndolo antes (nunca se sobrescribe un sidecar que no se ha podido leer). */
+async function docEnlaceActualizarLista(sidecarFileId,anadir,quitar){
+var c=await docExplorerLeerJsonDrive(sidecarFileId);
+if(!c)throw new Error('no se pudo leer la ficha del original');
+var lista=(c.personasVinculadas||[]).map(String);
+(anadir||[]).forEach(function(x){x=String(x);if(lista.indexOf(x)<0)lista.push(x);});
+if(quitar&&quitar.length)lista=lista.filter(function(x){return quitar.indexOf(x)<0;});
+c.personasVinculadas=lista;
+await subirContenidoArchivoDrive(sidecarFileId,new Blob([JSON.stringify(c,null,2)],{type:'application/json'}),'application/json');
+return lista;
+}
+/* Si el original aún no tiene ficha (sidecar), se crea una mínima (la misma que «Crear ficha») para poder anotar a quién está vinculado. */
+async function docExplorerAsegurarFichaDe(el){
+if(el.tieneSidecar&&el.sidecarFileId)return el.sidecarFileId;
+var esImagen=el.mimeType&&el.mimeType.indexOf('image/')===0;
+var contenido={personaId:DOC_EXPLORER_PERSONA.id,driveFileId:el.driveFileId,nombreOriginal:el.nombreDrive,esDocumento:!esImagen,tipo:esImagen?'fotografia':'documento',fecha:el.createdTime||null,fechaEstimada:true,fuenteFecha:'drive-creado',archivoDrive:{tamano:el.size?parseInt(el.size,10):null,mimeType:el.mimeType||'',creadoDrive:el.createdTime||null},etiquetas:[],ocrProcesado:false,ocrConfianza:0,ocrTexto:'',sugerenciasGenealogicas:[]};
+var base=el.nombreDrive.replace(/\.[^.]+$/,'');
+var nombreSidecar=base+'.json';
+var folderId=await obtenerCarpetaPersonaDocumentos(DOC_EXPLORER_PERSONA.id,true);
+var fid=await crearArchivoDriveVacioConMetadatos(nombreSidecar,'application/json',folderId,undefined);
+await subirContenidoArchivoDrive(fid,new Blob([JSON.stringify(contenido,null,2)],{type:'application/json'}),'application/json');
+el.tieneSidecar=true;el.sidecarFileId=fid;el.sidecarNombre=nombreSidecar;el.meta=contenido;
+return fid;
+}
+function docExplorerAvisoVinculos(el){
+var n=((el&&el.meta&&el.meta.personasVinculadas)||[]).length;
+return n?('Este documento está vinculado con '+n+' persona(s): sus enlaces quedarán como «no disponible» hasta que lo restaures.\n\n'):'';
+}
+/* ---- Selector múltiple «Vincular con otras personas» ---- */
+function docVincAsegurarModal(){
+var m=document.getElementById('modalVincularDoc');
+if(m)return m;
+m=document.createElement('div');
+m.id='modalVincularDoc';m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.setAttribute('aria-labelledby','vincTitulo');
+m.style.cssText='display:none;position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:221;align-items:center;justify-content:center;padding:20px;';
+m.innerHTML='<div style="background:var(--card);border:2px solid var(--border);border-radius:18px;padding:22px;max-width:520px;width:100%;max-height:85vh;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,0.2);">'+
+'<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><h2 id="vincTitulo" style="font-family:\'Cinzel\',serif;font-size:17px">Vincular con otras personas</h2><button class="ef-nbtn" aria-label="Cerrar" onclick="docVincCerrar()">×</button></div>'+
+'<p id="vincInfo" style="font-size:12px;color:var(--muted);margin:0 0 10px"></p>'+
+'<label for="vincBuscar" class="sr-only">Buscar por nombre o ID</label>'+
+'<input id="vincBuscar" class="ef-input" placeholder="Buscar por nombre o ID" oninput="docVincRender()" autocomplete="off">'+
+'<div id="vincFamilia" style="margin-top:8px"></div>'+
+'<div id="vincLista" style="overflow:auto;margin-top:10px;padding-right:2px;min-height:80px"></div>'+
+'<input id="vincNota" class="ef-input" style="margin-top:10px" placeholder="Nota para los enlaces (opcional). Ej. Padrón de Écija 1890, hoja 12" autocomplete="off">'+
+'<div id="vincPie" style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px;flex-wrap:wrap"></div></div>';
+document.body.appendChild(m);
+return m;
+}
+async function docExplorerAbrirVincular(origen,idx,conFamilia){
+if(!puedeVincularDocs()){toast('Solo el Archivero y los Cronistas pueden vincular documentos',true);return;}
+if(!tokenDriveValido()){toast('Conéctate con Google Drive para vincular documentos',true);return;}
+if(!DOC_EXPLORER_PERSONA)return;
+var base;
+if(origen==='enlace'){
+var en=DOC_EXPLORER_ENLACES[idx];
+if(!en||en.disponible===false)return;
+if(!en.metaCargada){en.metaOriginal=en.sidecarFileId?await docExplorerLeerJsonDrive(en.sidecarFileId):null;en.metaCargada=true;}
+base={origen:'enlace',idx:idx,driveFileId:en.driveFileId,nombreDrive:en.nombreDrive,mimeType:en.mimeType,principalId:en.personaPrincipalId,sidecarFileId:en.sidecarFileId,vinculadas:(en.metaOriginal&&en.metaOriginal.personasVinculadas)||[]};
+}else{
+var el=DOC_EXPLORER_ARCHIVOS[idx];
+if(!el)return;
+base={origen:'archivo',idx:idx,el:el,driveFileId:el.driveFileId,nombreDrive:el.nombreDrive,mimeType:el.mimeType,principalId:String(DOC_EXPLORER_PERSONA.id),sidecarFileId:el.sidecarFileId||null,vinculadas:(el.meta&&el.meta.personasVinculadas)||[]};
+}
+var ya={};
+ya[String(base.principalId)]=true;ya[String(DOC_EXPLORER_PERSONA.id)]=true;
+base.vinculadas.forEach(function(x){ya[String(x)]=true;});
+base.ya=ya;base.sel={};base.busy=false;
+DOC_VINC=base;
+var m=docVincAsegurarModal();
+document.getElementById('vincBuscar').value='';
+document.getElementById('vincNota').value='';
+document.getElementById('vincInfo').innerHTML='Documento: <strong>'+esc(base.nombreDrive||'')+'</strong>. Se queda guardado en la ficha de <strong>'+esc(docEnlaceNombrePersona(base.principalId))+'</strong>; en la carpeta de cada persona que elijas se crea solo un enlace de pocos KB, sin copiar el archivo.'+(base.origen==='archivo'&&!base.sidecarFileId?' (Se creará antes su ficha, para anotar a quién está vinculado.)':'');
+if(conFamilia)docVincSeleccionarFamilia(true);
+m.style.display='flex';
+docVincRender();
+setTimeout(function(){var b=document.getElementById('vincBuscar');if(b&&!conFamilia)b.focus();},0);
+}
+function docVincCerrar(){
+if(DOC_VINC&&DOC_VINC.busy){toast('Espera a que termine el vínculo en curso',true);return;}
+var m=document.getElementById('modalVincularDoc');if(m)m.style.display='none';
+DOC_VINC=null;
+}
+function docVincFamiliaDisponible(){
+var v=DOC_VINC;if(!v)return [];
+return docVincFamiliaIds(v.principalId).filter(function(x){return !v.ya[x];});
+}
+function docVincSeleccionarFamilia(sinRender){
+var v=DOC_VINC;if(!v)return;
+docVincFamiliaDisponible().forEach(function(x){v.sel[x]=true;});
+if(!sinRender)docVincRender();
+}
+function docVincToggle(id,marcado){
+var v=DOC_VINC;if(!v||v.busy)return;
+if(marcado)v.sel[String(id)]=true;else delete v.sel[String(id)];
+docVincActualizarPie();
+}
+function docVincActualizarPie(){
+var v=DOC_VINC,pie=document.getElementById('vincPie');
+if(!v||!pie)return;
+var n=Object.keys(v.sel).length;
+pie.innerHTML='<span style="font-size:12px;color:var(--muted)">'+(n?(n+' persona(s) elegida(s)'):'Elige a quién más nombra este documento')+'</span><span style="display:flex;gap:8px"><button type="button" class="ef-btn ghost" onclick="docVincCerrar()">Cancelar</button><button type="button" class="ef-btn save" id="vincConfirmar" '+(n?'':'disabled ')+'onclick="docVincConfirmar(this)"><i class="fa-solid fa-link" aria-hidden="true"></i> Vincular'+(n?' ('+n+')':'')+'</button></span>';
+}
+function docVincRender(){
+var v=DOC_VINC;if(!v)return;
+var q=(document.getElementById('vincBuscar').value||'').toLowerCase().trim();
+if(q&&typeof textosHayPendientes==='function'&&textosHayPendientes()){textosAsegurar().then(docVincRender);return;}
+var lista=document.getElementById('vincLista'),fam=document.getElementById('vincFamilia');
+var famIds=docVincFamiliaDisponible();
+fam.innerHTML=famIds.length?'<button type="button" class="ef-btn ghost" onclick="docVincSeleccionarFamilia()"><i class="fa-solid fa-people-roof" aria-hidden="true"></i> Elegir a toda la familia cercana de '+esc(docEnlaceNombrePersona(v.principalId))+' ('+famIds.length+')</button><p style="font-size:11px;color:var(--muted);margin:4px 0 0">Padre, madre, cónyuges, hermanos e hijos.</p>':'';
+var cands;
+if(q){
+cands=D.filter(function(p){return !v.ya[String(p.ID)]&&puedeVerPersona(p.ID)&&(coincideBusqueda(fn(p),q)||String(p.ID).indexOf(q)>=0);}).slice(0,80);
+}else{
+cands=famIds.map(function(x){return PI[x];}).filter(Boolean);
+}
+var html='';
+if(!q&&cands.length)html+='<p style="font-size:11px;color:var(--muted);margin:0 0 6px">Familia cercana. Escribe un nombre para buscar a cualquier otra persona.</p>';
+if(cands.length){
+html+=cands.map(function(p){
+var id=String(p.ID);
+return '<label class="ri" style="cursor:pointer;align-items:center"><input type="checkbox" style="margin-right:8px;flex-shrink:0" '+(v.sel[id]?'checked ':'')+'onchange="docVincToggle(\''+safeId(id)+'\',this.checked)">'+avatarHTML(p)+'<div style="min-width:0"><div class="rn">'+esc(fn(p))+' <span style="color:var(--muted);font-weight:400;font-size:11px">(ID '+esc(p.ID)+')</span></div><div class="ry">'+esc(String(pdAnioTexto(p)))+(p.LUGARNAC?' · '+esc(p.LUGARNAC):'')+'</div></div></label>';
+}).join('');
+}else{
+html+='<p style="font-size:12px;color:var(--muted);padding:6px 0">'+(q?'Nadie coincide con esa búsqueda (o ya está vinculado).':'Escribe un nombre para buscar a quién vincular.')+'</p>';
+}
+lista.innerHTML=html;
+docVincActualizarPie();
+}
+async function docVincConfirmar(btn){
+var v=DOC_VINC;
+if(!v||v.busy)return;
+var ids=Object.keys(v.sel);
+if(!ids.length)return;
+if(!puedeVincularDocs()){toast('Tu perfil no permite vincular documentos',true);return;}
+if(!(await exigirIdentidadGoogle()))return;
+if(!tokenDriveValido()){try{await conectarGoogleDrive();}catch(err){toast('No se pudo conectar con Google Drive: '+err.message,true);return;}}
+v.busy=true;
+botonCargando(btn,true,'Vinculando...');
+var nota=(document.getElementById('vincNota').value||'').trim();
+var hechos=[],yaEstaban=[],errores=[];
+try{
+if(v.origen==='archivo'&&!v.sidecarFileId){v.sidecarFileId=await docExplorerAsegurarFichaDe(v.el);}
+var quien=(googleIdentidad&&(googleIdentidad.name||googleIdentidad.email))||'alguien';
+var ahora=new Date().toISOString();
+var nombreEnlace=docEnlaceNombre(v.nombreDrive,v.driveFileId);
+var nombreP=docEnlaceNombrePersona(v.principalId);
+for(var i=0;i<ids.length;i++){
+var id=ids[i];
+try{
+var folderId=await obtenerCarpetaPersonaDocumentos(id,true);
+var qEx="'"+folderId+"' in parents and name='"+nombreEnlace.replace(/\\/g,'\\\\').replace(/'/g,"\\'")+"' and trashed=false";
+var rEx=await fetch('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(qEx)+'&fields=files(id)&spaces=drive',{headers:{Authorization:'Bearer '+driveAccessToken}});
+if(rEx.status===401){driveAccessToken=null;throw new Error('sesion_caducada');}
+var dEx=await rEx.json();
+if(dEx.files&&dEx.files.length){yaEstaban.push(id);continue;}
+var contenido={formato:'Libro de los Ancestros - enlace a documento',tipo:'enlace-documento',version:1,personaId:id,driveFileId:v.driveFileId,nombreDrive:v.nombreDrive,mimeType:v.mimeType||'',personaPrincipalId:String(v.principalId),personaPrincipalNombre:nombreP,sidecarFileId:v.sidecarFileId||null,nota:nota,creadoPor:quien,creadoEn:ahora};
+var fid=await crearArchivoDriveVacioConMetadatos(nombreEnlace,'application/json',folderId,undefined);
+await subirContenidoArchivoDrive(fid,new Blob([JSON.stringify(contenido,null,2)],{type:'application/json'}),'application/json');
+hechos.push(id);
+}catch(eUno){
+errores.push(docEnlaceNombrePersona(id)+': '+((eUno&&eUno.message)||eUno));
+if(eUno&&eUno.message==='sesion_caducada'){errores.push('La sesión de Drive caducó: reconecta y repite con el resto.');break;}
+}
+}
+var vinculadasAhora=hechos.concat(yaEstaban);
+if(vinculadasAhora.length&&v.sidecarFileId){
+try{
+var lista=await docEnlaceActualizarLista(v.sidecarFileId,vinculadasAhora,[]);
+if(v.origen==='archivo'&&v.el&&v.el.meta)v.el.meta.personasVinculadas=lista;
+if(v.origen==='enlace'){var en2=DOC_EXPLORER_ENLACES[v.idx];if(en2&&en2.metaOriginal)en2.metaOriginal.personasVinculadas=lista;}
+}catch(eL){console.warn('Enlaces creados, pero no se pudo anotar personasVinculadas en el original:',eL.message);}
+}
+}catch(err){
+errores.push((err&&err.message)||String(err));
+}
+v.busy=false;
+botonCargando(btn,false);
+var idxRefresco=v.idx,origenRefresco=v.origen;
+docVincCerrar();
+var msg=hechos.length+' enlace(s) creado(s)'+(yaEstaban.length?' · '+yaEstaban.length+' ya existía(n)':'')+(errores.length?' · '+errores.length+' con error (mira la consola)':'');
+if(errores.length)console.warn('Vincular documento:',errores);
+toast(msg,errores.length>0&&!hechos.length);
+docExplorerPintarLista();
+var det=document.getElementById('docExplorerDetalle');
+if(det&&det.style.display!=='none'){
+if(origenRefresco==='archivo')docExplorerVerDetalle(idxRefresco);else docExplorerVerDetalleEnlace(idxRefresco);
+}
 }
 
 /* Barra de progreso indeterminada reutilizada en los distintos avisos de
@@ -4532,7 +4951,7 @@ var rC=await fetch('https://www.googleapis.com/drive/v3/files?q='+encodeURICompo
 if(rC.status===401){driveAccessToken=null;lista.innerHTML='<p style="font-size:12px;color:var(--muted)">La sesión de Google Drive caducó.</p><button class="ef-btn ghost" onclick="docExplorerConectarYRepasar(\''+safeId(id)+'\')">Reconectar</button>';return;}
 var dC=await rC.json();
 if(!DOC_EXPLORER_PERSONA||DOC_EXPLORER_PERSONA.id!==id)return;
-if(!dC.files||!dC.files.length){DOC_EXPLORER_ARCHIVOS=[];DOC_EXPLORER_CARPETA_ID=null;lista.innerHTML='<p style="font-size:12px;color:var(--muted)">Esta persona todavía no tiene carpeta de documentos en Drive.</p>';return;}
+if(!dC.files||!dC.files.length){DOC_EXPLORER_ARCHIVOS=[];DOC_EXPLORER_ENLACES=[];DOC_EXPLORER_CARPETA_ID=null;lista.innerHTML='<p style="font-size:12px;color:var(--muted)">Esta persona todavía no tiene carpeta de documentos en Drive.</p>';return;}
 var folderId=dC.files[0].id;
 DOC_EXPLORER_CARPETA_ID=folderId;
 
@@ -4556,7 +4975,8 @@ if(pageTokenPrincipal)lista.innerHTML=docExplorerHtmlCargando('Leyendo '+todos.l
 var sidecars=todos.filter(function(f){return docExplorerEsSidecarPropio(f.name);});
 var archivosReales=todos.filter(function(f){return !docExplorerEsSidecarPropio(f.name)&&!docExplorerEsAgregadoDePersona(f.name);});
 
-if(!archivosReales.length){DOC_EXPLORER_ARCHIVOS=[];lista.innerHTML='<p style="font-size:12px;color:var(--muted)">Esta carpeta todavía no tiene ningún documento o fotografía.</p>';return;}
+var hayEnlaces=todos.some(function(f){return docExplorerEsEnlace(f.name);});
+if(!archivosReales.length&&!hayEnlaces){DOC_EXPLORER_ARCHIVOS=[];DOC_EXPLORER_ENLACES=[];lista.innerHTML='<p style="font-size:12px;color:var(--muted)">Esta carpeta todavía no tiene ningún documento o fotografía.</p>';return;}
 
 /* Antes esto leía los sidecars uno a uno con await en el bucle: con
    carpetas de muchos documentos (100, 300...) suponía esa misma cantidad
@@ -4607,7 +5027,11 @@ if(!DOC_EXPLORER_PERSONA||DOC_EXPLORER_PERSONA.id!==id)return;
 var idsOcultos={};
 DOC_EXPLORER_OCULTOS_MANIFEST.items.forEach(function(it){idsOcultos[it.driveFileId]=true;});
 DOC_EXPLORER_ARCHIVOS=resultado.filter(function(r){return !idsOcultos[r.driveFileId];});
+var enlacesLeidos=await docExplorerLeerEnlaces(todos);
+if(!DOC_EXPLORER_PERSONA||DOC_EXPLORER_PERSONA.id!==id)return;
+DOC_EXPLORER_ENLACES=enlacesLeidos;
 docExplorerRenderLista();
+if(DOC_EXPLORER_ABRIR_TRAS_CARGA){var idAbrir=DOC_EXPLORER_ABRIR_TRAS_CARGA;DOC_EXPLORER_ABRIR_TRAS_CARGA=null;var ixAbrir=DOC_EXPLORER_ARCHIVOS.findIndex(function(x){return x.driveFileId===idAbrir;});if(ixAbrir>=0)docExplorerVerDetalle(ixAbrir);}
 docExplorerDupCargarAnterior();
 }catch(err){
 if(!DOC_EXPLORER_PERSONA||DOC_EXPLORER_PERSONA.id!==id)return;
@@ -4627,14 +5051,14 @@ sugCargarDescartadas().then(function(){docExplorerPintarLista();});
 function docExplorerPintarLista(){
 var cont=document.getElementById('docExplorerLista');
 if(!cont)return;
-if(!DOC_EXPLORER_ARCHIVOS.length){
+if(!DOC_EXPLORER_ARCHIVOS.length&&!DOC_EXPLORER_ENLACES.length){
 cont.innerHTML='<p style="font-size:12px;color:var(--muted)">Esta carpeta todavía no tiene ningún documento o fotografía.</p>'+(DOC_EXPLORER_OCULTOS_MANIFEST.items.length?'<p style="font-size:12px"><a href="javascript:void(0)" onclick="docExplorerToggleOcultos()" style="color:var(--accent)">'+(DOC_EXPLORER_VER_OCULTOS?'ocultar':'ver')+' eliminados ('+DOC_EXPLORER_OCULTOS_MANIFEST.items.length+')</a></p>'+docExplorerHtmlPapelera():'');
 return;
 }
 var conFicha=DOC_EXPLORER_ARCHIVOS.filter(function(x){return x.tieneSidecar;}).length;
 var sinFicha=DOC_EXPLORER_ARCHIVOS.length-conFicha;
 var pendientesTotal=docExplorerContarSugerenciasPendientes();
-var h='<p style="font-size:12px;color:var(--muted);margin-bottom:8px">'+DOC_EXPLORER_ARCHIVOS.length+' archivo(s) — '+conFicha+' con ficha, '+sinFicha+' sin ficha'+(DOC_EXPLORER_OCULTOS_MANIFEST.items.length?' · <a href="javascript:void(0)" onclick="docExplorerToggleOcultos()" style="color:var(--accent)">'+(DOC_EXPLORER_VER_OCULTOS?'ocultar':'ver')+' eliminados ('+DOC_EXPLORER_OCULTOS_MANIFEST.items.length+')</a>':'')+'</p>';
+var h='<p style="font-size:12px;color:var(--muted);margin-bottom:8px">'+DOC_EXPLORER_ARCHIVOS.length+' archivo(s) — '+conFicha+' con ficha, '+sinFicha+' sin ficha'+(DOC_EXPLORER_ENLACES.length?' · '+DOC_EXPLORER_ENLACES.length+' enlazado(s)':'')+(DOC_EXPLORER_OCULTOS_MANIFEST.items.length?' · <a href="javascript:void(0)" onclick="docExplorerToggleOcultos()" style="color:var(--accent)">'+(DOC_EXPLORER_VER_OCULTOS?'ocultar':'ver')+' eliminados ('+DOC_EXPLORER_OCULTOS_MANIFEST.items.length+')</a>':'')+'</p>';
 h+=docExplorerHtmlPapelera();
 if(pendientesTotal)h+='<div style="background:#fdf6e8;border:1px solid #e6cf8f;color:#8a6d1a;border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:12px"><i class="fa-solid fa-lightbulb"></i> '+pendientesTotal+' sugerencia(s) genealógica(s) pendiente(s) de revisar en esta carpeta — ábrelas para verlas.</div>';
 h+='<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px">';
@@ -4656,6 +5080,7 @@ h2+='<button type="button" class="ef-btn ghost" title="Renombrar" style="positio
 h2+='</div>';
 return h2;
 }).join('');
+h+=DOC_EXPLORER_ENLACES.map(docExplorerHtmlEnlaceTarjeta).join('');
 h+='</div>';
 cont.innerHTML=h;
 DOC_EXPLORER_ARCHIVOS.forEach(function(el,idx){
@@ -4669,6 +5094,7 @@ var elImg=document.getElementById('docExplorerMini'+idx);
 if(elImg&&elImg.tagName==='I'){elImg.outerHTML='<img id="docExplorerMini'+idx+'" style="width:100%;height:100%;object-fit:cover" src="'+d.thumbnailLink+'">';}
 }).catch(function(){});
 });
+docExplorerMiniaturasEnlaces();
 docExplorerRenderDupPanel();
 }
 
@@ -4810,6 +5236,7 @@ if(mL.comentarios)filasL.push(['Comentarios',esc(mL.comentarios)]);
 }
 if(filasL.length)hL+='<table style="margin-top:10px;width:100%;font-size:13px">'+filasL.map(function(f){return '<tr><th style="text-align:left;width:140px;color:var(--muted);font-weight:600;padding:3px 0;vertical-align:top">'+f[0]+'</th><td style="padding:3px 0">'+f[1]+'</td></tr>';}).join('')+'</table>';
 if(mL&&mL.ocrTexto)hL+='<details style="margin-top:10px"><summary style="cursor:pointer;font-size:12px;font-weight:600;color:var(--muted)">Texto del documento (OCR)</summary><div style="white-space:pre-wrap;font-size:12px;background:var(--bg);padding:10px;border-radius:8px;margin-top:6px">'+esc(mL.ocrTexto)+'</div></details>';
+hL+=docExplorerHtmlVinculos(el,idx,true);
 det.innerHTML=hL;
 det.style.display='block';
 det.scrollIntoView({behavior:'smooth',block:'start'});
@@ -4876,9 +5303,11 @@ h+='<div style="background:var(--bg);border-radius:8px;padding:10px;margin-top:1
 }
 h+='<details style="margin-top:10px"><summary style="cursor:pointer;font-size:12px;font-weight:600;color:var(--muted)">Ver JSON completo del sidecar</summary><pre style="white-space:pre-wrap;font-size:11px;background:var(--bg);padding:10px;border-radius:8px;margin-top:6px">'+esc(JSON.stringify(m,null,2))+'</pre></details>';
 }
+h+=docExplorerHtmlVinculos(el,idx,false);
 if(el.driveFileId)h+='<p style="margin-top:10px"><a class="ef-btn ghost" target="_blank" rel="noopener" href="https://drive.google.com/file/d/'+encodeURIComponent(el.driveFileId)+'/view"><i class="fa-brands fa-google-drive"></i> Abrir archivo original en Drive</a></p>';
 h+='<div style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--border)"><button type="button" class="ef-btn" style="background:#C4653A;border-color:#C4653A;color:#fff" onclick="docExplorerEliminarArchivo('+idx+',this)"><i class="fa-solid fa-trash"></i> Eliminar archivo</button><p style="font-size:11px;color:var(--muted);margin-top:4px">Lo quita de la lista para todos (se puede restaurar desde «ver eliminados»); si además eres el dueño del archivo en Drive, también se manda a su papelera.</p></div>';
 det.innerHTML=h;
+try{abejaMontar(det);}catch(eAb){}
 det.style.display='block';
 det.scrollIntoView({behavior:'smooth',block:'start'});
 }
@@ -4889,7 +5318,7 @@ if(esLector()){toast('Tu perfil es de solo lectura: no puedes hacer esto',true);
 var el=DOC_EXPLORER_ARCHIVOS[idx];
 if(!el)return;
 if(!(await exigirIdentidadGoogle()))return;
-if(!(await confirmarApp('Se moverá "'+el.nombreDrive+'" a la carpeta BASURA del libro (desaparece para todos, no solo para ti). Se puede restaurar después desde «ver eliminados», o tú, como dueño, puedes vaciar BASURA del todo cuando quieras.',{titulo:'Eliminar archivo',textoAceptar:'Eliminar'})))return;
+if(!(await confirmarApp(docExplorerAvisoVinculos(el)+'Se moverá "'+el.nombreDrive+'" a la carpeta BASURA del libro (desaparece para todos, no solo para ti). Se puede restaurar después desde «ver eliminados», o tú, como dueño, puedes vaciar BASURA del todo cuando quieras.',{titulo:'Eliminar archivo',textoAceptar:'Eliminar'})))return;
 botonCargando(btn,true,'Eliminando...');
 try{
 var quien=(googleIdentidad&&(googleIdentidad.name||googleIdentidad.email))||'alguien';
