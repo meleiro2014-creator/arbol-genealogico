@@ -453,11 +453,8 @@ button,.pill,.retrato,.cel,.dia{touch-action:manipulation;-webkit-tap-highlight-
 .drv-aviso{flex-wrap:nowrap;text-align:left;gap:8px;padding:6px 10px;font-size:12px}
 .drv-aviso .pill{flex:none;min-height:36px;padding:6px 12px;font-size:12px}
 .dia:not(.sel) .dia-bio-t{max-height:8.5em;overflow-y:auto}
-.dia:not(.sel) .dia-rec h4{cursor:pointer;margin:0;min-height:32px;letter-spacing:.12em}
-.dia:not(.sel) .dia-rec h4::after{content:'\25BE';flex:none;margin-left:auto;background:none;height:auto}
-.dia:not(.sel) .dia-rec.abierto h4{margin-bottom:12px}
-.dia:not(.sel) .dia-rec.abierto h4::after{content:'\25B4'}
-.dia:not(.sel) .dia-rec:not(.abierto) #recCont{display:none}
+.dia-rec[hidden]{display:none}
+.dia-recbtn{margin-top:8px}
 }
 </style>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -1139,7 +1136,7 @@ return s;
   var DIA={reyes:{k:0,id:null},personajes:{k:0,id:null}},DIA_REC=null,DIA_TAB=null,DIA_ESPERA=false,DIA_TIMER=null;
   /* DIA_SEL: persona elegida en una galería (se enseña en la cabecera, con el mismo aspecto que el personaje del día).
      DIA_DENTRO: se está dentro de una categoría o de un territorio (ahí no sale el personaje del día). */
-  var DIA_SEL=null,DIA_DENTRO=false,DIA_Y=null;   /* DIA_Y: dónde estaba la galería al elegir, para volver ahí al quitar la persona */
+  var REC_ID=null,DIA_SEL=null,DIA_DENTRO=false,DIA_Y=null;   /* DIA_Y: dónde estaba la galería al elegir, para volver ahí al quitar la persona */
   /* Hasta que llegan las biografías no se enseña el personaje del día: si se pintaba antes, salía uno y, al llegar las biografías,
      «saltaba» a otro (se prefiere a quien tiene biografía). Si tardan demasiado (6 s), se muestra el que toque y ya no cambia. */
   function esperaBios(){
@@ -1197,9 +1194,17 @@ return s;
     var bioH=bio?'<div class="dia-bio"><div class="dia-bio-t" tabindex="0" role="region" aria-label="Biografía de '+esc(r.nombre)+'">'+bioHTML(bio.texto)+'</div>'+(fu.length?'<div class="dia-bio-f">'+esc(fu.join(' · '))+'</div>':'')+'</div>'
       :(BIOS_OK?'<div class="dia-bio"><div class="dia-bio-t"><p><i>'+(BIOS_FIABLES?'Todavía no hay biografía de este personaje.':'No se ha podido leer la biografía. Toca la abeja de arriba para conectar con Drive.')+'</i></p></div></div>':'');
     b.className='dia'+(sel?' sel':'');
-    b.innerHTML=(sel?'<button type="button" class="dia-x" aria-label="Quitar a '+esc(r.nombre)+' de la cabecera" title="Cerrar">×</button>':'')+'<span class="dia-foto"'+(abre?' role="button" tabindex="0" aria-label="Abrir la ficha de '+esc(r.nombre)+'"':'')+'>'+fotoHTML(r.foto,r.nombre)+'</span><span class="dia-txt">'+(sel?'':'<span class="dia-etq">Personaje del día</span>')+'<span class="dia-nom">'+esc(r.nombre)+'</span>'+(sub?'<span class="dia-reino">'+esc(sub)+'</span>':'')+(v?'<span class="dia-vida">Vida: '+esc(v)+'</span>':'')+(puedeGestionarFicha()?'<button type="button" class="pill dia-ver"><i class="fa-solid fa-id-card" aria-hidden="true"></i> Ver ficha completa</button>':'')+'</span>'+bioH+'<section class="dia-rec" id="diaRec" aria-label="Recorrido genealógico"><h4>Tu recorrido hasta aquí</h4><div id="recCont"></div></section>';
+    b.innerHTML=(sel?'<button type="button" class="dia-x" aria-label="Quitar a '+esc(r.nombre)+' de la cabecera" title="Cerrar">×</button>':'')+'<span class="dia-foto"'+(abre?' role="button" tabindex="0" aria-label="Abrir la ficha de '+esc(r.nombre)+'"':'')+'>'+fotoHTML(r.foto,r.nombre)+'</span><span class="dia-txt">'+(sel?'':'<span class="dia-etq">Personaje del día</span>')+'<span class="dia-nom">'+esc(r.nombre)+'</span>'+(sub?'<span class="dia-reino">'+esc(sub)+'</span>':'')+(v?'<span class="dia-vida">Vida: '+esc(v)+'</span>':'')+(puedeGestionarFicha()?'<button type="button" class="pill dia-ver"><i class="fa-solid fa-id-card" aria-hidden="true"></i> Ver ficha completa</button>':'')+' <button type="button" class="pill dia-recbtn" aria-controls="diaRec" aria-expanded="false"><i class="fa-solid fa-route" aria-hidden="true"></i> <span>Ver mi recorrido</span></button></span>'+bioH+'<section class="dia-rec" id="diaRec" hidden aria-label="Recorrido genealógico"><h4>Tu recorrido hasta aquí</h4><div id="recCont"></div></section>';
     b.hidden=false;
-    pintarRecorrido(r);
+    /* El recorrido solo se calcula si se ha pedido; al cambiar de persona vuelve a quedar cerrado */
+    if(REC_ID!==String(r.id))REC_ID=null;else verRecorrido(r);
+  }
+  function verRecorrido(r){
+    var sec=$('diaRec'),bt=document.querySelector('#heroDia .dia-recbtn'),ver=REC_ID===String(r.id);
+    if(!sec||!bt)return;
+    bt.setAttribute('aria-expanded',ver?'true':'false');
+    bt.querySelector('span').textContent=ver?'Ocultar recorrido':'Ver mi recorrido';
+    if(ver)pintarRecorrido(r);else sec.hidden=true;
   }
   /* Repinta el personaje del día en la pestaña donde esté (al llegar las biografías, al cambiar una foto…) */
   function refrescaDia(){if(CARGADO&&DIA_TAB)pintarDia(DIA_TAB);}
@@ -1207,7 +1212,11 @@ return s;
   $('heroDia').addEventListener('click',function(ev){
     var t=ev.target;if(!t.closest)return;
     if(t.closest('.dia-x')){quitarElegida();return;}
-    if(t.closest('.dia-rec h4')){t.closest('.dia-rec').classList.toggle('abierto');return;}
+    if(DIA_REC&&t.closest('.dia-recbtn')){
+      REC_ID=REC_ID===String(DIA_REC.id)?null:String(DIA_REC.id);verRecorrido(DIA_REC);
+      if(REC_ID)$('diaRec').scrollIntoView({behavior:'smooth',block:'nearest'});
+      return;
+    }
     if(DIA_REC&&t.closest('.dia-ver'))abrirFicha(DIA_REC);   /* ficha completa (editar biografía, foto, abrir en el árbol…) */
   });
 
@@ -1677,7 +1686,7 @@ return s;
         $('recElegir').addEventListener('click',function(){irHash('estirpe');pintarEstirpe('');});
         return;
       }
-      if(!EST_P[id]){sec.hidden=true;return;}
+      if(!EST_P[id]){c.innerHTML='<p class="rec-msg">Este personaje no está en los datos del árbol, así que no se puede calcular el recorrido.</p>';return;}
       if(yo===id){c.innerHTML='<p class="rec-res">Este personaje eres tú.</p>';return;}
       var info=recComunes(yo,id),items=[],vistos={},nom=recNom(r.nombre),x=recSexo(id);
       var pol=recPolitico(yo,id),mejor=null,cabecera=null;
