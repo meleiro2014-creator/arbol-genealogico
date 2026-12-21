@@ -5,11 +5,11 @@ Objetivo de esta guía: que la IA llegue a la función correcta en 2 o 3 búsque
 
 | Dato | Valor |
 |---|---|
-| Edición de la guía | **12** (19-12-2026: **índice ligero**, Fases 1–7 del plan «Índice ligero» (2026.12.19.12–.18): almacén `indice`, arranque con fichas ligeras, fichas completas bajo demanda, Informes/Exportar/Gestor de Control adaptados, `bIdx` sin repetir la normalización de nombres. Edición 11: lecturas de configuración en paralelo con `lAll` y nombres de búsqueda diferidos, 2026.12.19.11; `lAll` sin `count()` previo, .10; copia local de los años calculados, .9. Edición 10: optimización conservadora del arranque .8, módulo `ARR`, D1–D3) |
+| Edición de la guía | **14** (21-12-2026: **Galería de Ilustres autónoma** y arreglos de móvil, ver §3.3. Edición 13: 20-12-2026, ver §13.2. Edición 12: 19-12-2026: **índice ligero**, Fases 1–7 del plan «Índice ligero» (2026.12.19.12–.18): almacén `indice`, arranque con fichas ligeras, fichas completas bajo demanda, Informes/Exportar/Gestor de Control adaptados, `bIdx` sin repetir la normalización de nombres. Edición 11: lecturas de configuración en paralelo con `lAll` y nombres de búsqueda diferidos, 2026.12.19.11; `lAll` sin `count()` previo, .10; copia local de los años calculados, .9. Edición 10: optimización conservadora del arranque .8, módulo `ARR`, D1–D3) |
 | Verificado leyendo código en esta edición | **`nucleo.js` 2026.12.19.18 (4.000 líneas), `index.html` (15.112) e `index_control.html` (2.278) APP_VERSION 2026.12.19.18; `gestor.js` y `cambios.js` leídos solo para localizar las llamadas a `bIdx`.** Sintaxis comprobada con `node`; la lógica del índice (Fases 2–6) y del arreglo de `bIdx` se probó con bases simuladas (6.000–25.000 fichas) y con 1.000 fichas, **no en navegador, ni contra Drive, ni con las 130.000 fichas reales**. Edición 11 y anteriores: ver el historial (§13.2). |
-| Heredado de la edición 1 sin re-verificar | `index.html`, `index_linajes.html`, `sw.js`, resto de módulos `.js`, Anexo A |
+| Heredado de la edición 1 sin re-verificar | `index.html`, `sw.js`, resto de módulos `.js`, Anexo A | `index_linajes.html`: verificadas en la edición 14 solo las zonas de §3.3.
 | Publicado | `fotos.js` 2026.12.13.1 (reducción a 1200 px y fondo crema; ver §9) |
-| Cambio preparado y **sin publicar** | **19-12-2026: `nucleo.js`, `index.html` e `index_control.html` 2026.12.19.18 (índice ligero completo, ver §1 «Índice ligero»; publicar los tres juntos, `nucleo.js` primero; `informes.js` declara .17: solo aviso en consola).** Antes, 2026.12.19.11 (ver §1: «Años calculados» y «Optimización del arranque»). Anteriores: `nucleo.js`, `index_control.html`, `cambios.js`, `gestor.js` y `ayudaia.js` 2026.12.13.3 e `idsreservados.js` (mosaico «IDs reservados», errores anotados en el registro de cambios, mosaicos dorados del Archivero, descarga de la guía; ver §1), `fotos.js` 2026.12.13.2 (panel «Recuperar originales de FOTO-BORRADAS»; ver §1 y §5.3), `ayudaia.js` 2026.12.13.1 (mosaico «Ayuda técnica (IA)»), `index_control.html` rediseñado con ese mosaico, esta guía y `5-INDICE_SIMBOLOS.md` regenerado; **14-12-2026:** `fotos.js` y `gestor.js` 2026.12.14.1 e `index_control.html` con los sufijos `-cal1` (fotos) y `-ape1` (gestor) y la opción `tono` del filtro de Calidad (ver §2 y §9); **15-12-2026:** `cambios.js` y `gestor.js` 2026.12.15.1 (una ficha, un registro por Cronista; ver §5.5) e `index_control.html` con el sufijo `-reg1` en todas las cargas de `cambios.js` (11) y de `gestor.js` (3); `novedades.js` con la entrada 2026.12.15.1 |
+| Cambio preparado y **sin publicar** | **21-12-2026: `index_linajes.html` y `index.html` (Galería autónoma; publicar la Galería primero; `APP_VERSION` no cambia).** Sin probar en móvil ni contra Drive real. **19-12-2026: `nucleo.js`, `index.html` e `index_control.html` 2026.12.19.18 (índice ligero completo, ver §1 «Índice ligero»; publicar los tres juntos, `nucleo.js` primero; `informes.js` declara .17: solo aviso en consola).** Antes, 2026.12.19.11 (ver §1: «Años calculados» y «Optimización del arranque»). Anteriores: `nucleo.js`, `index_control.html`, `cambios.js`, `gestor.js` y `ayudaia.js` 2026.12.13.3 e `idsreservados.js` (mosaico «IDs reservados», errores anotados en el registro de cambios, mosaicos dorados del Archivero, descarga de la guía; ver §1), `fotos.js` 2026.12.13.2 (panel «Recuperar originales de FOTO-BORRADAS»; ver §1 y §5.3), `ayudaia.js` 2026.12.13.1 (mosaico «Ayuda técnica (IA)»), `index_control.html` rediseñado con ese mosaico, esta guía y `5-INDICE_SIMBOLOS.md` regenerado; **14-12-2026:** `fotos.js` y `gestor.js` 2026.12.14.1 e `index_control.html` con los sufijos `-cal1` (fotos) y `-ape1` (gestor) y la opción `tono` del filtro de Calidad (ver §2 y §9); **15-12-2026:** `cambios.js` y `gestor.js` 2026.12.15.1 (una ficha, un registro por Cronista; ver §5.5) e `index_control.html` con el sufijo `-reg1` en todas las cargas de `cambios.js` (11) y de `gestor.js` (3); `novedades.js` con la entrada 2026.12.15.1 |
 | Archivos compañeros | `5-INDICE_SIMBOLOS.md` (índice generado: función → archivo:línea; **regenerado en la edición 12 para `nucleo.js` 2026.12.19.18, `fotos.js`, `ayudaia.js`, `index_control.html` e `index.html`**), `indice.py`, `comprobar.py`. **Los lee el mosaico «Ayuda técnica (IA)»: deben estar publicados junto a `index_control.html`** (ver §1) |
 
 **Marcas de fiabilidad.** ✔ = verificado en el código en la edición indicada. ◻ = heredado de la edición 1, no re-verificado. ⚠ = hueco o hipótesis: tratarlo como pregunta abierta, no como hecho.
@@ -71,6 +71,11 @@ Columna **Subir** = los únicos archivos que el usuario debe aportar para ese ca
 | **La «Ayuda técnica» descarga el paquete sin la guía** | `iaDescargar()`, `iaLeerConAlternativas()`, `iaEstadoGuia()` (ayudaia.js) | ✔ Lee los archivos **publicados** junto a `index_control.html` con el nombre exacto; si no están, prueba nombres como `4-GUIA_TECNICA (1).md` y los guarda con el nombre bueno, avisa antes de descargar sin ellos, lo marca en `LEEME_PARA_LA_IA.md` y ofrece enlaces «Descargar la guía / el índice». Si el aviso persiste, **no están publicados con ese nombre**. | ayudaia.js |
 | **Aviso de versión en consola** | `NUCLEO_VERSION`, `APP_VERSION`, `*_VERSION` | Ver §8. Solo escribe aviso, pero indica caché mezclada. | los archivos citados |
 | **Etiquetas, Galería o reinos fallan** | Formato exacto `Rey/Reina/Dirigente de <territorio> (año-año)` y `Personaje relevante (<categoría>)` | ◻ La Galería depende de ese formato. Catálogo en nucleo.js («CATÁLOGO DE ETIQUETAS»). | index_linajes.html, nucleo.js |
+| **Galería sin conectar / abeja gris** | `sesion()`, `conectarAqui()`, `drvCtx()`, `actualizarDrive()` | ✔ Sesión propia en `sessionStorage` `lb_gal_drive`; el token dura ≈1 h. La app borra el suyo al salir (`pagehide`). | index_linajes.html |
+| **Galería no deja editar / no reconoce el perfil** | `cargarPerfil()`, `gestor()`, objeto `PROPIO` | ✔ Lee `ARBOL_OFICIAL/usuarios.json` (o su copia local). | index_linajes.html |
+| **Galería: «no hay biografía», escudos o categorías no salen** | `cargarBiografias()`, `PROPIO.linajesEscudosCargar`, `etiquetasCfg()` | ✔ Sin Drive: solo lo guardado en el dispositivo. | index_linajes.html |
+| **Galería: recorrido raro o muestra a quien no debe** | `recVecinos()`, `recVisible()`; `abrirGaleriaIlustres()` | ✔ No hay paso directo entre hermanos. Ocultos: `lb_gal_ocultos`. | index_linajes.html, index.html |
+| **Sale la barra de Android al abrir la Galería** | `abrirGaleriaIlustres()` | ✔ Instalada como app: misma ventana; en navegador: pestaña nueva. | index.html |
 
 ---
 
@@ -120,7 +125,7 @@ Buscar aquí la etiqueta que cita el usuario. Archivo de la pantalla: `index_con
 |---|---|---|
 | `index.html` | **El Libro**: Buscar, Árbol, Ficha, Cronología, Relación, Documentos | Todos |
 | `index_control.html` | **Panel de control** (mantenimiento y administración) | Cronista y Archivero |
-| `index_linajes.html` | **Galería de Ilustres** (autónoma: no carga `nucleo.js`) | Todos |
+| `index_linajes.html` | **Galería de Ilustres** (autónoma: no carga `nucleo.js`; conecta con Drive por sí sola, §3.3) | Todos |
 
 ```mermaid
 flowchart LR
@@ -203,6 +208,15 @@ flowchart LR
 
 Cambiar `cambios.js` o `gestor.js` afecta a varios mosaicos; cambiar `nucleo.js` afecta a las dos páginas principales.
 
+### 3.3 Galería de Ilustres sin la app ✔ (edición 14)
+
+- **Puente propio `PROPIO`:** repite las funciones `linajes…` y `firma…` de la app (perfil, biografías, escudos, iconos, etiquetas, firmas). Si se cambia una en `index.html` o `etiquetas.js`, revisar su gemela.
+- **Sesión:** `sesion()` toma, por orden, el traspaso `libro_traspasoDrive`, la sesión viva de la app y `lb_gal_drive`. Al salir deja un traspaso `de:'galeria'`, que `index.html` recoge al cargar.
+- **Constantes duplicadas** (cambiarlas en los dos sitios): Client ID, alcance de Drive, carpeta raíz por defecto y cuenta del Archivero.
+- **Con la app abierta (`window.opener`)** se sigue usando para «Abrir en el árbol», datos en memoria, mi ficha y visibilidad. Sin ella: `index.html?persona=ID`, IndexedDB, `lb_gal_yo` / `lb_yo` y `lb_gal_ocultos`.
+- **Móvil:** biografía del personaje del día limitada en altura y recorrido plegado (`.dia-rec.abierto`).
+- **Limitaciones:** por enlace directo no existe `lb_gal_ocultos` (privacidad); una foto guardada sin la app va a `FOTO/<ID>.jpg` y entra en el árbol con «Importar fotos».
+
 ---
 
 ## 4. Contrato global ◻
@@ -245,7 +259,7 @@ Cambiar `cambios.js` o `gestor.js` afecta a varios mosaicos; cambiar `nucleo.js`
 
 No cambiar nombres ni versiones sin plan de migración: las tres páginas las comparten. ✔ El almacén `copias`/`BK` **ya no se escribe ni se lee** en los guardados parciales (comentario del propio código).
 
-**Claves de `localStorage` / `sessionStorage` vistas en el código ✔:** `libro_traspasoDrive`, `libro_irControl`, `libro_volverConectado`, `libro_personaActiva` (sessionStorage); `conexionRegistrada`, `lb_tema`, `fotUltimaCopia`, `fotCalidad` (localStorage). ◻ de la edición 1: `libroAncestros_driveSession_v1`, `libroAncestros_identidadRecordada_v1` (30 días), `libroAncestros_usuariosCache_v1`, `libroAncestros_driveModoManual_v1`, `lb_yo`, `lb_gal_abeja_cerrada`.
+**Claves de `localStorage` / `sessionStorage` vistas en el código ✔:** `libro_traspasoDrive`, `libro_irControl`, `libro_volverConectado`, `libro_personaActiva` (sessionStorage); `conexionRegistrada`, `lb_tema`, `fotUltimaCopia`, `fotCalidad` (localStorage). ◻ de la edición 1: `libroAncestros_driveSession_v1`, `libroAncestros_identidadRecordada_v1` (30 días), `libroAncestros_usuariosCache_v1`, `libroAncestros_driveModoManual_v1`, `lb_yo`, `lb_gal_abeja_cerrada`. Galería (✔ edición 14): `lb_gal_drive` (sessionStorage); `lb_gal_ocultos`, `lb_gal_yo`, `lb_yo` (localStorage).
 
 **Añadido en la edición 11 ✔:** almacén `configuracion` (CFG), clave `anocalcMapaLocal` (`{mapa,fecha,guardadoEn}`: copia compacta de los años calculados; ver §1) junto a `anocalcEstado` (`datosVersion`/`calculoVersion`) y la configuración de medias; `localStorage` `lAllTotalUltimo` (número de fichas de la última carga completa, solo para estimar el porcentaje de la barra de arranque).
 
@@ -345,7 +359,7 @@ Para cada flujo, **las funciones por las que pasa** (leer solo esas).
 | **Editar con IA** ✔ | Ficha elegida → `gemPanelHtml(id,p)` → `gemConstruirPrompt(id)` → copiar → (fuera: Gemini) → pegar → `fotProponer` (ver arriba). |
 | **Análisis de calidad** ✔ | `fotCalIniciar()` → `fotCargarDetector()` (MediaPipe) → por foto `fotEvaluar(w,h,caras,fondo,persona)` con `FOT_CRIT`. |
 | **Aviso entre pestañas** ◻ | BroadcastChannel `ancestros-datos` (fichas modificadas) y `ancestros-ficha` (abrir ficha en otra ventana). |
-| **Galería** ◻ | Lee IndexedDB y usa las funciones `linajes…` de `window.opener`. **Renombrar una rompe la Galería.** |
+| **Galería** ✔ | Lee IndexedDB y Drive. Usa `window.opener` si existe (`irAFicha`, `D`, `miFichaId`, `puedeVerPersona`) y `PROPIO` para el resto. **Renombrar esas funciones o claves la rompe.** |
 | **Actualización** ◻ | El Libro relee su propio HTML y compara `APP_VERSION`. |
 
 ---
@@ -408,6 +422,8 @@ Para cada flujo, **las funciones por las que pasa** (leer solo esas).
 | Dato | Dónde | Duración / nota |
 |---|---|---|
 | Token de Google | memoria; `sessionStorage` (`libro_traspasoDrive`) solo durante el traspaso | un uso, 2 min ◻ |
+| Token de Google de la Galería | `sessionStorage` `lb_gal_drive` de su pestaña | hasta que caduca (≈1 h) o se cierra ✔ |
+| IDs ocultos para el perfil (`lb_gal_ocultos`) | `localStorage` | hasta la siguiente apertura desde la app ✔ |
 | Identidad recordada | `libroAncestros_identidadRecordada_v1` | 30 días ◻ |
 | Sesión de Drive guardada | `libroAncestros_driveSession_v1` | ◻; existen `guardarSesionDriveLocal`, `borrarSesionDriveLocal` y `borrarSoloTokenDrive` (nombres ✔, comportamiento no leído) |
 | **El árbol** | IndexedDB `Genealogia` | ⚠ **Pregunta abierta de prioridad alta:** ¿cada perfil guarda en su navegador el árbol completo o solo lo que puede ver? Si es completo, un Allegado tiene en su equipo datos que `puedeVerPersona` le oculta en pantalla. |
@@ -464,7 +480,7 @@ No existen pruebas automáticas. Flujo mínimo recomendado:
 6. Dónde se define `mostrarPromptLimpiezaIA()` (§2).
 7. Tamaño de impresión de pósters y fotos para fijar `FOT_LADO_MAX` (§9).
 8. ¿Admite el cliente OAuth `http://localhost`? (§12)
-9. `index.html`, `index_linajes.html`, `sw.js` y el resto de módulos: no analizados en esta edición.
+9. `index.html`, `sw.js` y el resto de módulos: no analizados en esta edición.
 10. Fusión de registros pendientes (§5.5): lógica probada con `node` y con el registro real (639 registros → 200), sin probar contra Drive ni en navegador. Caso a vigilar: si el Archivero da «Conforme» justo cuando el Cronista amplía ese registro, `guardarCambiosArbolCompleto` (que gana por `actualizadoEn`) puede dejarlo otra vez pendiente con el contenido fundido; aplicarlo de nuevo es inocuo salvo en `eliminar` (anota «ya no existe»). `importar.js` no se leyó: no se sabe si asume un registro por cambio.
 11. **(Edición 11)** Medir en el móvil el efecto real de quitar el `count()` de `lAll` (comparar «TOTAL carga de fichas»): el ahorro de ≈1.800 ms es una estimación sin medir.
 12. **(Edición 11)** Sincronización de años calculados contra Drive real (descarga, comparación de `fecha`, guardado con `sPersonas`) y con un segundo dispositivo: solo probada con datos de ejemplo.
@@ -492,6 +508,7 @@ No existen pruebas automáticas. Flujo mínimo recomendado:
 | 4 | 13-12-2026 | Mosaico «Ayuda técnica (IA)» y `ayudaia.js`; revisión del `index_control.html` rediseñado (§4, §8); `fotDevolverOriginales` conectado al panel de recuperación. |
 | 3 | 13-12-2026 | Panel de recuperación de originales (fotos.js .13.2); formato de nombre y propiedades en `FOTO-BORRADAS` (§1, §2, §5.3). |
 | 2 | 13-12-2026 | Protocolo de trabajo y regla de aprendizaje; §1 síntoma → dónde (con archivos a subir); §2 pantalla → función; §3.1 mapa de `nucleo.js` (incluye el prompt de Gemini, no documentado antes); §5.3 estado de las fotos; §6 escala con tabla de medidas pendientes; §8 regla de versiones y orden de publicación; §9 parámetros de fotos; §10.1 datos en equipo compartido; §12 pruebas; Anexo A con prioridades. Índice de símbolos generado. |
+| 14 | 21-12-2026 | Galería de Ilustres autónoma (§3.3), filas nuevas en §1, claves y datos en equipo compartido. Probada solo con datos y Drive simulados |
 
 ---
 
