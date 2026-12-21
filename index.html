@@ -511,6 +511,14 @@ html[data-tema="relieve"] .tema-btn i{transform:rotate(90deg)}
 .fac-av{width:46px;height:46px;border-radius:50%;overflow:hidden;margin:0 auto 5px;background:var(--bg);border:1.5px solid var(--border);box-sizing:border-box}
 .fac-av img{width:100%;height:100%;object-fit:cover;display:block}
 .fac-box.fac-self .fac-av{width:54px;height:54px}
+/* Abuelos siempre en una sola fila (4 columnas) y cada pareja sobre su hijo/a, también en el móvil */
+.fac-row.fac-gen{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;max-width:612px;margin:0 auto}
+.fac-gen>.fac-box{box-sizing:border-box;min-width:0;max-width:none;padding:6px 2px;overflow-wrap:anywhere}
+.fac-row.fac-padres>.fac-box{grid-column:span 2;justify-self:center;width:100%;max-width:150px}
+.fac-connector.fac-doble{max-width:612px;margin:0 auto}
+.fac-connector.fac-doble::before{left:25%}
+.fac-connector.fac-doble::after{content:'';position:absolute;left:75%;top:0;bottom:0;width:1px;background:var(--border)}
+@media(max-width:420px){.fac-gen>.fac-box{font-size:9px}.fac-abuelos .fac-av{width:40px;height:40px}}
 .fic-lugarcalc-tag{color:var(--accent);font-style:italic;font-weight:700;opacity:.85}
 /* ===== MEJORA UX: separación visual de acciones irreversibles en Herramientas (ver 1. Usabilidad) ===== */
 .herr-item-danger{background:rgba(166,52,43,.05);border:1px solid rgba(166,52,43,.2);margin-top:10px}
@@ -7691,10 +7699,10 @@ return'<div class="fac-box '+(claseExtra||'')+'"'+attrs+' title="'+escAttr(fn(pe
 function htmlEsquemaArbolFicha(id,p,padreObj,madreObj,abuelos){
 if(!padreObj&&!madreObj)return'';
 function abueloDe(etq){var m=abuelos.filter(function(a){return a[0]===etq;});return m.length?m[0][1]:null;}
-var filaAbuelos='<div class="fac-row">'+cajaArbol(abueloDe('Abuelo paterno'),'',undefined,'mayor')+cajaArbol(abueloDe('Abuela paterna'),'',undefined,'mayor')+cajaArbol(abueloDe('Abuelo materno'),'',undefined,'mayor')+cajaArbol(abueloDe('Abuela materna'),'',undefined,'mayor')+'</div>';
-var filaPadres='<div class="fac-row">'+cajaArbol(padreObj,'',undefined,'adulto')+cajaArbol(madreObj,'',undefined,'adulto')+'</div>';
+var filaAbuelos='<div class="fac-row fac-gen fac-abuelos">'+cajaArbol(abueloDe('Abuelo paterno'),'',undefined,'mayor')+cajaArbol(abueloDe('Abuela paterna'),'',undefined,'mayor')+cajaArbol(abueloDe('Abuelo materno'),'',undefined,'mayor')+cajaArbol(abueloDe('Abuela materna'),'',undefined,'mayor')+'</div>';
+var filaPadres='<div class="fac-row fac-gen fac-padres">'+cajaArbol(padreObj,'',undefined,'adulto')+cajaArbol(madreObj,'',undefined,'adulto')+'</div>';
 var filaPersona='<div class="fac-row">'+cajaArbol(p,'fac-self',false)+'</div>';
-return'<div class="fic-arbol-caja"><div class="fac-titulo">Árbol genealógico</div>'+(abuelos.length?filaAbuelos+'<div class="fac-connector"></div>':'')+filaPadres+'<div class="fac-connector"></div>'+filaPersona+'</div>';
+return'<div class="fic-arbol-caja"><div class="fac-titulo">Árbol genealógico</div>'+(abuelos.length?filaAbuelos+'<div class="fac-connector fac-doble"></div>':'')+filaPadres+'<div class="fac-connector"></div>'+filaPersona+'</div>';
 }
 /* ===== Pestañas de la ficha (Datos/Familia/Abuelos/Hermanos) =====
    Sustituye las tarjetas apiladas por una vista con pestañas para reducir
