@@ -1086,7 +1086,7 @@ body.perfil-cronista .solo-cronista,body.perfil-admin .solo-cronista{display:fle
 <button class="hero-icon-btn" id="restaurarArbolPrincipalBtn" style="display:none" onclick="restaurarArbolOficialPrincipal()" title="Restaurar árbol oficial: carga la última copia oficial guardada en Google Drive (solo datos, sin fotos)" aria-label="Restaurar árbol oficial"><i class="fa-solid fa-tree" aria-hidden="true"></i><span class="hero-icon-cap">Restaurar</span></button>
 <button class="hero-icon-btn" id="subirArbolPrincipalBtn" style="display:none" onclick="subirCopiaADrive('progresoAccionWrap')" title="Subir el árbol oficial a Google Drive (copia fechada, conserva las 5 últimas). Solo Archivero" aria-label="Subir árbol oficial a Drive"><i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i><span class="hero-icon-cap">Subir a Drive</span></button>
 <button class="hero-icon-btn" id="copiaLocalPrincipalBtn" style="display:none" onclick="guardarBackupArbolLocal(false)" title="Guardar la copia local de backup-arbol.json en una carpeta de este ordenador (sin pasar por Drive). Solo Archivero" aria-label="Guardar copia local del árbol"><i class="fa-solid fa-hard-drive" aria-hidden="true"></i><span class="hero-icon-cap">Copia local</span></button>
-<button class="hero-icon-btn" id="btnGaleriaIlustres" onclick="window.open('index_linajes.html','linajes')" title="Galería de Ilustres: los linajes y personajes relevantes de tu base de datos (se abre en otra pestaña)" aria-label="Galería de Ilustres"><i class="fa-solid fa-crown" aria-hidden="true"></i><span class="hero-icon-cap">Ilustres</span></button>
+<button class="hero-icon-btn" id="btnGaleriaIlustres" onclick="abrirGaleriaIlustres()" title="Galería de Ilustres: los linajes y personajes relevantes de tu base de datos (se abre en otra pestaña)" aria-label="Galería de Ilustres"><i class="fa-solid fa-crown" aria-hidden="true"></i><span class="hero-icon-cap">Ilustres</span></button>
 <button class="hero-icon-btn" onclick="mostrarHerramientas()" title="Herramientas" aria-label="Herramientas" aria-haspopup="dialog" style="position:relative"><i class="fa-solid fa-toolbox" aria-hidden="true"></i><span class="hero-icon-cap">Herramientas</span><span id="insigniaNovedades" aria-hidden="true" style="display:none;position:absolute;top:-4px;right:-4px;width:11px;height:11px;border-radius:50%;background:var(--accent);border:2px solid var(--card)"></span></button>
 <button class="hero-icon-btn tema-btn" id="btnTema" onclick="alternarTema()" title="Cambiar los colores: clásico, muelle (azul y ámbar) o relieve (madera, cuero y bronce)" aria-label="Cambiar los colores de la aplicación" aria-pressed="false"><i class="fa-solid fa-circle-half-stroke" aria-hidden="true"></i><span class="hero-icon-cap">Color</span></button>
 <button class="hero-icon-btn" id="btnComprobarVersion" style="display:none" onclick="comprobarVersionManual()" title="Comprobar si hay una versión más reciente" aria-label="Comprobar si hay una versión más reciente"><i class="fa-solid fa-rotate" aria-hidden="true"></i><span class="hero-icon-cap">Versión</span></button>
@@ -15494,6 +15494,22 @@ function actividad(){ocultar();clearTimeout(t);t=setTimeout(mostrar,ESPERA_MS);}
 ['mousemove','mousedown','keydown','touchstart','wheel','scroll','click'].forEach(function(ev){window.addEventListener(ev,actividad,{passive:true,capture:true});});
 actividad();
 })();
+</script>
+<script>
+/* Al volver de la galería en la misma ventana se recupera la conexión con Drive. */
+window.addEventListener('load',function(){setTimeout(function(){
+try{var t=JSON.parse(sessionStorage.getItem('libro_traspasoDrive')||'null');if(t&&t.de==='galeria')aplicarTraspasoDrive();}catch(e){}
+},1500);});
+/* Instalada como app: la galería se abre en la misma ventana (sin la barra de Android). */
+function abrirGaleriaIlustres(){
+var ok=true;
+try{
+localStorage.setItem('lb_gal_ocultos',JSON.stringify(D.filter(function(p){return !puedeVerPersona(p.ID);}).map(function(p){return String(p.ID);})));
+localStorage.setItem('lb_gal_yo',String((typeof miFichaId==='function'&&miFichaId())||''));
+}catch(e){ok=false;}
+var app=window.navigator.standalone===true||(window.matchMedia&&matchMedia('(display-mode: standalone)').matches);
+if(app&&ok)location.href='index_linajes.html';else window.open('index_linajes.html','linajes');
+}
 </script>
 </body>
 </html>

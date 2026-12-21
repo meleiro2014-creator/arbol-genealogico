@@ -448,7 +448,19 @@ button,.pill,.retrato,.cel,.dia{touch-action:manipulation;-webkit-tap-highlight-
 .est-nodo{position:relative;display:flex;align-items:center;gap:0;padding:8px 0}.est-anio i{font-weight:400;opacity:.8}.est-anio{width:52px;text-align:right;font:700 15px var(--serif);color:var(--muted);flex:none}.est-punto{width:17px;height:17px;border-radius:50%;background:var(--card);border:4px solid var(--c);margin:0 8px 0 5px;flex:none;z-index:1}
 .est-card{flex:1;min-width:0;display:flex;align-items:center;gap:10px;text-align:left;background:var(--card);border:2px solid var(--border);border-radius:12px;padding:8px 10px;cursor:pointer;font-family:'Lato',sans-serif;color:var(--text)}.est-card:hover{border-color:var(--c)}
 .est-foto{width:46px;height:56px;border-radius:8px;overflow:hidden;flex:none;background:#efe6d8}.est-foto img,.est-foto svg{width:100%;height:100%;object-fit:cover;display:block}.est-tx{display:flex;flex-direction:column;min-width:0}.est-tx b{font:700 15px var(--serif)}.est-tx em{font-style:normal;color:var(--accent);font-size:12px}.est-firma img{display:block;max-width:150px;max-height:38px;margin-top:3px;mix-blend-mode:multiply;opacity:.9}.est-tx small{color:var(--muted);font-size:12px}.est-cony{color:var(--muted);font-size:12px;font-style:italic;margin-top:2px;cursor:pointer}.est-cony:hover{color:var(--accent);text-decoration:underline}
+.dia>*,.dia-rec,.dia-bio{min-width:0;max-width:100%}.dia{flex-wrap:wrap}.dia-bio,.dia-rec,.ficha .bio{overflow-wrap:anywhere}.rec-tabs{flex-wrap:wrap;overflow:visible}.rec-tab{white-space:normal;max-width:100%}.logo-icon{cursor:pointer;border-radius:50%;border:2px solid var(--border)}.logo-icon.on{border-color:var(--green)}.logo-icon.off img{filter:grayscale(1);opacity:.55}
+@media(max-width:640px){
+.drv-aviso{flex-wrap:nowrap;text-align:left;gap:8px;padding:6px 10px;font-size:12px}
+.drv-aviso .pill{flex:none;min-height:36px;padding:6px 12px;font-size:12px}
+.dia:not(.sel) .dia-bio-t{max-height:8.5em;overflow-y:auto}
+.dia:not(.sel) .dia-rec h4{cursor:pointer;margin:0;min-height:32px;letter-spacing:.12em}
+.dia:not(.sel) .dia-rec h4::after{content:'\25BE';flex:none;margin-left:auto;background:none;height:auto}
+.dia:not(.sel) .dia-rec.abierto h4{margin-bottom:12px}
+.dia:not(.sel) .dia-rec.abierto h4::after{content:'\25B4'}
+.dia:not(.sel) .dia-rec:not(.abierto) #recCont{display:none}
+}
 </style>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
 
@@ -925,7 +937,7 @@ return s;
   var EST_P=null,EST_OTRO=null;
   function leerTodos(){return new Promise(function(res){var r;try{r=indexedDB.open('Genealogia');}catch(e){res([]);return;}r.onupgradeneeded=function(e){try{e.target.transaction.abort();}catch(x){}};r.onerror=r.onblocked=function(){res([]);};r.onsuccess=function(){var db=r.result;if(!db.objectStoreNames.contains('personas')){db.close();res([]);return;}var out=[],c;try{c=db.transaction('personas','readonly').objectStore('personas').openCursor();}catch(e){db.close();res([]);return;}c.onsuccess=function(ev){var cur=ev.target.result;if(cur){if(cur.value)out.push(cur.value);cur.continue();}else{db.close();res(out);}};c.onerror=function(){db.close();res(out);};};});}
   function estDatos(){if(EST_P)return Promise.resolve(EST_P);var o=opener_();var s=(o&&o.D&&o.D.length)?Promise.resolve(o.D):leerTodos();return s.then(function(a){var m={};a.forEach(function(p){if(p&&p.ID!=null)m[String(p.ID)]=p;});EST_P=m;return m;});}
-  function estYo(){if(EST_OTRO&&EST_P[EST_OTRO])return EST_OTRO;var o=opener_(),id=null;try{if(o&&typeof o.miFichaId==='function')id=o.miFichaId();}catch(e){}if(!id){try{id=localStorage.getItem('lb_yo');}catch(e){}}return id&&EST_P[String(id)]?String(id):null;}
+  function estYo(){if(EST_OTRO&&EST_P[EST_OTRO])return EST_OTRO;var o=opener_(),id=null;try{if(o&&typeof o.miFichaId==='function')id=o.miFichaId();}catch(e){}if(!id){try{id=localStorage.getItem('lb_gal_yo')||localStorage.getItem('lb_yo');}catch(e){}}return id&&EST_P[String(id)]?String(id):null;}
   function estPadres(id){var p=EST_P[id];if(!p)return[null,null];var a=String(p.PADRE==null?'':p.PADRE),b=String(p.MADRE==null?'':p.MADRE);return[EST_P[a]?a:null,EST_P[b]?b:null];}
   function estApe(id){var p=EST_P[id];return p?String(p.APELLIDO1||'').trim():'';}
   function estLleva(id,S){var p=EST_P[id];return !!p&&(sin(p.APELLIDO1).trim()===S||sin(p.APELLIDO2).trim()===S);}
@@ -1015,7 +1027,7 @@ return s;
     var g=$('guiaTxt');if(g){g.dataset.v='';g.textContent=viejo?'El más antiguo que conozco con '+nom+' es '+nombreDe(viejo.p)+', de '+viejo.nac+'. Toca a quien quieras y abro su ficha.':'Esta estirpe aún no tiene años conocidos; toca a cualquiera y abro su ficha.';}
   }
   /* Firmas de la carpeta FIRMAS de Drive, vía la app (solo con la app abierta y Drive conectado) */
-  function estFirmas(c){var o=opener_();if(!o||typeof o.firmaCargarIndice!=='function'||typeof o.firmaObtenerUrl!=='function')return;try{o.firmaCargarIndice().then(function(ix){if(!ix)return;c.querySelectorAll('.est-card').forEach(function(b){var id=b.dataset.id;if(!ix[id])return;o.firmaObtenerUrl(id).then(function(u){var s=b.querySelector('.est-firma');if(u&&s)s.innerHTML='<img src="'+u+'" alt="Firma">';}).catch(function(){});});}).catch(function(){});}catch(e){}}
+  function estFirmas(c){var o=PROPIO;if(!o||typeof o.firmaCargarIndice!=='function'||typeof o.firmaObtenerUrl!=='function')return;try{o.firmaCargarIndice().then(function(ix){if(!ix)return;c.querySelectorAll('.est-card').forEach(function(b){var id=b.dataset.id;if(!ix[id])return;o.firmaObtenerUrl(id).then(function(u){var s=b.querySelector('.est-firma');if(u&&s)s.innerHTML='<img src="'+u+'" alt="Firma">';}).catch(function(){});});}).catch(function(){});}catch(e){}}
   function pintarEstirpe(sl){var c=$('estirpeCont');c.innerHTML=cargandoHTML('Buscando tus antepasados…');estDatos().then(function(){var yo=estYo();if(!yo){estElegir(c);return;}var a=estAbanico(yo);if(sl)estLineaVista(c,yo,a,sl);else estAbanicoVista(c,yo,a);});}
 
   /* ===== Reyes: portada de reinos, agrupados ===== */
@@ -1052,7 +1064,7 @@ return s;
   }
   var PERSONAS_BRUTAS=[];
   function cargarCategoriasPersonajes(){
-    var o=opener_();
+    var o=PROPIO;
     if(!o||typeof o.linajesCategoriasCargar!=='function')return Promise.resolve();
     return Promise.resolve().then(function(){return o.linajesCategoriasCargar();}).then(function(l){
       if(!Array.isArray(l))return;
@@ -1065,7 +1077,7 @@ return s;
     }).catch(function(){});
   }
   function cargarGruposReinos(){
-    var o=opener_();
+    var o=PROPIO;
     if(!o||typeof o.linajesReinosGruposCargar!=='function')return Promise.resolve();
     return Promise.resolve().then(function(){return o.linajesReinosGruposCargar();}).then(function(m){
       if(!m||typeof m!=='object')return;
@@ -1183,7 +1195,7 @@ return s;
     var v=aniosTxt(r.nac,r.def,r.vivo),bio=bioDe(r.id),fu=[];
     if(bio&&bio.fuente)fu.push('Fuente: '+bio.fuente);
     var bioH=bio?'<div class="dia-bio"><div class="dia-bio-t" tabindex="0" role="region" aria-label="Biografía de '+esc(r.nombre)+'">'+bioHTML(bio.texto)+'</div>'+(fu.length?'<div class="dia-bio-f">'+esc(fu.join(' · '))+'</div>':'')+'</div>'
-      :(BIOS_OK?'<div class="dia-bio"><div class="dia-bio-t"><p><i>Todavía no hay biografía de este personaje.</i></p></div></div>':'');
+      :(BIOS_OK?'<div class="dia-bio"><div class="dia-bio-t"><p><i>'+(BIOS_FIABLES?'Todavía no hay biografía de este personaje.':'No se ha podido leer la biografía. Toca la abeja de arriba para conectar con Drive.')+'</i></p></div></div>':'');
     b.className='dia'+(sel?' sel':'');
     b.innerHTML=(sel?'<button type="button" class="dia-x" aria-label="Quitar a '+esc(r.nombre)+' de la cabecera" title="Cerrar">×</button>':'')+'<span class="dia-foto"'+(abre?' role="button" tabindex="0" aria-label="Abrir la ficha de '+esc(r.nombre)+'"':'')+'>'+fotoHTML(r.foto,r.nombre)+'</span><span class="dia-txt">'+(sel?'':'<span class="dia-etq">Personaje del día</span>')+'<span class="dia-nom">'+esc(r.nombre)+'</span>'+(sub?'<span class="dia-reino">'+esc(sub)+'</span>':'')+(v?'<span class="dia-vida">Vida: '+esc(v)+'</span>':'')+(puedeGestionarFicha()?'<button type="button" class="pill dia-ver"><i class="fa-solid fa-id-card" aria-hidden="true"></i> Ver ficha completa</button>':'')+'</span>'+bioH+'<section class="dia-rec" id="diaRec" aria-label="Recorrido genealógico"><h4>Tu recorrido hasta aquí</h4><div id="recCont"></div></section>';
     b.hidden=false;
@@ -1195,6 +1207,7 @@ return s;
   $('heroDia').addEventListener('click',function(ev){
     var t=ev.target;if(!t.closest)return;
     if(t.closest('.dia-x')){quitarElegida();return;}
+    if(t.closest('.dia-rec h4')){t.closest('.dia-rec').classList.toggle('abierto');return;}
     if(DIA_REC&&t.closest('.dia-ver'))abrirFicha(DIA_REC);   /* ficha completa (editar biografía, foto, abrir en el árbol…) */
   });
 
@@ -1230,10 +1243,10 @@ return s;
 
   /* ===== Reyes: página de un reino (enlace #reino/<nombre>) ===== */
   /* Cronista o archivero: si la app expone linajesEsCronistaOArchivero() manda ese perfil; si no, se mantienen los permisos anteriores. */
-  function esGestor(){var o=opener_();try{if(o&&typeof o.linajesEsCronistaOArchivero==='function')return !!o.linajesEsCronistaOArchivero();}catch(e){}return null;}
+  function esGestor(){var o=PROPIO;try{if(o&&typeof o.linajesEsCronistaOArchivero==='function')return PERFIL?!!o.linajesEsCronistaOArchivero():null;}catch(e){}return null;}
   function puedeEditarEscudos(){
     if(esGestor()===false)return false;
-    var o=opener_();try{return !!(o&&typeof o.linajesEscudoPuedeEditar==='function'&&o.linajesEscudoPuedeEditar());}catch(e){return false;}
+    var o=PROPIO;try{return !!(o&&typeof o.linajesEscudoPuedeEditar==='function'&&o.linajesEscudoPuedeEditar());}catch(e){return false;}
   }
   function permisosUI(){
     var h=$('herramEsc');if(h)h.hidden=!puedeEditarEscudos();
@@ -1579,7 +1592,6 @@ return s;
     if(pa[0])r.push({id:pa[0],t:'padre'});
     if(pa[1])r.push({id:pa[1],t:'madre'});
     recHijosDe(id).forEach(function(h){r.push({id:h,t:'hijo'});});
-    recHermanos(id).forEach(function(h){r.push({id:h,t:'hermano'});});
     recConys(id).forEach(function(c){r.push({id:c,t:'conyuge'});});
     return r;
   }
@@ -1634,7 +1646,8 @@ return s;
     if(p.t==='hermano')return cap(recForma('hermano','hermana',x));
     return x==='M'?'Esposo':(x==='F'?'Esposa':'Cónyuge');
   }
-  function recVisible(id){var o=opener_();try{if(o&&typeof o.puedeVerPersona==='function')return !!o.puedeVerPersona(id);}catch(e){}return true;}
+  var OCULTOS=null;
+  function recVisible(id){var o=opener_();try{if(o&&typeof o.puedeVerPersona==='function')return !!o.puedeVerPersona(id);}catch(e){}if(!OCULTOS){OCULTOS={};try{JSON.parse(localStorage.getItem('lb_gal_ocultos')||'[]').forEach(function(k){OCULTOS[k]=1;});}catch(e){}}return !OCULTOS[id];}
   function recAbeja(txt){var sv='';try{var e=pbBeeSvg();e.setAttribute('class','rec-svg');sv=e.outerHTML||'';}catch(x){}return '<div class="rec-abeja"><div class="rec-bee" aria-hidden="true">'+sv+'</div><div class="rec-globo">'+esc(txt)+'</div></div>';}
   function recNom(n){return String(n||'este personaje').split(' ').slice(0,3).join(' ');}
   function recNodo(id,ext){
@@ -1695,7 +1708,7 @@ return s;
       }
       /* 1) el más corto de todos */
       var corto=recBFS(yo,id);
-      if(corto&&corto.length)anadir('Más corto',corto,info.lista.length?msgSangre(info.lista[0],true):'Este camino va solo por padres, hijos y hermanos.');
+      if(corto&&corto.length)anadir('Más corto',corto,info.lista.length?msgSangre(info.lista[0],true):'Este camino va solo por padres e hijos.');
       /* 2) uno de sangre por cada antepasado común más cercano */
       info.lista.slice(0,REC_MAX_SANGRE).forEach(function(a,n){
         var cam=recCaminoSangre(info,yo,id,a.id);if(!cam||!cam.length)return;
@@ -1745,7 +1758,7 @@ return s;
     if(r.cats&&r.cats.length)sub.push('Personaje relevante · '+r.cats.join(', '));
     var v=aniosTxt(r.nac,r.def,r.vivo);if(v)sub.push((r.vivo&&r.def===null?'Nacimiento: ':'Vida: ')+(v.indexOf('n. ')===0?v.slice(3):v));
     $('dSub').innerHTML=sub.map(esc).join('<br>');
-    $('dAbrir').hidden=!opener_();
+    $('dAbrir').hidden=false;
     pintarBio();
     pintarFotoAcc();
     $('dlg').showModal();
@@ -1757,6 +1770,7 @@ return s;
   $('dAbrir').addEventListener('click',function(){
     var o=opener_();
     if(o&&FICHA){try{o.irAFicha(FICHA.id);o.focus();}catch(e){}}
+    else if(FICHA){location.href='index.html?persona='+encodeURIComponent(FICHA.id);return;}
     $('dlg').close();
   });
 
@@ -1764,7 +1778,7 @@ return s;
   /* ===== Biografías (DATOS/biografias.json, gestionado por la app) ===== */
   function puedeEditarBio(){
     if(esGestor()===false)return false;
-    var o=opener_();try{return !!(o&&typeof o.linajesBiografiaPuedeEditar==='function'&&o.linajesBiografiaPuedeEditar());}catch(e){return false;}
+    var o=PROPIO;try{return !!(o&&typeof o.linajesBiografiaPuedeEditar==='function'&&o.linajesBiografiaPuedeEditar());}catch(e){return false;}
   }
   function puedeGestionarFicha(){var g=esGestor();return g!==null?g:puedeEditarBio();}
   function fechaTxt(iso){var d=new Date(iso);return isNaN(d)?'':d.toLocaleDateString('es-ES',{day:'numeric',month:'long',year:'numeric'});}
@@ -1795,7 +1809,7 @@ return s;
       f.textContent=x.join(' · ');
     }else{
       t.className='bio-txt vacia';
-      t.textContent=opener_()&&!BIOS_OK?'Cargando la biografía…':'Todavía no hay biografía de este personaje.';
+      t.textContent=opener_()&&!BIOS_OK?'Cargando la biografía…':(BIOS_FIABLES?'Todavía no hay biografía de este personaje.':'No se ha podido leer la biografía. Toca la abeja de arriba para conectar con Drive.');
       f.textContent='';
     }
     var pe=puedeGestionarFicha();$('bioEditar').hidden=!pe;
@@ -1815,15 +1829,11 @@ return s;
      Si no, una lista vacía no significa «nadie tiene biografía» y no se marca nada en rojo. */
   var BIOS_FIABLES=false;
   function cargarBiografias(){
-    var o=opener_();
-    if(!o||typeof o.linajesBiografiasCargar!=='function'){BIOS_OK=true;BIOS_FIABLES=false;return Promise.resolve();}
     function fin(){BIOS_OK=true;if($('dlg').open&&$('bioEdit').hidden)pintarBio();refrescaDia();if(avisaBio())repintarAvisos();}
-    return Promise.resolve().then(function(){return typeof o.linajesDriveEstado==='function'?o.linajesDriveEstado():true;}).then(function(conectado){
-      if(!conectado){BIOS_FIABLES=false;return;}
-      return Promise.resolve().then(function(){return o.linajesBiografiasCargar();}).then(function(m){
-        if(m&&typeof m==='object'){var nuevo={};Object.keys(m).forEach(function(k){var v=m[k];if(v&&typeof v.texto==='string')nuevo[k]=v;});BIOS=nuevo;BIOS_FIABLES=true;}
-        else BIOS_FIABLES=false;
-      });
+    var c=drvCtx();
+    if(!c){BIOS_FIABLES=false;return Promise.resolve().then(fin);}
+    return drvReintentar(function(){return drvLeerBios(c,false);},3).then(function(d){
+      var nuevo={};Object.keys(d.mapa).forEach(function(k){var v=d.mapa[k];if(v&&typeof v.texto==='string')nuevo[k]=v;});BIOS=nuevo;BIOS_FIABLES=true;
     }).catch(function(){BIOS_FIABLES=false;}).then(fin);
   }
   function abrirEdicionBio(){
@@ -1840,11 +1850,104 @@ return s;
      permiso (token de Drive y carpeta raíz, con linajesDriveContexto) y las peticiones a Drive se hacen desde esta pestaña,
      que es la que tienes delante. Además los errores salen con su causa real (p. ej. «Drive respondió 403»). */
   var DRV='https://www.googleapis.com',BIO_MAX=20000;
-  function drvCtx(){
-    var o=opener_();
-    if(!o||typeof o.linajesDriveContexto!=='function')return null;
-    try{var c=o.linajesDriveContexto();return (c&&typeof c==='object')?c:null;}catch(e){return null;}
+  /* ===== Sesión de Drive propia (misma clave que la app): la galería ya no depende de la pestaña de la app ===== */
+  var SES_KEY='libroAncestros_driveSession_v1',RAIZ='1PHLIt4B755m-r0XzEyAC-EU8h4bjSs_6';
+  try{var rq=indexedDB.open('Genealogia');rq.onupgradeneeded=function(e){try{e.target.transaction.abort();}catch(x){}};rq.onsuccess=function(){var db=rq.result;try{var g=db.transaction('configuracion','readonly').objectStore('configuracion').get('driveRootFolderId');g.onsuccess=function(){if(g.result&&g.result.valor)RAIZ=g.result.valor;db.close();};}catch(x){db.close();}};}catch(x){}
+  var GAL_SES='lb_gal_drive';
+  function vale(s){return !!(s&&s.token&&s.expira-Date.now()>30000);}
+  function sj(st,k){try{return JSON.parse(st.getItem(k)||'null');}catch(e){return null;}}
+  function ponSesion(s){try{sessionStorage.setItem(GAL_SES,JSON.stringify(s));}catch(e){}}
+  function sesion(){
+    var t=sj(sessionStorage,'libro_traspasoDrive');
+    if(t&&t.de!=='galeria'&&vale(t)){ponSesion(t);try{sessionStorage.removeItem('libro_traspasoDrive');}catch(e){}return t;}
+    var a=sj(localStorage,SES_KEY);if(vale(a)){ponSesion(a);return a;}
+    var m=sj(sessionStorage,GAL_SES);return vale(m)?m:null;
   }
+  window.addEventListener('pagehide',function(){var s=sesion();if(s)try{sessionStorage.setItem('libro_traspasoDrive',JSON.stringify({de:'galeria',t:Date.now(),token:s.token,expira:s.expira,raiz:RAIZ}));}catch(e){}});
+  /* Se llama directamente desde una pulsación: si se espera a otra promesa, el móvil bloquea la ventana de Google */
+  function conectarAqui(){
+    return new Promise(function(res){
+      if(!window.google||!google.accounts||!google.accounts.oauth2){res(false);return;}
+      var op={prompt:''};
+      try{var r=sj(localStorage,'libroAncestros_identidadRecordada_v1')||sj(localStorage,SES_KEY);if(r&&r.identidad&&r.identidad.email)op.hint=r.identidad.email;}catch(e){}
+      try{google.accounts.oauth2.initTokenClient({client_id:'281185555255-guasmuc8muuumetlqsbl2elma3vqpbc6.apps.googleusercontent.com',scope:'https://www.googleapis.com/auth/drive email profile',
+        callback:function(t){if(!t||!t.access_token){res(false);return;}ponSesion({token:t.access_token,expira:Date.now()+(parseInt(t.expires_in,10)||3500)*1000});res(true);},
+        error_callback:function(){res(false);}}).requestAccessToken(op);}catch(e){res(false);}
+    });
+  }
+  function drvCtx(){
+    var s=sesion(),o=opener_(),p=null;
+    try{if(o&&typeof o.linajesDriveContexto==='function')p=o.linajesDriveContexto();}catch(e){}
+    if(!s&&vale(p))s=p;
+    if(!s)return null;
+    return {token:s.token,expira:s.expira,raiz:(p&&p.raiz)||RAIZ,nombreDatos:'Datos',autor:AUTOR,puedeBio:gestor(),puedeFoto:gestor()};
+  }
+  /* ===== Puente propio: perfil, escudos y etiquetas sin la app ===== */
+  var PERFIL=null,PERFIL_TOKEN='',PERFIL_P=null,AUTOR='',ESC_FID=null;
+  function gestor(){return PERFIL==='administrador'||PERFIL==='colaborador';}
+  function leerJson(c,carpeta,nombre){
+    return drvCarpeta(c,carpeta,false).then(function(f){return f?drvArchivo(c,f,nombre):null;}).then(function(a){
+      return a?drvFetch(c,DRV+'/drive/v3/files/'+a.id+'?alt=media').then(function(r){return drvJson(r,'leer '+nombre);}):null;});
+  }
+  function cargarPerfil(){
+    var c=drvCtx();
+    if(!c){PERFIL=null;PERFIL_TOKEN='';PERFIL_P=null;return Promise.resolve();}
+    if(c.token===PERFIL_TOKEN&&PERFIL_P)return PERFIL_P;
+    PERFIL_TOKEN=c.token;
+    PERFIL_P=drvFetch(c,DRV+'/oauth2/v3/userinfo').then(function(r){return drvJson(r,'identificarte');}).then(function(d){
+      var mail=String(d.email||'').trim().toLowerCase();AUTOR=d.name||mail;
+      if(mail===atob('bWVsZWlybzIwMTRAZ21haWwuY29t')){PERFIL='administrador';return;}
+      function de(l){var u=(l||[]).filter(function(x){return String(x.email||'').trim().toLowerCase()===mail;})[0];PERFIL=u?String(u.tipo||'colaborador'):null;}
+      function copia(){var k=sj(localStorage,'libroAncestros_usuariosCache_v1');de(k&&k.usuarios);}
+      return leerJson(c,'ARBOL_OFICIAL','usuarios.json').then(function(x){if(x&&x.usuarios)de(x.usuarios);else copia();},copia);
+    }).catch(function(){PERFIL=null;PERFIL_P=null;});
+    return PERFIL_P;
+  }
+  function carpetaEscudos(c,crear){
+    if(ESC_FID)return Promise.resolve(ESC_FID);
+    return drvBuscar(c,"'"+c.raiz+"' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false").then(function(l){
+      var f=l.filter(function(x){return x.name.toLowerCase()==='escudos';})[0];
+      if(f)return (ESC_FID=f.id);
+      return crear?drvCarpeta(c,'escudos',true).then(function(id){return (ESC_FID=id);}):null;
+    });
+  }
+  function etiquetasCfg(){
+    var c=drvCtx(),copia=function(){return sj(localStorage,'lb_etq_cfg_cache');};
+    if(!c)return Promise.resolve(copia());
+    return leerJson(c,'Datos','etiquetas-config.json').then(function(x){return x||copia();},copia);
+  }
+  var FIRMAS=null;
+  var PROPIO={
+    firmaCargarIndice:function(){
+      var c=drvCtx();if(!c)return Promise.resolve(null);
+      return drvCarpeta(c,'FIRMAS',false).then(function(f){if(!f)return null;
+        return drvFetch(c,DRV+'/drive/v3/files?q='+encodeURIComponent("'"+f+"' in parents and mimeType='image/png' and trashed=false")+'&fields=files(id,name)&pageSize=1000&spaces=drive').then(function(r){return drvJson(r,'leer las firmas');}).then(function(d){
+          FIRMAS={};(d.files||[]).forEach(function(a){FIRMAS[a.name.replace(/\.png$/i,'')]=a.id;});return FIRMAS;});});
+    },
+    firmaObtenerUrl:function(id){
+      var c=drvCtx();if(!c||!FIRMAS||!FIRMAS[id])return Promise.resolve(null);
+      return drvFetch(c,DRV+'/drive/v3/files/'+FIRMAS[id]+'?alt=media').then(function(r){return r.ok?r.blob():null;}).then(function(b){return b?URL.createObjectURL(b):null;});
+    },
+    linajesEsCronistaOArchivero:function(){return gestor();},
+    linajesEsArchivero:function(){return PERFIL==='administrador';},
+    linajesBiografiaPuedeEditar:function(){return gestor()&&!!drvCtx();},
+    linajesEscudoPuedeEditar:function(){return PERFIL==='administrador'&&!!drvCtx();},
+    linajesCategoriasCargar:function(){return etiquetasCfg().then(function(x){return x&&x.categorias?x.categorias.map(function(k){return k.nombre;}):null;});},
+    linajesReinosGruposCargar:function(){return etiquetasCfg().then(function(x){if(!x||!x.grupos)return null;var m={};x.grupos.forEach(function(g){if(!g.sinGrupo)(g.reinos||[]).forEach(function(r){m[r]=g.nombre;});});return m;});},
+    linajesEscudosCargar:function(slugs){
+      var c=drvCtx(),out={};if(!c)return Promise.resolve(out);
+      return carpetaEscudos(c,false).then(function(f){if(!f)return out;
+        return Promise.all(slugs.map(function(s){return drvArchivo(c,f,s+'.png').then(function(a){if(!a)return;
+          return drvFetch(c,DRV+'/drive/v3/files/'+a.id+'?alt=media').then(function(r){return r.ok?r.blob():null;}).then(function(b){if(!b||!b.size)return;
+            return new Promise(function(ok){var fr=new FileReader();fr.onload=function(){out[s]=fr.result;ok();};fr.onerror=ok;fr.readAsDataURL(b);});});
+        }).catch(function(){});})).then(function(){return out;});
+      });
+    },
+    linajesEscudoGuardar:function(slug,data){
+      var c=drvCtx();if(!c||PERFIL!=='administrador')return Promise.reject(new Error('solo el Archivero puede cambiar escudos, con Drive conectado'));
+      return carpetaEscudos(c,true).then(function(f){return drvArchivo(c,f,slug+'.png').then(function(a){return drvSubir(c,f,slug+'.png',dataUrlABlob(data),'image/png',a?a.id:null);});});
+    }
+  };
   function drvFetch(c,url,op,ms){
     op=op||{};
     var h={Authorization:'Bearer '+c.token};
@@ -1968,7 +2071,7 @@ return s;
   }
   function guardarBioVia(o,r,e){
     return drvPermiso(SIN_RESPUESTA_BIO).then(function(c){
-      if(!c)return conLimite(o.linajesBiografiaGuardar(r.id,e),60000,SIN_RESPUESTA_BIO);   /* camino antiguo */
+      if(!c)throw new Error(SIN_DRIVE);   /* camino antiguo */
       if(!c.puedeBio)throw new Error('Solo el Archivero o el Cronista pueden editar biografías, con Drive conectado.');
       e.texto=e.texto.replace(/\r\n?/g,'\n').trim();e.fuente=e.fuente.slice(0,300);
       if(e.texto.length>BIO_MAX)throw new Error('La biografía es demasiado larga: '+e.texto.length+' caracteres (máximo '+BIO_MAX+').');
@@ -1986,8 +2089,7 @@ return s;
     if(GUARDANDO)return;
     var o=opener_(),r=FICHA;
     if(!r)return;
-    if(!o||(typeof o.linajesBiografiaGuardar!=='function'&&typeof o.linajesDriveContexto!=='function')){bioEst('Abre esta página desde la app para guardar biografías.');return;}
-    var texto=$('bioTa').value.trim(),fuente=$('bioFu').value.trim();
+        var texto=$('bioTa').value.trim(),fuente=$('bioFu').value.trim();
     if(!texto){bioEst('Escribe el texto de la biografía.');return;}
     var e={texto:texto,fuente:fuente,fecha:new Date().toISOString(),nombre:r.nombre||nombreActualDe(r.id)};
     GUARDANDO=true;$('bioGuardar').disabled=true;$('bioCancelar').disabled=true;bioEst('Guardando…');
@@ -2004,7 +2106,7 @@ return s;
      Exige que la app exponga linajesEsArchivero(). Si no existe, el apartado no se muestra a nadie. */
   var IMP_MAX_BYTES=10*1024*1024, IMP=null, BH_OCUPADO=false;
   var IMP_EXTRAS=['reinado','reino','padre','madre','sobrenombre','nombre'];
-  function esArchivero(){var o=opener_();try{return !!(o&&typeof o.linajesEsArchivero==='function'&&o.linajesEsArchivero()===true);}catch(e){return false;}}
+  function esArchivero(){var o=PROPIO;try{return !!(o&&typeof o.linajesEsArchivero==='function'&&o.linajesEsArchivero()===true);}catch(e){return false;}}
   function bhEst(t){$('bhEst').textContent=t||'';}
   function bhCerrarPrevia(){IMP=null;$('bhPrevia').hidden=true;$('bhPrevia').innerHTML='';}
   /* Pantalla activa de la Galería: «personajes» o «reyes». Todos los informes se refieren a la suya. */
@@ -2363,7 +2465,7 @@ return s;
   }
   var SIN_RESPUESTA='La app no responde: en el móvil el navegador duerme la pestaña de la app mientras estás en esta. Vuelve a la pestaña de la app, espera unos segundos, regresa aquí y pulsa otra vez «Guardar esta foto» (la foto sigue aquí).';
   var FOTO_AYUDA='Pulsa «Foto de Wikipedia» y te propongo una. Si no hay o no es buena, en Google mantén pulsada la imagen, «Copiar imagen», vuelve aquí y pulsa «Pegar foto» (o descárgala y usa «Elegir archivo»).';
-  var SIN_DRIVE='Falta conectar con Drive. Cierra esta ficha y toca «Conectar con Drive» en la barra de arriba, o conéctate desde la app.';
+  var SIN_DRIVE='Falta conectar con Drive. Cierra esta ficha y toca la abeja de arriba.';
   function fotoEst(t){$('fotoEst').textContent=t||'';}
   function pintarFotoAcc(){
     var ok=!!FICHA&&puedeGestionarFicha();
@@ -2469,10 +2571,10 @@ return s;
      aplique en el árbol. Si la app está dormida (móvil), no se espera a que termine: la foto ya está en Drive. */
   function guardarFotoVia(o,r,d){
     return drvPermiso(SIN_RESPUESTA).then(function(c){
-      if(!c)return conLimite(o.linajesFotoGuardar(r.id,d),60000,SIN_RESPUESTA).then(function(){return {via:'app'};});   /* camino antiguo */
+      if(!c)throw new Error(SIN_DRIVE);   /* camino antiguo */
       if(!c.puedeFoto)throw new Error('Solo el Archivero o el Cronista pueden cambiar fotos, con Drive conectado.');
       return drvReintentar(function(){return drvGuardarFoto(c,r.id,d);},2).then(function(){
-        if(typeof o.linajesFotoGuardar!=='function')return {via:'drive'};
+        if(!o||typeof o.linajesFotoGuardar!=='function')return {via:'drive'};
         return conLimite(o.linajesFotoGuardar(r.id,d),15000,'tarde').then(function(){return {via:'app'};},function(er){
           return {via:'drive',aviso:(er&&er.message&&er.message!=='tarde')?er.message:''};
         });
@@ -2483,45 +2585,37 @@ return s;
     if(GUARDANDO)return;
     var o=opener_(),r=FICHA,d=FOTO_PEND;
     if(!r||!d)return;
-    if(!o||(typeof o.linajesFotoGuardar!=='function'&&typeof o.linajesDriveContexto!=='function')){fotoEst('Abre esta página desde la app para guardar fotos (y actualiza la app si ya lo hiciste).');return;}
     GUARDANDO=true;$('fotoOk').disabled=true;$('fotoNo').disabled=true;fotoEst('Guardando la foto…');
     guardarFotoVia(o,r,d).then(function(res){
       GUARDANDO=false;
       FOTO_PEND=null;$('fotoConf').hidden=true;
       fotoActualizada(r.id,d);
       if(FICHA===r)$('dFoto').innerHTML=fotoHTML(d,r.nombre);
-      fotoEst(res.via==='app'?'Foto guardada.':(res.aviso?'Foto subida a Drive, pero la app no pudo aplicarla en el árbol: '+res.aviso:'Foto subida a Drive. El árbol de la app se actualizará al volver a ella.'));
+      fotoEst(res.via==='app'?'Foto guardada.':(res.aviso?'Foto subida a Drive, pero la app no pudo aplicarla en el árbol: '+res.aviso:'Foto guardada en Drive. Para verla en el árbol, usa «Importar fotos».'));
     }).catch(function(e){fotoEst(textoErrorGuardar(e,'No se pudo guardar la foto: '));}).then(function(){GUARDANDO=false;$('fotoOk').disabled=false;$('fotoNo').disabled=false;});
   });
 
   /* ===== Drive: barra de aviso con botón «Conectar con Drive» (solo aparece si falta la conexión) ===== */
   var DRIVE;   /* true conectado · false sin conectar · null página abierta sin la app · undefined aún sin comprobar */
-  function leerDrive(){
-    var o=opener_();
-    if(!o||typeof o.linajesDriveEstado!=='function')return Promise.resolve(null);
-    return Promise.resolve().then(function(){return o.linajesDriveEstado();}).then(function(v){return !!v;}).catch(function(){return false;});
-  }
+  function leerDrive(){return Promise.resolve(!!drvCtx());}
   function pintarDrive(){
     var av=$('drvAviso'),tx=$('drvTxt'),bt=$('drvBtn');
+    var lg=document.querySelector('.logo-icon');if(lg){lg.classList.toggle('on',DRIVE===true);lg.classList.toggle('off',DRIVE!==true);lg.title=DRIVE===true?'Drive conectado':'Drive sin conectar: toca para conectar';}
     if(DRIVE===undefined||DRIVE===true){av.hidden=true;return;}
     if(DRIVE===null){tx.textContent='Esta página está abierta sin la app. Para editar fotos y biografías ábrela desde la app: Herramientas → Galería de Ilustres.';bt.hidden=true;av.hidden=false;return;}
     tx.textContent=esGestor()===true?'Sin conectar con Drive no se pueden guardar fotos ni biografías.':'Sin conectar con Drive no se ven los escudos ni las biografías.';
     bt.hidden=false;av.hidden=false;
   }
   function actualizarDrive(){
-    return leerDrive().then(function(v){
+    return cargarPerfil().then(leerDrive).then(function(v){
       var cambio=(v!==DRIVE);DRIVE=v;pintarDrive();pintarHerrBio();
       if(cambio){permisosUI();if(v===true&&CARGADO&&!GUARDANDO)refrescar();}
     });
   }
   /* Devuelve true si hay Drive; si no, intenta conectarlo a través de la app (una sola pulsación para el cronista) */
   function asegurarDrive(){
-    return leerDrive().then(function(v){
-      if(v===true)return true;
-      var o=opener_();
-      if(!o||typeof o.linajesDriveConectar!=='function')return false;
-      return Promise.resolve().then(function(){return o.linajesDriveConectar();}).catch(function(){}).then(actualizarDrive).then(function(){return DRIVE===true;});
-    });
+    if(drvCtx())return actualizarDrive().then(function(){return true;});
+    return conectarAqui().then(function(){return actualizarDrive();}).then(function(){return DRIVE===true;});
   }
   function conDrive(fn,est){
     asegurarDrive().then(function(ok){if(ok)fn();else (est||bioEst)(SIN_DRIVE);});
@@ -2533,6 +2627,8 @@ return s;
       msgBarra(ok?'Drive conectado.':'No se pudo conectar desde aquí. Abre la app, toca la pastilla de Drive y vuelve.',6000);
     });
   });
+  (function(){var lg=document.querySelector('.logo-icon');if(!lg)return;lg.setAttribute('role','button');lg.tabIndex=0;
+    lg.addEventListener('click',function(){asegurarDrive().then(function(ok){msgBarra(ok?'Drive conectado.':'No se pudo conectar. Toca otra vez la abeja.',5000);});});})();
   window.addEventListener('focus',function(){if(!GUARDANDO)actualizarDrive();});
   setInterval(function(){if(!GUARDANDO&&!document.hidden)actualizarDrive();},5000);
 
@@ -2599,7 +2695,7 @@ return s;
   /* Drive: en lotes pequeños y en el orden en que se ven en pantalla; cada escudo se pinta en cuanto llega */
   function slugsCats(){return CAT_LISTA.map(function(x){return claveIco(x.cat);});}
   function cargarLotes(slugs){
-    var o=opener_();
+    var o=PROPIO;
     if(!o||typeof o.linajesEscudosCargar!=='function'||!slugs.length)return Promise.resolve();
     var lotes=[];
     for(var i=0;i<slugs.length;i+=8)lotes.push(slugs.slice(i,i+8));
@@ -2631,7 +2727,7 @@ return s;
     cargarEscudos().catch(function(){}).then(function(){if(barra){ESC_BARRA=false;if(!REFRESCANDO){$('actBee').innerHTML='';$('actBar').hidden=true;}}});
   }
   function guardarEscudo(n,d){
-    var o=opener_();
+    var o=PROPIO;
     if(!o||typeof o.linajesEscudoGuardar!=='function'){estado('Abre esta página desde la app para guardar escudos.');return;}
     estado('Guardando el escudo…',true);
     Promise.resolve().then(function(){return o.linajesEscudoGuardar(slug(n),d);}).then(function(){
@@ -2654,7 +2750,7 @@ return s;
 
   function estadoIco(t,trabajando){var e=$('estIco');if(e)e.innerHTML=esc(t||'')+(trabajando?'<span class="est-bee">'+barraAbeja()+'</span>':'');}
   function guardarIcono(c,d){
-    var o=opener_(),k=claveIco(c);
+    var o=PROPIO,k=claveIco(c);
     if(!o||typeof o.linajesEscudoGuardar!=='function'){estadoIco('Abre esta página desde la app para guardar iconos.');return;}
     estadoIco('Guardando el icono…',true);
     Promise.resolve().then(function(){return o.linajesEscudoGuardar(k,d);}).then(function(){
@@ -2757,7 +2853,7 @@ return s;
     PERSONAS_BRUTAS=p;
     REINOS=recoger(p);REINO_POR_SLUG={};Object.keys(REINOS).forEach(function(n){REINO_POR_SLUG[slug(n)]=n;});
     var r=recogerPersonajes(p);PERS=r.lista;CAT_LISTA=r.orden;
-    return leerDrive().then(function(v){
+    return cargarPerfil().then(leerDrive).then(function(v){
       DRIVE=v;pintarDrive();
       CARGADO=true;render();
       if(v===false)return;
