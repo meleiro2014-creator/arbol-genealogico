@@ -3,7 +3,7 @@
    almacén de fotos bajo demanda y constructor del prompt de Gemini (GEM_*).
    Script CLÁSICO (no módulo): todo queda en el ámbito global, igual que cuando estaba en index.html.
    Se carga antes del script principal de index.html. Publicar siempre junto con index.html. */
-var NUCLEO_VERSION='2026.12.19.18';
+var NUCLEO_VERSION='2026.12.22.1';
 /* ===== PLAN 2 · PASO A1 · MEDIR EL ARRANQUE (no cambia el comportamiento) =====
    ARR guarda el tiempo de cada paso del arranque (abrir la base, leer fichas, normalizar, bIdx,
    componentes conexos, visibles, primer pintado), cuántas fichas se leyeron y la memoria si el navegador
@@ -1579,7 +1579,7 @@ return t;
 function gemPanelHtml(id,p){
 var e=gemEstado(id);
 var sid=safeId(id);
-var h='<details id="gem-panel" style="margin-top:14px;border:1px solid var(--border);border-radius:10px;padding:10px 12px;background:var(--card)"'+(GEM_ESTADO[id]&&GEM_ESTADO[id]._abierto?' open':'')+' ontoggle="gemEstado(\''+sid+'\')._abierto=this.open">';
+var h='<details id="gem-panel" style="margin-top:14px;border:1px solid var(--border);border-radius:4px;padding:10px 12px;background:var(--card)"'+(GEM_ESTADO[id]&&GEM_ESTADO[id]._abierto?' open':'')+' ontoggle="gemEstado(\''+sid+'\')._abierto=this.open">';
 h+='<summary style="cursor:pointer;font-weight:700;font-size:13px"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Reparar esta foto con Gemini (prompt + enlace a Drive)</summary>';
 h+='<div style="margin-top:10px;font-size:12px">';
 h+='<div style="display:flex;flex-direction:column;gap:6px">';
@@ -1602,12 +1602,12 @@ h+='<label id="gem-lbl-bordes" style="display:'+(e.modo==='foto'?'':'none')+'"><
 h+='</div>';
 h+='<div style="margin:10px 0 4px;font-weight:700">Rasgos que ves en la foto (se exigen en el prompt)</div><div style="display:flex;flex-wrap:wrap;gap:6px">';
 GEM_RASGOS.forEach(function(r){
-h+='<button type="button" class="gem-rasgo" data-r="'+r[0]+'" aria-pressed="'+(e.rasgos.indexOf(r[0])>=0)+'" onclick="gemRasgo(\''+sid+'\',\''+r[0]+'\')" style="font-size:11px;padding:3px 9px;border:1px solid var(--border);border-radius:999px;cursor:pointer;background:'+(e.rasgos.indexOf(r[0])>=0?'var(--accent)':'transparent')+';color:'+(e.rasgos.indexOf(r[0])>=0?'#fff':'inherit')+'">'+esc(r[1])+'</button>';
+h+='<button type="button" class="gem-rasgo" data-r="'+r[0]+'" aria-pressed="'+(e.rasgos.indexOf(r[0])>=0)+'" onclick="gemRasgo(\''+sid+'\',\''+r[0]+'\')" style="font-size:11px;padding:3px 9px;border:1px solid var(--border);border-radius:4px;cursor:pointer;background:'+(e.rasgos.indexOf(r[0])>=0?'var(--accent)':'transparent')+';color:'+(e.rasgos.indexOf(r[0])>=0?'#fff':'inherit')+'">'+esc(r[1])+'</button>';
 });
 h+='</div>';
 h+='<textarea class="ef-input" id="gem-extra" rows="2" placeholder="Algo más, más creativo (opcional): p. ej. «que parezca un retrato de estudio de 1920», «con corbata de lazo»..." style="margin-top:10px;width:100%;box-sizing:border-box" oninput="gemActualizar(\''+sid+'\')">'+esc(e.extra)+'</textarea>';
 h+='<div style="margin:10px 0 4px;font-weight:700">Prompt para Gemini</div>';
-h+='<textarea id="gem-prompt" readonly rows="7" style="width:100%;box-sizing:border-box;font-size:11px;border:1px solid var(--border);border-radius:8px;padding:8px;background:var(--bg,transparent);color:inherit">'+gemConstruirPrompt(id).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')+'</textarea>';
+h+='<textarea id="gem-prompt" readonly rows="7" style="width:100%;box-sizing:border-box;font-size:11px;border:1px solid var(--border);border-radius:4px;padding:8px;background:var(--bg,transparent);color:inherit">'+gemConstruirPrompt(id).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')+'</textarea>';
 h+='<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">';
 h+='<button type="button" class="ef-btn" onclick="gemCopiarPrompt()"><i class="fa-solid fa-copy"></i> Copiar prompt</button>';
 h+='<button type="button" class="ef-btn ghost" id="gem-btn-drive" onclick="gemAbrirFotoDrive(\''+sid+'\')"><i class="fa-brands fa-google-drive"></i> Abrir foto en Drive</button>';

@@ -2,6 +2,10 @@
    Se carga solo al abrirlo desde index.html (cargarNovedades()). Script clásico, no módulo.
    Publicar siempre junto con index.html. */
 var APP_CHANGELOG = [
+  { version:'2026.12.22.1', fecha:'2026-12-22', cambios:[
+    'Nuevo aspecto, más sencillo: sin degradados ni sombras en las cajas y con las esquinas casi rectas.',
+    'Galería de Ilustres: «Tu recorrido hasta aquí» solo aparece al pulsar «Ver mi recorrido».'
+  ]},
   { version:'2026.12.19.18', fecha:'2026-12-20', cambios:[
     'Documentos compartidos: un padrón u otro documento que nombra a varias personas se guarda una sola vez y se enlaza desde la carpeta de cada familiar. En «Documentos», ábrelo y pulsa «Vincular con otras personas…» (o «Vincular a la familia»).',
     'Los documentos enlazados se ven con el distintivo de enlace y «Compartido · en la ficha de…»; desde cualquiera de ellos puedes ir al original, vincular a más personas o quitar el enlace sin tocar el original.',

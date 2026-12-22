@@ -375,10 +375,10 @@ if(nac.anio!==null&&yFicha!==null){
 var d=Math.abs(nac.anio-yFicha);
 aviso=d<=2?'<span style="color:#2e7d32;font-weight:700">Año de nacimiento coincide con la ficha ('+yFicha+')</span>':'<span style="color:#b26a00;font-weight:700">Año distinto al de la ficha ('+yFicha+'): posible homónimo</span>';
 }else if(nac.anio===null){aviso='<span style="color:var(--muted)">Sin fecha de nacimiento en Wikidata: no se puede contrastar</span>';}
-var imgHtml=img?'<img src="https://commons.wikimedia.org/wiki/Special:FilePath/'+encodeURIComponent(String(img).replace(/ /g,'_'))+'?width=90" alt="" style="width:64px;height:80px;object-fit:cover;border-radius:8px;flex:none" loading="lazy" onerror="this.style.display=\'none\'">':'';
+var imgHtml=img?'<img src="https://commons.wikimedia.org/wiki/Special:FilePath/'+encodeURIComponent(String(img).replace(/ /g,'_'))+'?width=90" alt="" style="width:64px;height:80px;object-fit:cover;border-radius:4px;flex:none" loading="lazy" onerror="this.style.display=\'none\'">':'';
 var linea='Wikidata: '+id+(gid?' · Genealogics: '+gid:'')+(fsid?' · FamilySearch: '+fsid:'');
 WD_CACHE_RES[id]=linea;
-var h='<div style="display:flex;gap:10px;border:1px solid var(--border);border-radius:12px;padding:10px;margin-top:10px">'+imgHtml+'<div style="min-width:0;flex:1">';
+var h='<div style="display:flex;gap:10px;border:1px solid var(--border);border-radius:4px;padding:10px;margin-top:10px">'+imgHtml+'<div style="min-width:0;flex:1">';
 h+='<div style="font-weight:700">'+esc(lbl)+'</div>';
 if(desc)h+='<div style="font-size:12px;color:var(--muted)">'+esc(desc)+'</div>';
 h+='<div style="font-size:12px;margin-top:4px">';
@@ -462,7 +462,7 @@ var coord=wdValores(e,'P625')[0];
 var coordTxt=coord?(coord.latitude.toFixed(4)+', '+coord.longitude.toFixed(4)):'';
 var normal=cadena.join(', ');
 WD_CACHE_RES['L'+id]=normal;
-var h='<div style="border:1px solid var(--border);border-radius:12px;padding:10px;margin-top:10px">';
+var h='<div style="border:1px solid var(--border);border-radius:4px;padding:10px;margin-top:10px">';
 h+='<div style="font-weight:700">'+esc(wdEtiqueta(e))+' <span style="font-weight:400;font-size:12px;color:var(--muted)">'+esc(wdDescripcion(e))+'</span></div>';
 h+='<div style="font-size:12px;margin-top:4px">Jerarquía: '+esc(cadena.join(' › '))+'</div>';
 if(coordTxt)h+='<div style="font-size:12px">Coordenadas: '+esc(coordTxt)+'</div>';
@@ -519,7 +519,7 @@ var lista=ids.filter(function(id){return ents[id]&&wdIdsDe(ents[id],'P31').index
 if(!lista.length){cont.innerHTML='<p style="font-size:12px;color:var(--muted)">Sin casas o familias en Wikidata para «'+esc(q)+'». Prueba la forma inglesa («House of …») o el apellido solo.</p>';return;}
 cont.innerHTML=lista.map(function(id){
 var e=ents[id];WD_CACHE_RES['S'+id]=wdSparqlCasa(id);
-return '<div style="border:1px solid var(--border);border-radius:12px;padding:10px;margin-top:10px"><div style="font-weight:700">'+esc(wdEtiqueta(e))+'</div><div style="font-size:12px;color:var(--muted)">'+esc(wdDescripcion(e))+'</div><div style="font-size:11px;margin-top:6px"><a href="https://www.wikidata.org/wiki/'+id+'" target="_blank" rel="noopener">Wikidata '+id+'</a></div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button type="button" class="ef-btn ghost" onclick="wdAbrir(\'https://query.wikidata.org/#\'+encodeURIComponent(WD_CACHE_RES[\'S'+id+'\']))"><i class="fa-solid fa-up-right-from-square"></i> Miembros en query.wikidata.org</button><button type="button" class="ef-btn ghost" onclick="wdCopiar(\'S'+id+'\')"><i class="fa-solid fa-copy"></i> Copiar consulta SPARQL</button></div></div>';
+return '<div style="border:1px solid var(--border);border-radius:4px;padding:10px;margin-top:10px"><div style="font-weight:700">'+esc(wdEtiqueta(e))+'</div><div style="font-size:12px;color:var(--muted)">'+esc(wdDescripcion(e))+'</div><div style="font-size:11px;margin-top:6px"><a href="https://www.wikidata.org/wiki/'+id+'" target="_blank" rel="noopener">Wikidata '+id+'</a></div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button type="button" class="ef-btn ghost" onclick="wdAbrir(\'https://query.wikidata.org/#\'+encodeURIComponent(WD_CACHE_RES[\'S'+id+'\']))"><i class="fa-solid fa-up-right-from-square"></i> Miembros en query.wikidata.org</button><button type="button" class="ef-btn ghost" onclick="wdCopiar(\'S'+id+'\')"><i class="fa-solid fa-copy"></i> Copiar consulta SPARQL</button></div></div>';
 }).join('');
 }catch(err){cont.innerHTML='<p style="font-size:12px;color:var(--danger,#b00020)">No se pudo consultar Wikidata ('+esc(err.message||err)+').</p>';}
 }

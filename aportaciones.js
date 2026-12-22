@@ -54,10 +54,10 @@ var cont=document.getElementById('aportLista');if(!cont)return;
 if(!aportItems.length){cont.innerHTML='<p style="font-size:13px;color:var(--muted);text-align:center;padding:14px">No hay aportaciones pendientes.</p>';return;}
 cont.innerHTML=aportItems.map(function(it,i){
 var m=it.meta,por=(m.aportadoPor&&(m.aportadoPor.nombre||m.aportadoPor.email))||'alguien';
-var h='<div id="aportItem'+i+'" style="border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:12px">';
+var h='<div id="aportItem'+i+'" style="border:1px solid var(--border);border-radius:4px;padding:12px;margin-bottom:12px">';
 h+='<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><strong style="font-size:13px;word-break:break-all"><i class="fa-solid '+docsIconoPorMime(m.archivoDrive&&m.archivoDrive.mimeType,m.nombreOriginal)+'" aria-hidden="true"></i> '+esc(m.nombreOriginal||'')+'</strong><span style="font-size:11px;color:var(--muted)">'+esc(String(m.fecha||'').slice(0,10))+(m.archivoDrive&&m.archivoDrive.tamano?' · '+esc(docsTamanoTexto(m.archivoDrive.tamano)||''):'')+'</span></div>';
 h+='<p style="font-size:12px;color:var(--muted);margin:2px 0 6px">Enviado por '+esc(por)+'</p>';
-h+=m.comentarios?'<p style="font-size:13px;margin:0 0 8px;background:var(--bg);border-radius:8px;padding:8px">'+esc(m.comentarios)+'</p>':'<p style="font-size:12px;color:var(--muted);margin:0 0 8px">Sin comentario.</p>';
+h+=m.comentarios?'<p style="font-size:13px;margin:0 0 8px;background:var(--bg);border-radius:4px;padding:8px">'+esc(m.comentarios)+'</p>':'<p style="font-size:12px;color:var(--muted);margin:0 0 8px">Sin comentario.</p>';
 h+='<div id="aportVista'+i+'"></div>';
 h+='<button type="button" class="ef-btn ghost" onclick="aportVer('+i+')"><i class="fa-solid fa-eye"></i> Ver</button>';
 h+='<div class="ef-label" style="margin:10px 0 4px">¿A qué persona corresponde?</div>';
@@ -72,7 +72,7 @@ function aportVer(i){
 var it=aportItems[i],host=document.getElementById('aportVista'+i);if(!it||!host)return;
 if(host.innerHTML){host.innerHTML='';return;}
 var m=it.meta;
-host.innerHTML='<div style="margin-bottom:8px;border:1px solid var(--border);border-radius:10px;overflow:hidden;background:#000"><iframe src="https://drive.google.com/file/d/'+encodeURIComponent(m.driveFileId)+'/preview" style="width:100%;height:50vh;max-height:420px;border:0;display:block" allow="autoplay" loading="lazy" title="Vista previa"></iframe></div>';
+host.innerHTML='<div style="margin-bottom:8px;border:1px solid var(--border);border-radius:4px;overflow:hidden;background:#000"><iframe src="https://drive.google.com/file/d/'+encodeURIComponent(m.driveFileId)+'/preview" style="width:100%;height:50vh;max-height:420px;border:0;display:block" allow="autoplay" loading="lazy" title="Vista previa"></iframe></div>';
 }
 function aportBuscar(i,q){
 var lista=document.getElementById('aportRes'+i);if(!lista)return;

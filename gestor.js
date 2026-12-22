@@ -20,7 +20,7 @@ if(!esAdministrador())return'';
 var n=0;GES_BLOQUES_OCULTABLES.forEach(function(b){if(GES_OCULTAS[b[0]]===1)n++;});
 var h='<button class="ef-btn ghost" style="padding:4px 12px;font-size:11px" onclick="gesCartaAbrir()"><i class="fa-solid fa-sliders"></i> Categorías a la carta'+(n?' ('+n+' oculta'+(n===1?'':'s')+')':'')+'</button><button class="ef-btn ghost" style="padding:4px 12px;font-size:11px" onclick="gesMantenimientoSeguro()"><i class="fa-solid fa-broom"></i> Mantenimiento seguro</button>'+'<label style="font-size:11px;display:inline-flex;align-items:center;gap:4px"><input type="checkbox" '+(GES_DIFERIR?'checked ':'')+'onchange="gesDiferirCambiar(this.checked)"> Guardar al final</label>'+(GES_PEND.n>0?'<button class="ef-btn" style="padding:4px 12px;font-size:11px" onclick="gesPendGuardar()"><i class="fa-solid fa-floppy-disk"></i> Guardar '+GES_PEND.n+' cambio'+(GES_PEND.n===1?'':'s')+' pendiente'+(GES_PEND.n===1?'':'s')+'</button>':'')+(GES_DIARIO?'<button class="ef-btn ghost" style="padding:4px 12px;font-size:11px" onclick="gesDiarioDeshacer()"><i class="fa-solid fa-rotate-left"></i> Deshacer último lote ('+esc(GES_DIARIO.tipo)+', '+GES_DIARIO.antes.length+')</button>':'');
 if(GES_UI.cartaAbierta){
-h+='<div style="flex-basis:100%;margin-top:6px;padding:8px 10px;border:1px solid var(--border,#ccc);border-radius:8px;font-size:12px"><b>Muestra y calcula solo lo que usas.</b> Lo desmarcado no se calcula (el Gestor va más rápido). Integridad y Borrado siempre se muestran.';
+h+='<div style="flex-basis:100%;margin-top:6px;padding:8px 10px;border:1px solid var(--border,#ccc);border-radius:4px;font-size:12px"><b>Muestra y calcula solo lo que usas.</b> Lo desmarcado no se calcula (el Gestor va más rápido). Integridad y Borrado siempre se muestran.';
 GES_BLOQUES_OCULTABLES.forEach(function(b){h+='<label style="display:block;margin-top:4px"><input type="checkbox" '+(GES_OCULTAS[b[0]]===1?'':'checked ')+'onchange="gesCartaCambiar(\''+b[0]+'\',this.checked)"> '+b[1]+'</label>';});
 h+='</div>';
 }
@@ -4211,7 +4211,7 @@ function marcas(p){return (tieneFotoP(p)?' <i class="fa-solid fa-image" title="T
 function lado(p){var y=pdAnioTexto(p);return esc(fn(p).trim()||'(sin nombre)')+(y?' · '+esc(y):'')+' <span style="color:var(--muted)">(ID '+esc(p.ID)+')</span>'+marcas(p);}
 var sel=m[key]||'';
 h+='<div style="font-size:12px;padding:5px 0;border-top:1px dashed var(--border)">'+(pr.nivel?'<span style="color:var(--muted)">↳ </span>':'')+lado(a)+' <b>≡</b> '+lado(b)+(pr.impl?' <span style="font-size:10px;color:var(--muted)">(deducida: mismo nombre que sus hijos/cónyuge duplicados)</span>':'')+'<br>';
-h+='<label style="font-size:11px;color:var(--muted)">Se conserva: <select data-key="'+escAttr(key)+'" onchange="gesRamaElegir(this)" style="font-size:11px;padding:2px 4px;border:1.5px solid '+(foto2&&!sel?'#C4653A':'var(--border)')+';border-radius:6px;background:var(--card);color:inherit">';
+h+='<label style="font-size:11px;color:var(--muted)">Se conserva: <select data-key="'+escAttr(key)+'" onchange="gesRamaElegir(this)" style="font-size:11px;padding:2px 4px;border:1.5px solid '+(foto2&&!sel?'#C4653A':'var(--border)')+';border-radius:4px;background:var(--card);color:inherit">';
 h+='<option value=""'+(sel?'':' selected')+'>'+(foto2?'— elegir (las dos tienen foto) —':'Automático (ID '+esc(auto)+')')+'</option>';
 h+='<option value="'+escAttr(a.ID)+'"'+(sel===a.ID?' selected':'')+'>ID '+esc(a.ID)+'</option><option value="'+escAttr(b.ID)+'"'+(sel===b.ID?' selected':'')+'>ID '+esc(b.ID)+'</option></select></label></div>';
 });
