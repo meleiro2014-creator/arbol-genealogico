@@ -5808,6 +5808,12 @@ function sv(v){
   if(esLector()&&(v==='inf'||v==='cam'||v==='inv'||v==='ges')){toast('Esta pantalla no está disponible para tu perfil de solo lectura',true);return;}
   /* PASO 9d-1: el Gestor de datos se abre en Control. */
   if(v==='ges'){if(haySeccionEditando()){toast('Guarda o cancela la edición antes de ir al Gestor de datos',true);return;}irAControl();return;}
+  /* Árbol o Ficha sin persona activa: se muestra la ficha de quien usa la app. */
+  if((v==='fic'||v==='arb')&&!(cid&&PI[cid])){
+    var mia=miFichaId();
+    if(mia&&PI[mia]&&puedeVerPersona(PI[mia].ID)){cid=PI[mia].ID;editSec={};}
+    else{toast(necesitaConectarParaVer()?'Conecta tu cuenta de Google para ver tu ficha, o busca una persona':'No se ha encontrado tu ficha: busca una persona');v='bus';}
+  }
   var actual=__navStack[__navPos];
   if(!actual||__claveNav(v,cid)!==__claveNav(actual.appView,actual.cidNav)){
     __navStack=__navStack.slice(0,__navPos+1);
