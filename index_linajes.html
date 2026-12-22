@@ -474,6 +474,9 @@ button,.pill,.retrato,.cel,.dia{touch-action:manipulation;-webkit-tap-highlight-
 .cel-nom{bottom:14%}
 .cel-nom b{font-size:14.5px}
 @media(max-width:600px){.cel-esc{top:10%;height:32%}.cel-nom{bottom:14%}.cel-nom b{font-size:calc(var(--w)*.103)}}
+.hero .dia .dia-bio-t{overflow:hidden}
+.hero .dia .dia-bio-t.abierta{max-height:none}
+.dia-mas{border:0;background:none;padding:6px 0;min-height:36px;cursor:pointer;color:var(--accent);font:inherit;font-weight:700;font-size:14px;text-decoration:underline}
 </style>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
@@ -1214,8 +1217,23 @@ return s;
     b.className='dia'+(sel?' sel':'');
     b.innerHTML=(sel?'<button type="button" class="dia-x" aria-label="Quitar a '+esc(r.nombre)+' de la cabecera" title="Cerrar">×</button>':'')+'<span class="dia-foto"'+(abre?' role="button" tabindex="0" aria-label="Abrir la ficha de '+esc(r.nombre)+'"':'')+'>'+fotoHTML(r.foto,r.nombre)+'</span><span class="dia-txt">'+(sel?'':'<span class="dia-etq">Personaje del día</span>')+'<span class="dia-nom">'+esc(r.nombre)+'</span>'+(sub?'<span class="dia-reino">'+esc(sub)+'</span>':'')+(v?'<span class="dia-vida">Vida: '+esc(v)+'</span>':'')+(puedeGestionarFicha()?'<button type="button" class="pill dia-ver"><i class="fa-solid fa-id-card" aria-hidden="true"></i> Ver ficha completa</button>':'')+' <button type="button" class="pill dia-recbtn" aria-controls="diaRec" aria-expanded="false"><i class="fa-solid fa-route" aria-hidden="true"></i> <span>Ver mi recorrido</span></button></span>'+bioH+'<section class="dia-rec" id="diaRec" hidden aria-label="Recorrido genealógico"><h4>Tu recorrido hasta aquí</h4><div id="recCont"></div></section>';
     b.hidden=false;
+    requestAnimationFrame(plegarBio);
     /* El recorrido solo se calcula si se ha pedido; al cambiar de persona vuelve a quedar cerrado */
     if(REC_ID!==String(r.id))REC_ID=null;else verRecorrido(r);
+  }
+  /* La biografía se muestra recortada, sin barra propia; «Leer más» solo si hay texto oculto */
+  function plegarBio(){
+    var t=document.querySelector('#heroDia .dia-bio-t');
+    if(!t||t.scrollHeight<=t.clientHeight+4||document.querySelector('#heroDia .dia-mas'))return;
+    var m=document.createElement('button');
+    m.type='button';m.className='dia-mas';m.textContent='Leer más';m.setAttribute('aria-expanded','false');
+    m.addEventListener('click',function(e){
+      e.stopPropagation();
+      var ab=t.classList.toggle('abierta');
+      m.textContent=ab?'Leer menos':'Leer más';m.setAttribute('aria-expanded',ab?'true':'false');
+      if(!ab)t.scrollIntoView({block:'nearest'});
+    });
+    t.after(m);
   }
   function verRecorrido(r){
     var sec=$('diaRec'),bt=document.querySelector('#heroDia .dia-recbtn'),ver=REC_ID===String(r.id);

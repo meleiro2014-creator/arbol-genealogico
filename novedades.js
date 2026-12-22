@@ -2,6 +2,9 @@
    Se carga solo al abrirlo desde index.html (cargarNovedades()). Script clásico, no módulo.
    Publicar siempre junto con index.html. */
 var APP_CHANGELOG = [
+  { version:'2026.12.22.3', fecha:'2026-12-22', cambios:[
+    'Galería de Ilustres: la biografía se abre entera con «Leer más», sin barra de desplazamiento propia.'
+  ]},
   { version:'2026.12.22.2', fecha:'2026-12-22', cambios:[
     'Retoques de diseño en Inicio, el árbol, la ficha, Documentos y la Galería de Ilustres.',
     'Documentos ya no muestra archivos de sistema (como .picasa.ini).'
