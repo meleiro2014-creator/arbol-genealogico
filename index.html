@@ -1014,6 +1014,16 @@ body.perfil-lector .solo-lector,body.perfil-admin .solo-lector{display:flex!impo
 body.perfil-cronista .solo-cronista,body.perfil-admin .solo-cronista{display:flex!important}
 
 :root{--radio:4px}
+/* retoques 22/12/2026 */
+.fac-box{border:1px solid var(--border)}
+.fac-box .fac-nombre{color:var(--text)}
+.fac-box.fac-self{border:2px solid var(--accent)}
+.fac-box.fac-self .fac-nombre{color:var(--accent)}
+.pc-place{font-style:normal;font-size:10px;color:var(--text);opacity:.8}
+html .pbus-pill,html[data-tema] .pbus-pill{background:transparent!important;border:0!important;border-bottom:2px solid transparent!important;border-radius:0!important;color:var(--muted)}
+html .pbus-pill.pbus-activa,html[data-tema] .pbus-pill.pbus-activa{color:var(--accent)!important;border-bottom-color:var(--accent)!important}
+.doc-lapiz{opacity:.6;border-color:transparent!important;background:var(--card)!important}
+.doc-lapiz:hover,.doc-lapiz:focus-visible{opacity:1}
 </style>
 <base target="_blank">
 </head>
@@ -1243,7 +1253,7 @@ b.parentNode.insertBefore(d,b);
 },20000);
 })();
 </script>
-<script src="nucleo.js?v=2026.12.22.1" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index.html y recarga la página.')"></script>
+<script src="nucleo.js?v=2026.12.22.2" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index.html y recarga la página.')"></script>
 <script>
 var DB='Genealogia',ST='personas',BK='copias',CFG='configuracion',db=null,D=[],PI={},HD={},cid=null,editSec={},fotoPendiente=undefined,treeDepth=4,treeZoom=1,treePanX=0,treePanY=0,treeViewMode='pedigree',__treeJustDragged=false;
 /* Se pone a true en cuanto la base de datos LOCAL (IndexedDB, sin internet)
@@ -1758,7 +1768,7 @@ st.addEventListener('wheel',function(e){e.preventDefault();lamPausar();lamZoomEn
 }
 
 /* ===== VERSION Y REGISTRO DE CAMBIOS (punto 15) ===== */
-var APP_VERSION = '2026.12.22.1';
+var APP_VERSION = '2026.12.22.2';
 try{ARR.pagina='El Libro (index.html '+APP_VERSION+')';}catch(eArr){}
 /* PASO 4: el código común está en nucleo.js (cargado justo antes de este script, con ?v= igual a APP_VERSION). */
 if(typeof NUCLEO_VERSION==='undefined'||NUCLEO_VERSION!==APP_VERSION)console.warn('nucleo.js no coincide con index.html:',typeof NUCLEO_VERSION==='undefined'?'(sin cargar)':NUCLEO_VERSION,'≠',APP_VERSION);
@@ -5057,6 +5067,7 @@ var cont=document.getElementById('docExplorerLista');
 if(!cont)return;
 sugCargarDescartadas().then(function(){docExplorerPintarLista();});
 }
+function esArchivoDeSistema(n){return /^(\.|thumbs\.db$|desktop\.ini$)/i.test(n||'');}
 function docExplorerPintarLista(){
 var cont=document.getElementById('docExplorerLista');
 if(!cont)return;
@@ -5064,14 +5075,16 @@ if(!DOC_EXPLORER_ARCHIVOS.length&&!DOC_EXPLORER_ENLACES.length){
 cont.innerHTML='<p style="font-size:12px;color:var(--muted)">Esta carpeta todavía no tiene ningún documento o fotografía.</p>'+(DOC_EXPLORER_OCULTOS_MANIFEST.items.length?'<p style="font-size:12px"><a href="javascript:void(0)" onclick="docExplorerToggleOcultos()" style="color:var(--accent)">'+(DOC_EXPLORER_VER_OCULTOS?'ocultar':'ver')+' eliminados ('+DOC_EXPLORER_OCULTOS_MANIFEST.items.length+')</a></p>'+docExplorerHtmlPapelera():'');
 return;
 }
-var conFicha=DOC_EXPLORER_ARCHIVOS.filter(function(x){return x.tieneSidecar;}).length;
-var sinFicha=DOC_EXPLORER_ARCHIVOS.length-conFicha;
+var visibles=DOC_EXPLORER_ARCHIVOS.filter(function(x){return !esArchivoDeSistema(x.nombreDrive);});
+var conFicha=visibles.filter(function(x){return x.tieneSidecar;}).length;
+var sinFicha=visibles.length-conFicha;
 var pendientesTotal=docExplorerContarSugerenciasPendientes();
-var h='<p style="font-size:12px;color:var(--muted);margin-bottom:8px">'+DOC_EXPLORER_ARCHIVOS.length+' archivo(s) — '+conFicha+' con ficha, '+sinFicha+' sin ficha'+(DOC_EXPLORER_ENLACES.length?' · '+DOC_EXPLORER_ENLACES.length+' enlazado(s)':'')+(DOC_EXPLORER_OCULTOS_MANIFEST.items.length?' · <a href="javascript:void(0)" onclick="docExplorerToggleOcultos()" style="color:var(--accent)">'+(DOC_EXPLORER_VER_OCULTOS?'ocultar':'ver')+' eliminados ('+DOC_EXPLORER_OCULTOS_MANIFEST.items.length+')</a>':'')+'</p>';
+var h='<p style="font-size:12px;color:var(--muted);margin-bottom:8px">'+visibles.length+' archivo(s) — '+conFicha+' con ficha, '+sinFicha+' sin ficha'+(DOC_EXPLORER_ENLACES.length?' · '+DOC_EXPLORER_ENLACES.length+' enlazado(s)':'')+(DOC_EXPLORER_OCULTOS_MANIFEST.items.length?' · <a href="javascript:void(0)" onclick="docExplorerToggleOcultos()" style="color:var(--accent)">'+(DOC_EXPLORER_VER_OCULTOS?'ocultar':'ver')+' eliminados ('+DOC_EXPLORER_OCULTOS_MANIFEST.items.length+')</a>':'')+'</p>';
 h+=docExplorerHtmlPapelera();
 if(pendientesTotal)h+='<div style="background:#fdf6e8;border:1px solid #e6cf8f;color:#8a6d1a;border-radius:4px;padding:8px 12px;margin-bottom:10px;font-size:12px"><i class="fa-solid fa-lightbulb"></i> '+pendientesTotal+' sugerencia(s) genealógica(s) pendiente(s) de revisar en esta carpeta — ábrelas para verlas.</div>';
 h+='<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px">';
 h+=DOC_EXPLORER_ARCHIVOS.map(function(el,idx){
+if(esArchivoDeSistema(el.nombreDrive))return '';
 var cacheada=DOC_EXPLORER_MINI_CACHE[el.driveFileId];
 var nSug=sugerenciasVisiblesDe(el).length;
 var esImagen=el.mimeType&&el.mimeType.indexOf('image/')===0;
@@ -5082,10 +5095,10 @@ if(nSug)h2+='<span style="position:absolute;top:-6px;right:-6px;background:#c992
 h2+='<div style="aspect-ratio:1;background:var(--bg);border:1px solid '+(el.tieneSidecar?'var(--border)':'#d8c9a8')+';border-radius:4px;display:flex;align-items:center;justify-content:center;overflow:hidden">'+
 (cacheada?'<img id="docExplorerMini'+idx+'" style="width:100%;height:100%;object-fit:cover" src="'+cacheada+'">':'<i id="docExplorerMini'+idx+'" class="fa-solid fa-'+iconoFA+'" style="color:var(--muted);font-size:24px"></i>')+
 '</div>';
-var estadoTxt=el.tieneSidecar?((el.meta.esDocumento?'Documento':'Fotografía')+(el.meta.ocrProcesado?' · OCR ✓':(el.meta.esDocumento?' · OCR pendiente':''))):'Sin ficha';
+var estadoTxt=el.tieneSidecar?((el.meta.esDocumento?'Documento':'Fotografía')+(el.meta.ocrProcesado?' · OCR ✓':(el.meta.esDocumento?' · OCR pendiente':''))):'';
 h2+='<p style="font-size:11px;margin-top:4px;overflow-wrap:anywhere"><strong>'+esc(el.nombreDrive||'')+'</strong><br><span style="color:'+(el.tieneSidecar?'var(--muted)':'#a9791f')+'">'+estadoTxt+'</span></p>';
 h2+='</div>';
-h2+='<button type="button" class="ef-btn ghost" title="Renombrar" style="position:absolute;top:2px;left:2px;padding:2px 6px;font-size:10px" onclick="event.stopPropagation();docExplorerRenombrar('+idx+')"><i class="fa-solid fa-pen"></i></button>';
+h2+='<button type="button" class="ef-btn ghost doc-lapiz" title="Renombrar" style="position:absolute;top:2px;left:2px;padding:2px 6px;font-size:10px" onclick="event.stopPropagation();docExplorerRenombrar('+idx+')"><i class="fa-solid fa-pen"></i></button>';
 h2+='</div>';
 return h2;
 }).join('');
