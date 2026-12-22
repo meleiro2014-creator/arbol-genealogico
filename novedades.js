@@ -2,6 +2,10 @@
    Se carga solo al abrirlo desde index.html (cargarNovedades()). Script clásico, no módulo.
    Publicar siempre junto con index.html. */
 var APP_CHANGELOG = [
+  { version:'2026.12.22.2', fecha:'2026-12-22', cambios:[
+    'Retoques de diseño en Inicio, el árbol, la ficha, Documentos y la Galería de Ilustres.',
+    'Documentos ya no muestra archivos de sistema (como .picasa.ini).'
+  ]},
   { version:'2026.12.22.1', fecha:'2026-12-22', cambios:[
     'Nuevo aspecto, más sencillo: sin degradados ni sombras en las cajas y con las esquinas casi rectas.',
     'Galería de Ilustres: «Tu recorrido hasta aquí» solo aparece al pulsar «Ver mi recorrido».'
