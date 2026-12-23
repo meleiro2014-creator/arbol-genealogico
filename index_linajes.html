@@ -586,7 +586,39 @@ button,.pill,.retrato,.cel,.dia{touch-action:manipulation;-webkit-tap-highlight-
    es la dataURL antigua (si aún existe) o «id:ID» cuando la ficha tiene foto (TIENEFOTO). Las «id:» se pintan
    con un píxel y se rellenan al aparecer, leyendo el almacén GenealogiaFotos del navegador o, si la app está
    abierta, pidiéndosela a ella (que la baja de Drive si hace falta). */
-function fotoRef(p){if(!p)return '';if(typeof p.FOTO==='string'&&p.FOTO.indexOf('data:image')===0)return p.FOTO;return (String(p.TIENEFOTO)==='Sí'||lfEnLista(p.ID))&&p.ID!=null?'id:'+p.ID:'';}
+/* Lista de FOTO leída por la propia galería (con o sin la app) y copia propia de las fotos que descarga */
+var LF_DRIVE=null,LF_CTX=null,LF_PROPIA=null;
+function lfDriveLista(){
+  var c=LF_CTX&&LF_CTX();if(!c)return Promise.resolve(null);
+  var H={headers:{Authorization:'Bearer '+c.token}},todo={};
+  function pedir(q,pt){return fetch('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(q)+'&fields=nextPageToken,files(id,name,modifiedTime,size)&pageSize=1000&spaces=drive'+(pt?'&pageToken='+encodeURIComponent(pt):''),H).then(function(r){if(!r.ok)throw new Error('Drive '+r.status);return r.json();});}
+  return pedir("name='FOTO' and mimeType='application/vnd.google-apps.folder' and trashed=false"+(c.raiz?" and '"+c.raiz+"' in parents":''),'').then(function(d){
+    var f=d.files&&d.files[0];if(!f)return null;
+    function pagina(pt){return pedir("'"+f.id+"' in parents and trashed=false",pt).then(function(l){
+      (l.files||[]).forEach(function(x){var id=String(x.name||'').replace(/\.[^.]+$/,''),m=String(x.modifiedTime||'');if(!todo[id]||m>todo[id].m)todo[id]={f:x.id,m:m,s:Number(x.size)||0};});
+      return l.nextPageToken?pagina(l.nextPageToken):{archivos:todo};});}
+    return pagina('');
+  }).then(function(l){if(l){LF_DRIVE=l;Object.keys(LF_URL).forEach(function(k){delete LF_URL[k];});}return l;}).catch(function(){return null;});
+}
+function lfPropia(){if(LF_PROPIA)return LF_PROPIA;LF_PROPIA=new Promise(function(res){try{var r=indexedDB.open('GaleriaFotos',1);r.onupgradeneeded=function(){r.result.createObjectStore('f');};r.onsuccess=function(){res(r.result);};r.onerror=r.onblocked=function(){res(null);};}catch(e){res(null);}});return LF_PROPIA;}
+function lfPropiaLeer(id){return lfPropia().then(function(db){if(!db)return null;return new Promise(function(res){try{var q=db.transaction('f','readonly').objectStore('f').get(String(id));q.onsuccess=function(){res(q.result||null);};q.onerror=function(){res(null);};}catch(e){res(null);}});});}
+/* La foto vigente: copia propia si es la de Drive; si no, se descarga. Sin conexión, la última que tengamos. */
+function lfActual(id){
+  var a=LF_DRIVE&&LF_DRIVE.archivos[id],c=LF_CTX&&LF_CTX();
+  return lfPropiaLeer(id).then(function(g){
+    if(g&&(!a||g.m===a.m))return g.b;
+    if(!a||!a.s||!c)return g?g.b:null;
+    return fetch('https://www.googleapis.com/drive/v3/files/'+a.f+'?alt=media',{headers:{Authorization:'Bearer '+c.token}}).then(function(r){return r.ok?r.blob():null;}).then(function(b){
+      if(!b||b.size<100)return g?g.b:null;
+      lfPropia().then(function(db){if(db)try{db.transaction('f','readwrite').objectStore('f').put({m:a.m,b:b},id);}catch(e){}});
+      return b;
+    }).catch(function(){return g?g.b:null;});
+  });
+}
+function fotoRef(p){if(!p)return '';
+var a=(LF_DRIVE&&p.ID!=null)?LF_DRIVE.archivos[String(p.ID)]:null;
+if(a&&a.s>0&&!(Date.parse(p.FOTO_FECHA||'')>Date.parse(a.m)-60000))return 'id:'+p.ID;
+if(typeof p.FOTO==='string'&&p.FOTO.indexOf('data:image')===0)return p.FOTO;return (String(p.TIENEFOTO)==='Sí'||lfEnLista(p.ID))&&p.ID!=null?'id:'+p.ID:'';}
 /* «Tiene foto» automático: la carpeta FOTO de Drive manda. LF_LISTA es su lista (la de la app abierta o la guardada en este
    navegador); si el archivo <ID>.jpg está en ella, la ficha tiene foto aunque nadie haya marcado TIENEFOTO. */
 var LF_LISTA=null;
@@ -617,8 +649,7 @@ function lfDb(){if(LF_DB)return LF_DB;LF_DB=new Promise(function(res){var r;try{
 function lfBlobDb(id){return lfDb().then(function(db){if(!db)return null;return new Promise(function(res){try{var q=db.transaction('blobs','readonly').objectStore('blobs').get(String(id));q.onsuccess=function(){res(q.result&&q.result.blob||null);};q.onerror=function(){res(null);};}catch(e){res(null);}});});}
 function lfUrl(id){id=String(id);if(LF_URL[id])return Promise.resolve(LF_URL[id]);
 var o=opener_();
-var p=(o&&typeof o.fotoDe==='function')?Promise.resolve().then(function(){return o.fotoDe(id);}).catch(function(){return null;}):Promise.resolve(null);
-return p.then(function(b){return b||lfBlobDb(id);}).then(function(b){if(!b||!b.size)return null;try{var u=URL.createObjectURL(b.slice(0,b.size,b.type||'image/jpeg'));LF_URL[id]=u;return u;}catch(e){return null;}});}
+return lfActual(id).then(function(b){return b||((o&&typeof o.fotoDe==='function')?o.fotoDe(id):null);}).catch(function(){return null;}).then(function(b){return b||lfBlobDb(id);}).then(function(b){if(!b||!b.size)return null;try{var u=URL.createObjectURL(b.slice(0,b.size,b.type||'image/jpeg'));LF_URL[id]=u;return u;}catch(e){return null;}});}
 function lfSiguiente(){while(LF_ACTIVAS<4&&LF_COLA.length){var im=LF_COLA.pop();if(!im.isConnected)continue;LF_ACTIVAS++;(function(im){lfUrl(im.getAttribute('data-lfoto')).then(function(u){if(u)im.src=u;else if(im.parentNode){var t=document.createElement('span');t.innerHTML=SILUETA;im.parentNode.replaceChild(t.firstChild,im);}}).catch(function(){}).then(function(){LF_ACTIVAS--;lfSiguiente();});})(im);}}
 var LF_IO=('IntersectionObserver' in window)?new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){LF_IO.unobserve(e.target);LF_COLA.push(e.target);}});lfSiguiente();},{rootMargin:'300px'}):null;
 function lfRellenar(raiz){var l=(raiz||document).querySelectorAll?(raiz||document).querySelectorAll('img[data-lfoto]:not([data-lf])'):[];for(var i=0;i<l.length;i++){var im=l[i];im.setAttribute('data-lf','1');var u=LF_URL[im.getAttribute('data-lfoto')];if(u){im.src=u;continue;}if(LF_IO)LF_IO.observe(im);else LF_COLA.push(im);}lfSiguiente();}
@@ -691,7 +722,7 @@ return s;
         try{c=db.transaction('personas','readonly').objectStore('personas').openCursor();}catch(e){db.close();res([]);return;}
         c.onsuccess=function(ev){
           var cur=ev.target.result;
-          if(cur){var v=cur.value;if(v&&v.ETIQUETAS&&/(Dirigente|Rey|Reina) de |Personaje relevante/.test(v.ETIQUETAS))out.push({ID:v.ID,NOMBRE:v.NOMBRE,APELLIDO1:v.APELLIDO1,APELLIDO2:v.APELLIDO2,ETIQUETAS:v.ETIQUETAS,FALLECIDO:v.FALLECIDO,NACA:v.NACA,DEFA:v.DEFA,FOTO:v.FOTO,TIENEFOTO:v.TIENEFOTO});cur.continue();}
+          if(cur){var v=cur.value;if(v&&v.ETIQUETAS&&/(Dirigente|Rey|Reina) de |Personaje relevante/.test(v.ETIQUETAS))out.push({ID:v.ID,NOMBRE:v.NOMBRE,APELLIDO1:v.APELLIDO1,APELLIDO2:v.APELLIDO2,ETIQUETAS:v.ETIQUETAS,FOTO_FECHA:v.FOTO_FECHA,FALLECIDO:v.FALLECIDO,NACA:v.NACA,DEFA:v.DEFA,FOTO:v.FOTO,TIENEFOTO:v.TIENEFOTO});cur.continue();}
           else{db.close();res(out);}
         };
         c.onerror=function(){db.close();res(out);};
@@ -2867,7 +2898,7 @@ return s;
         setTimeout(function(){if(!REFRESCANDO)bar.hidden=true;},2600);
       },resto);
     }
-    Promise.all([cargarPersonas(),lfCargarLista(true)]).then(function(r){
+    Promise.all([cargarPersonas(),lfCargarLista(true),lfDriveLista()]).then(function(r){
       var p=r[0];
       if(!p.length&&(PERS.length||Object.keys(REINOS).length)){fin('No se pudo leer la app: se mantienen los datos anteriores.');return;}
       var nR=Object.keys(recoger(p)).length;
@@ -2908,7 +2939,26 @@ return s;
       return cargarBiografias().catch(function(){}).then(function(){if(avisa&&!REFRESCANDO&&!ESC_BARRA){$('actBee').innerHTML='';$('actBar').hidden=true;}});
     });
   }
-  Promise.all([cargarPersonas(),lfCargarLista(false)]).then(function(r){return arranque(r[0]);}).catch(function(){CARGADO=true;PERS=[];REINOS={};render();});
+  LF_CTX=drvCtx;
+  var DONDE='lb_gal_donde',PREVIO=null,LISTO=false;
+  try{history.scrollRestoration='manual';PREVIO=JSON.parse(localStorage.getItem(DONDE)||'null');}catch(e){}
+  if(PREVIO&&(Date.now()-PREVIO.t>12*3600000||(location.hash&&location.hash!==PREVIO.hash)))PREVIO=null;
+  if(PREVIO&&PREVIO.hash&&!location.hash)try{history.replaceState(null,'',location.pathname+location.search+PREVIO.hash);}catch(e){}
+  function guardarDonde(){if(!LISTO)return;try{localStorage.setItem(DONDE,JSON.stringify({t:Date.now(),hash:location.hash,y:window.pageYOffset,ficha:$('dlg').open&&FICHA?FICHA.id:null,buscar:valor('buscarPers')||''}));}catch(e){}}
+  document.addEventListener('visibilitychange',function(){if(document.hidden)guardarDonde();});
+  window.addEventListener('pagehide',guardarDonde);
+  function volverDonde(){
+    var s=PREVIO;PREVIO=null;LISTO=true;if(!s)return;
+    try{
+      if(s.buscar&&$('buscarPers')){$('buscarPers').value=s.buscar;filtraPers(s.buscar);}
+      if(s.ficha!=null&&!$('dlg').open){var r=recPersona(s.ficha)||recPersona(String(s.ficha));if(r)abrirFicha(r);}
+    }catch(e){}
+    [150,900].forEach(function(ms){setTimeout(function(){window.scrollTo(0,s.y||0);},ms);});
+  }
+  Promise.all([cargarPersonas(),lfCargarLista(false)]).then(function(r){var fin=arranque(r[0]);fin.then(function(){
+      volverDonde();
+      if(drvCtx())refrescar();
+    });return fin;}).catch(function(){CARGADO=true;PERS=[];REINOS={};render();});
   actualizarDrive();
   cargarCacheEscudos();                                   /* escudos guardados en el navegador: listos antes de abrir Reyes */
   setTimeout(function(){pedirEscudos(true);},2500);       /* y Drive los renueva por detrás, sin esperar a entrar en Reyes */
