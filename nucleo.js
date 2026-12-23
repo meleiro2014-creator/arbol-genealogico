@@ -3,7 +3,7 @@
    almacén de fotos bajo demanda y constructor del prompt de Gemini (GEM_*).
    Script CLÁSICO (no módulo): todo queda en el ámbito global, igual que cuando estaba en index.html.
    Se carga antes del script principal de index.html. Publicar siempre junto con index.html. */
-var NUCLEO_VERSION='2026.12.23.1';
+var NUCLEO_VERSION='2026.12.23.2';
 /* ===== PLAN 2 · PASO A1 · MEDIR EL ARRANQUE (no cambia el comportamiento) =====
    ARR guarda el tiempo de cada paso del arranque (abrir la base, leer fichas, normalizar, bIdx,
    componentes conexos, visibles, primer pintado), cuántas fichas se leyeron y la memoria si el navegador
@@ -140,14 +140,16 @@ huboSesionDriveActiva=true;/* había una sesión real guardada: el mantenimiento
 return true;
 }catch(e){return false;}
 }
-function borrarSesionDriveLocal(){try{localStorage.removeItem(DRIVE_SESSION_KEY);}catch(e){}borrarIdentidadRecordada();}
+function borrarSesionDriveLocal(){try{localStorage.removeItem(DRIVE_SESSION_KEY);localStorage.removeItem('lb_gal_drive');}catch(e){}borrarIdentidadRecordada();}
 /* Como borrarSesionDriveLocal(), pero SOLO quita el token de acceso vivo:
    conserva la identidad recordada y el perfil (usuariosCache) guardados en
    este dispositivo, para que la vista filtrada por perfil siga funcionando
    sin conexión. Se usa al arrancar la app y al cerrarla/perder el foco
    (donde antes se llamaba, por error, a borrarSesionDriveLocal() completo,
    lo que borraba también quién eres cada vez que se abría la app). */
-function borrarSoloTokenDrive(){try{localStorage.removeItem(DRIVE_SESSION_KEY);}catch(e){}}
+function borrarSoloTokenDrive(){try{localStorage.removeItem(DRIVE_SESSION_KEY);localStorage.removeItem('lb_gal_drive');}catch(e){}}
+/* 2026.12.23.2: al salir se conserva la conexión hasta que caduque (≈1 h). Sin token vivo no se toca lo guardado. */
+function conservarSesionDrive(){if(tokenDriveValido())guardarSesionDriveLocal();}
 var driveModoManual=false;
 function activarModoManualDrive(){
 driveModoManual=true;
