@@ -3,7 +3,7 @@
    almacén de fotos bajo demanda y constructor del prompt de Gemini (GEM_*).
    Script CLÁSICO (no módulo): todo queda en el ámbito global, igual que cuando estaba en index.html.
    Se carga antes del script principal de index.html. Publicar siempre junto con index.html. */
-var NUCLEO_VERSION='2026.12.22.3';
+var NUCLEO_VERSION='2026.12.23.1';
 /* ===== PLAN 2 · PASO A1 · MEDIR EL ARRANQUE (no cambia el comportamiento) =====
    ARR guarda el tiempo de cada paso del arranque (abrir la base, leer fichas, normalizar, bIdx,
    componentes conexos, visibles, primer pintado), cuántas fichas se leyeron y la memoria si el navegador
@@ -390,43 +390,39 @@ r2.onblocked=function(){rej(new Error(MSG_OTRA));};
 r.onerror=function(){rej(r.error);};
 r.onblocked=function(){rej(new Error(MSG_OTRA));};
 });}
+/* 2026.12.23.1 · Guardado completo en UNA sola transacción: o se guarda todo, o queda lo que había.
+   Antes se vaciaba el almacén y se reescribía en transacciones sueltas: si el móvil cerraba la página a
+   mitad, el árbol local quedaba incompleto. Las tandas se encadenan desde la última petición de cada una,
+   así la transacción sigue viva sin copiar las 100.000 fichas de golpe en memoria. */
 function sAllInterno(d,opciones){
 opciones=opciones||{};
 for(var iTf=0;iTf<d.length;iTf++)marcarTieneFoto(d[iTf]);
 var marcarSucio=opciones.marcarANOCALCSucio!==false;
 var LOTE=2000;
-function txProm(stores,fnUsar){
-return new Promise(function(res,rej){
-var tx=db.transaction(stores,'readwrite');
-fnUsar(tx);
-tx.oncomplete=function(){res();};
-tx.onerror=function(){rej(tx.error);};
-});
-}
-var conT=textosTieneStore(),conI=idxTieneStore(),ALM=conT?[ST,TXT_ST]:[ST];
+var conT=textosTieneStore(),conI=idxTieneStore(),conC=db.objectStoreNames.contains(CFG),ALM=conT?[ST,TXT_ST]:[ST];
 if(conI)ALM.push(IDX_ST);
-/* Índice ligero: se invalida antes de tocar nada y se vuelve a validar solo al terminar. */
-var p=idxMarcar(false).then(function(){return txProm(ALM,function(tx){tx.objectStore(ST).clear();if(conT)tx.objectStore(TXT_ST).clear();if(conI)tx.objectStore(IDX_ST).clear();});});
-for(var i=0;i<d.length;i+=LOTE){
-(function(lote){
-p=p.then(function(){
-return txProm(ALM,function(tx){
+if(conC)ALM.push(CFG);
+function guardarTodo(){
+return new Promise(function(res,rej){
+var tx=db.transaction(ALM,'readwrite'),fallo=null;
+tx.oncomplete=function(){res();};
+tx.onabort=function(){rej(fallo||tx.error||new Error('No se pudo guardar el árbol: se conserva el que había.'));};
+try{
 var s=tx.objectStore(ST),tt=conT?tx.objectStore(TXT_ST):null,ti=conI?tx.objectStore(IDX_ST):null;
-lote.forEach(function(r){
+s.clear();if(tt)tt.clear();if(ti)ti.clear();
+var i=0;
+var tanda=function(){
+var fin=Math.min(i+LOTE,d.length),ultima=null;
+for(;i<fin;i++){
+var r=d[i];
 if(ti)ti.put(idxRegistro(r));
-if(!conT){s.put(r);return;}
-s.put(textosSeparar(r));
+if(!conT){ultima=s.put(r);continue;}
+ultima=s.put(textosSeparar(r));
 var x=textosDe(r);if(x)tt.put(x);
-});
-});
-});
-})(d.slice(i,i+LOTE));
 }
-if(db.objectStoreNames.contains(CFG)){
-p=p.then(function(){
-return txProm([CFG],function(tx){
-var c=tx.objectStore(CFG);
-var req=c.get('anocalcEstado');
+if(i<d.length){ultima.onsuccess=tanda;return;}
+if(conC){
+var c=tx.objectStore(CFG),req=c.get('anocalcEstado');
 req.onsuccess=function(){
 var e=req.result||{id:'anocalcEstado',datosVersion:0,calculoVersion:0};
 e.datosVersion=(Number(e.datosVersion)||0)+(marcarSucio?1:0);
@@ -434,9 +430,14 @@ if(!marcarSucio)e.calculoVersion=e.datosVersion;
 e.id='anocalcEstado';
 c.put(e);
 };
-});
+}
+};
+tanda();
+}catch(e){fallo=e;tx.abort();}
 });
 }
+/* Índice ligero: se invalida antes de tocar nada y se vuelve a validar solo al terminar. */
+var p=idxMarcar(false).then(guardarTodo);
 if(conI)p=p.then(function(){return idxMarcar(true);});
 return p.then(function(){datosAvisarOtrasPaginas(null,true);return d.length;});
 }
