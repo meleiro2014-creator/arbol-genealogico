@@ -1170,12 +1170,12 @@ html[data-tema="muelle"] .mos.adm .sello,html[data-tema="relieve"] .mos.adm .sel
 
 <div class="toast-c" id="toastC" role="status" aria-live="polite" aria-atomic="false"></div>
 
-<script src="nucleo.js?v=2026.12.23.1" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index_control.html y recarga la página.')"></script>
+<script src="nucleo.js?v=2026.12.23.2" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index_control.html y recarga la página.')"></script>
 <script>
 /* ===== index_control.html — paso 5c (v2026.12.11.11) =====
    Panel de control para Cronista y Archivero. Comparte nucleo.js con index.html.
    El árbol solo se carga cuando una herramienta lo necesita (cargarArbolControl). Informes y pósters: informes.js, al abrir su mosaico. Registro de cambios: cambios.js, al abrir el suyo. */
-var APP_VERSION='2026.12.23.1';
+var APP_VERSION='2026.12.23.2';
 try{ARR.pagina='Panel de control (index_control.html '+APP_VERSION+')';}catch(eArr){}
 if(typeof NUCLEO_VERSION==='undefined'||NUCLEO_VERSION!==APP_VERSION)console.warn('nucleo.js no coincide con index_control.html:',typeof NUCLEO_VERSION==='undefined'?'(sin cargar)':NUCLEO_VERSION,'≠',APP_VERSION);
 
@@ -2255,9 +2255,9 @@ $('#tema').onchange=function(){var n=this.value;if(n==='clasico')document.docume
 /* ===== Arranque ===== */
 (function arrancar(){
   /* Igual que index.html: nunca se reutiliza un token guardado de otra vez; sí se recuerdan identidad y perfil. */
-  borrarSoloTokenDrive();
-  ['pagehide','beforeunload'].forEach(function(ev){window.addEventListener(ev,function(){try{if(tokenDriveValido())sessionStorage.setItem('libro_volverConectado',String(Date.now()));}catch(e){}guardarTraspasoDrive();borrarSoloTokenDrive();});});
-  restaurarIdentidadRecordada();restaurarUsuariosCacheLocal();
+  restaurarSesionDriveLocal();
+  ['pagehide','beforeunload'].forEach(function(ev){window.addEventListener(ev,function(){try{if(tokenDriveValido())sessionStorage.setItem('libro_volverConectado',String(Date.now()));}catch(e){}guardarTraspasoDrive();conservarSesionDrive();});});
+  restaurarIdentidadRecordada();restaurarUsuariosCacheLocal();restaurarSesionDriveLocal();
   try{
     var f=sessionStorage.getItem('libro_irControl');sessionStorage.removeItem('libro_irControl');
     llegoDesdeLibro=!!f&&(Date.now()-parseInt(f,10))<120000;

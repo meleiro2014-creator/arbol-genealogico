@@ -1253,7 +1253,7 @@ b.parentNode.insertBefore(d,b);
 },20000);
 })();
 </script>
-<script src="nucleo.js?v=2026.12.23.1" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index.html y recarga la página.')"></script>
+<script src="nucleo.js?v=2026.12.23.2" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index.html y recarga la página.')"></script>
 <script>
 var DB='Genealogia',ST='personas',BK='copias',CFG='configuracion',db=null,D=[],PI={},HD={},cid=null,editSec={},fotoPendiente=undefined,treeDepth=4,treeZoom=1,treePanX=0,treePanY=0,treeViewMode='pedigree',__treeJustDragged=false;
 /* Se pone a true en cuanto la base de datos LOCAL (IndexedDB, sin internet)
@@ -1768,7 +1768,7 @@ st.addEventListener('wheel',function(e){e.preventDefault();lamPausar();lamZoomEn
 }
 
 /* ===== VERSION Y REGISTRO DE CAMBIOS (punto 15) ===== */
-var APP_VERSION = '2026.12.23.1';
+var APP_VERSION = '2026.12.23.2';
 try{ARR.pagina='El Libro (index.html '+APP_VERSION+')';}catch(eArr){}
 /* PASO 4: el código común está en nucleo.js (cargado justo antes de este script, con ?v= igual a APP_VERSION). */
 if(typeof NUCLEO_VERSION==='undefined'||NUCLEO_VERSION!==APP_VERSION)console.warn('nucleo.js no coincide con index.html:',typeof NUCLEO_VERSION==='undefined'?'(sin cargar)':NUCLEO_VERSION,'≠',APP_VERSION);
@@ -13282,7 +13282,7 @@ mostrarCacheCarruselHeroInicial();
    abrir). Cualquier sesión que hubiera quedado guardada se borra también
    aquí, por si acaso, para que no quede ningún resto que pueda reutilizarse
    más tarde sin que el usuario lo haya pedido explícitamente. */
-borrarSoloTokenDrive();
+var sesionRecuperada=restaurarSesionDriveLocal(); /* 2026.12.23.2: se recupera la conexión si no ha caducado */
 desactivarModoManualDrive(); /* arranque limpio: ni conectado ni "modo manual" heredado de antes */
 /* ===== MEJORA: la app sigue arrancando siempre SIN un token de Drive vivo
    (nadie queda "ya conectado" solo por reabrir la app), pero ahora SÍ se
@@ -13296,13 +13296,14 @@ desactivarModoManualDrive(); /* arranque limpio: ni conectado ni "modo manual" h
    verdad exige volver a pasar por Google. */
 restaurarIdentidadRecordada();
 restaurarUsuariosCacheLocal();
+if(sesionRecuperada){restaurarSesionDriveLocal();actualizarDriveStatusPill();actualizarBotonesArchiveroInicio();actualizarFechaArbolOficial();}
 /* Y, simétricamente, al cerrar o salir de la app (cerrar la pestaña, recargar,
    pasar la app a segundo plano de forma duradera en el móvil...) solo se
    borra el token de acceso vivo, para que la próxima vez que se abra la app
    vuelva a estar desconectada (tal y como pide el usuario), pero sin perder
    quién eres ni tu perfil. pagehide es más fiable que beforeunload en
    móviles (se dispara también al minimizar/cerrar la app). */
-['pagehide','beforeunload'].forEach(function(ev){window.addEventListener(ev,function(){guardarTraspasoDrive();borrarSoloTokenDrive();});});
+['pagehide','beforeunload'].forEach(function(ev){window.addEventListener(ev,function(){guardarTraspasoDrive();conservarSesionDrive();});});
 /* 2026.12.19.12: las lecturas de configuración (medias de ANOCALC y copia local de años) no dependen de las fichas: se lanzan junto a lAll, no después. */
 function precargarCFGArranque(){
 try{window.__preCFG={medias:cargarMediasManualesANOCALC(),local:(typeof anocalcLeerLocal==='function'?anocalcLeerLocal():null)};}catch(e){window.__preCFG=null;}

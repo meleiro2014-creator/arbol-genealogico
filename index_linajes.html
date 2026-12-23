@@ -1932,12 +1932,12 @@ return s;
   var GAL_SES='lb_gal_drive';
   function vale(s){return !!(s&&s.token&&s.expira-Date.now()>30000);}
   function sj(st,k){try{return JSON.parse(st.getItem(k)||'null');}catch(e){return null;}}
-  function ponSesion(s){try{sessionStorage.setItem(GAL_SES,JSON.stringify(s));}catch(e){}}
+  function ponSesion(s){try{sessionStorage.setItem(GAL_SES,JSON.stringify(s));localStorage.setItem(GAL_SES,JSON.stringify(s));}catch(e){}}
   function sesion(){
     var t=sj(sessionStorage,'libro_traspasoDrive');
     if(t&&t.de!=='galeria'&&vale(t)){ponSesion(t);try{sessionStorage.removeItem('libro_traspasoDrive');}catch(e){}return t;}
     var a=sj(localStorage,SES_KEY);if(vale(a)){ponSesion(a);return a;}
-    var m=sj(sessionStorage,GAL_SES);return vale(m)?m:null;
+    var m=sj(sessionStorage,GAL_SES);if(!vale(m))m=sj(localStorage,GAL_SES);return vale(m)?m:null;
   }
   window.addEventListener('pagehide',function(){var s=sesion();if(s)try{sessionStorage.setItem('libro_traspasoDrive',JSON.stringify({de:'galeria',t:Date.now(),token:s.token,expira:s.expira,raiz:RAIZ}));}catch(e){}});
   /* Se llama directamente desde una pulsación: si se espera a otra promesa, el móvil bloquea la ventana de Google */
