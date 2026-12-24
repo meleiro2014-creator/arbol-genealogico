@@ -3,7 +3,7 @@
    almacén de fotos bajo demanda y constructor del prompt de Gemini (GEM_*).
    Script CLÁSICO (no módulo): todo queda en el ámbito global, igual que cuando estaba en index.html.
    Se carga antes del script principal de index.html. Publicar siempre junto con index.html. */
-var NUCLEO_VERSION='2026.12.23.2';
+var NUCLEO_VERSION='2026.12.24.1';
 /* ===== PLAN 2 · PASO A1 · MEDIR EL ARRANQUE (no cambia el comportamiento) =====
    ARR guarda el tiempo de cada paso del arranque (abrir la base, leer fichas, normalizar, bIdx,
    componentes conexos, visibles, primer pintado), cuántas fichas se leyeron y la memoria si el navegador

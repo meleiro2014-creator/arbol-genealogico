@@ -8,7 +8,7 @@
    confirme que esto funciona (regla «copiar, comprobar y solo entonces quitar»).
    Necesita, ya cargados: nucleo.js (fn, sn, esc, toast, puedeVerPersona, fotos bajo demanda…) y, en la página,
    las variables D, PI, HD y cid. Para PDF usa html2canvas y jsPDF si están; si no, «Imprimir» sigue funcionando. */
-var INFORMES_VERSION='2026.12.19.17';
+var INFORMES_VERSION='2026.12.24.1';
 /* ===== TAREA 3: DESCARGA DE INFORMES EN PDF (jsPDF + html2canvas) =====
 Capa de presentación puramente adicional. No toca D/PI/HD, IndexedDB, Google Drive
 ni el motor ANOCALC: reutiliza el HTML que cada informe ya construye para imprimir
@@ -17,6 +17,14 @@ y lo convierte en un PDF binario real descargable. El mecanismo de "Imprimir"
 manual de usuario, que NO se tocan en esta tarea. */
 var pdfGenerandoEnCurso=false;
 function libreriasPDFDisponibles(){return typeof window.jspdf!=='undefined'&&typeof window.html2canvas!=='undefined';}
+/* Si las librerías no llegaron al abrir Informes, se vuelven a pedir al generar (cargarScriptControl está en index_control.html). */
+function cargarLibreriasPDF(){
+if(libreriasPDFDisponibles())return Promise.resolve();
+return Promise.all([
+cargarScriptControl('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'),
+cargarScriptControl('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js')
+]);
+}
 function nombreArchivoPDFSeguro(base){
 return String(base||'informe').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,80)||'informe';
 }
@@ -50,14 +58,18 @@ async function generarDescargarPDF(htmlContenido,nombreBase,opciones){
 opciones=opciones||{};
 if(!htmlContenido){toast('Selecciona primero los datos necesarios para este informe',true);return;}
 if(pdfGenerandoEnCurso){toast('Ya se está generando un PDF; espera a que termine',true);return;}
-if(!libreriasPDFDisponibles()){
-toast('La descarga directa de PDF no está disponible ahora mismo (sin conexión al servicio necesario). Usa "Imprimir" y elige "Guardar como PDF".',true);
-return;
-}
 pdfGenerandoEnCurso=true;
+/* boton: se lee antes de esperar, porque ev.currentTarget deja de valer después. */
 var btn=opciones.boton,textoOriginalBtn=btn?btn.innerHTML:'';
 if(btn){btn.disabled=true;btn.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Generando PDF...';}
 toast('Generando PDF, un momento...');
+try{await cargarLibreriasPDF();if(!libreriasPDFDisponibles())throw new Error('librerías incompletas');}
+catch(e){
+pdfGenerandoEnCurso=false;
+if(btn){btn.disabled=false;btn.innerHTML=textoOriginalBtn;}
+toast('No se pudo preparar el PDF. Comprueba la conexión y vuelve a pulsar, o usa "Imprimir" y elige "Guardar como PDF".',true);
+return;
+}
 var cont=obtenerAreaPDF();
 cont.innerHTML='<div id="pdfAreaInner" style="width:190mm;background:#fff;padding:6mm;font-family:Lato,sans-serif;color:#3D2C1E;box-sizing:border-box">'+htmlContenido+'</div>';
 try{
