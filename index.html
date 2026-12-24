@@ -14,13 +14,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Lato:wght@300;400;700&family=UnifrakturMaguntia&family=Great+Vibes&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<!-- ===== TAREA 3: descarga de informes en PDF real (jsPDF + html2canvas) =====
-     Carga opcional vía CDN con versiones fijas. Si por cualquier motivo no llegan
-     a cargarse (sin conexión, CDN bloqueado, etc.) el resto de la aplicación sigue
-     funcionando exactamente igual y "Imprimir" (window.print) sigue disponible. -->
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" defer></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
+<!-- Fase 2 (2026.12.24.1): aquí ya no se cargan librerías. Excel se pide al usarlo (cargarExcel());
+     las de PDF solo las usa la página de control, que las pide por su cuenta. -->
 <style>
 :root{--bg:#FBF7F0;--card:#fff;--text:#3D2C1E;--muted:#7A6754;--accent:#C4653A;--green:#5A8A3C;--blue:#2C5F8A;--border:#E8DFD4;--dead:#3D2C1E;--alive:#2C5F8A}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -1253,7 +1248,7 @@ b.parentNode.insertBefore(d,b);
 },20000);
 })();
 </script>
-<script src="nucleo.js?v=2026.12.23.2" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index.html y recarga la página.')"></script>
+<script src="nucleo.js?v=2026.12.24.1" onerror="alert('No se ha podido cargar nucleo.js. Comprueba que está publicado junto a index.html y recarga la página.')"></script>
 <script>
 var DB='Genealogia',ST='personas',BK='copias',CFG='configuracion',db=null,D=[],PI={},HD={},cid=null,editSec={},fotoPendiente=undefined,treeDepth=4,treeZoom=1,treePanX=0,treePanY=0,treeViewMode='pedigree',__treeJustDragged=false;
 /* Se pone a true en cuanto la base de datos LOCAL (IndexedDB, sin internet)
@@ -1768,7 +1763,7 @@ st.addEventListener('wheel',function(e){e.preventDefault();lamPausar();lamZoomEn
 }
 
 /* ===== VERSION Y REGISTRO DE CAMBIOS (punto 15) ===== */
-var APP_VERSION = '2026.12.23.2';
+var APP_VERSION = '2026.12.24.1';
 try{ARR.pagina='El Libro (index.html '+APP_VERSION+')';}catch(eArr){}
 /* PASO 4: el código común está en nucleo.js (cargado justo antes de este script, con ?v= igual a APP_VERSION). */
 if(typeof NUCLEO_VERSION==='undefined'||NUCLEO_VERSION!==APP_VERSION)console.warn('nucleo.js no coincide con index.html:',typeof NUCLEO_VERSION==='undefined'?'(sin cargar)':NUCLEO_VERSION,'≠',APP_VERSION);
@@ -1788,6 +1783,22 @@ function cargarScriptUnaVez(nombre,listo){
   return CARGAS_JS[nombre];
 }
 function cargarGuias(){return cargarScriptUnaVez('guias.js',function(){return Array.isArray(LECTOR_CONTENIDO)&&Array.isArray(MANUAL_CONTENIDO)&&Array.isArray(GUIA_CONTENIDO)&&Array.isArray(GUIA_CRONISTA_CONTENIDO);});}
+/* Librería de Excel: solo se descarga al usarla. Si falla, se puede reintentar pulsando otra vez. */
+var URL_XLSX='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+var CARGA_XLSX=null;
+function cargarExcel(){
+  if(typeof XLSX!=='undefined')return Promise.resolve();
+  if(CARGA_XLSX)return CARGA_XLSX;
+  CARGA_XLSX=new Promise(function(res,rej){
+    var s=document.createElement('script');
+    function fallo(){CARGA_XLSX=null;try{s.remove();}catch(e){}rej(new Error('No se pudo cargar el componente de Excel'));}
+    s.src=URL_XLSX;
+    s.onload=function(){if(typeof XLSX!=='undefined')res();else fallo();};
+    s.onerror=fallo;
+    document.head.appendChild(s);
+  });
+  return CARGA_XLSX;
+}
 function cargarNovedades(){return cargarScriptUnaVez('novedades.js',function(){return Array.isArray(APP_CHANGELOG);});}
 async function cargarGuiasOAvisar(){try{await cargarGuias();return true;}catch(e){console.warn(e);toast('No se pudo cargar la guía. Comprueba la conexión a internet e inténtalo de nuevo.',true);return false;}}
 
@@ -4089,10 +4100,11 @@ return {
 
 async function catalogoAnadirPersonaAlMaestro(id,nombrePersona){
 if(esLector()){toast('Tu perfil es de solo lectura: no puedes hacer esto',true);return;}
-if(typeof XLSX==='undefined'){toast('Todavía se está cargando el componente de Excel; espera un segundo y vuelve a intentarlo.',true);return;}
 if(!driveRootFolderId){toast('Configura primero la carpeta raíz de Google Drive',true);return;}
 if(!tokenDriveValido()){try{await conectarGoogleDrive();}catch(err){toast('No se pudo conectar con Google Drive: '+err.message,true);return;}}
 toast('Preparando catálogo de '+nombrePersona+'...');
+/* Después de conectar: la ventana de Google solo se abre justo tras el toque de la persona. */
+try{await cargarExcel();}catch(err){toast('No se pudo cargar Excel. Comprueba la conexión y vuelve a pulsar el botón.',true);return;}
 try{
 var folderId=await catalogoBuscarCarpetaPersona(id);
 if(!folderId){toast('No se encontró la carpeta de Drive de '+nombrePersona,true);return;}
