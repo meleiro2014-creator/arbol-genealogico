@@ -1547,7 +1547,7 @@ finally{ocultarProgresoAccion();}
    familiares con año a cada lado), ALTA y POSIBLE (señales sueltas: 3 o más cónyuges, hijos con
    menos de 9 meses de diferencia, boda anterior a los 12 años o posterior a la muerte...). */
 var FF_IGNORADOS={};
-var FF_CFG={H_MIN:15,H_MAX:75,M_MIN:14,M_MAX:50,CONY:28,HUECO_SEGURO:8,MAX_G:12,N_SEGURO:100,N_ALTA:55,N_POSIBLE:25};
+var FF_CFG={H_MIN:15,H_MAX:75,M_MIN:14,M_MAX:50,CONY:28,CONY_MAYOR:50,HUECO_SEGURO:8,MAX_G:12,N_SEGURO:100,N_ALTA:55,N_POSIBLE:25};
 var FF_CACHE=null;
 function ffNum(v){var n=parseInt(v,10);return isNaN(n)?null:n;}
 function ffAnioBoda(v){var m=/(\d{4})/.exec(String(v||''));return m?parseInt(m[1],10):null;}
@@ -1572,7 +1572,9 @@ if(d2!==null)gp.ev.push({lo:-Infinity,hi:d2});}
 gesConyugesValidos(x).forEach(function(c){
 var s=PI[c.id],gc=g('C:'+c.id,'pareja',c.id);gc.conyuge=c.id;
 var b=getYearReal(s);
-if(b!==null){gc.ev.push({lo:b-FF_CFG.CONY,hi:b+FF_CFG.CONY});gc.fechados++;gc.anios.push(b);}
+/* El marido puede llevar muchos años a la mujer (reyes y viudos): margen mayor en ese sentido. */
+var cMay=x.SEXO==='Hombre'?FF_CFG.CONY_MAYOR:FF_CFG.CONY,cMen=x.SEXO==='Mujer'?FF_CFG.CONY_MAYOR:FF_CFG.CONY;
+if(b!==null){gc.ev.push({lo:b-cMay,hi:b+cMen});gc.fechados++;gc.anios.push(b);}
 var bo=ffAnioBoda(x['MF'+c.slot]);
 if(bo!==null)gc.boda=bo;
 });
@@ -1944,10 +1946,29 @@ var EDAD_MIN_PROGENITOR=14;
 var EDAD_MIN_CONYUGE=14;
 var DIF_EDAD_CONYUGES_EXTREMA=45;
 var ANIOS_MAX_PADRE_HIJO=120;
+var EDAD_MAX_PADRE=80;
+var EDAD_MAX_MADRE=55;
 var EDAD_VIVO_EXTREMA=110;
 var DIAS_MIN_ENTRE_HERMANOS=200;
 function getDeathYear(p){if(!p||isAl(p))return null;if(p.DEFA===undefined||p.DEFA===null||p.DEFA==='')return null;var n=parseInt(p.DEFA,10);return isNaN(n)?null:n;}
 function fechaCompletaNac(p){if(!p||!p.NACD||!p.NACM||!p.NACA)return null;var d=parseInt(p.NACD,10),m=parseInt(p.NACM,10),a=parseInt(p.NACA,10);if(!d||!m||!a)return null;var f=new Date(a,m-1,d);return isNaN(f.getTime())?null:f;}
+/* Bucles de dos o más generaciones (el de una sola ya se avisa como «su propio progenitor»). Recorrido sin recursión. */
+function gesDetectarCiclos(){
+var estado={},ciclos=[];
+function padres(id){var p=PI[id];return[p.PADRE,p.MADRE].filter(function(x){return x&&x!==id&&PI[x];});}
+D.forEach(function(p){
+if(estado[p.ID])return;
+estado[p.ID]=1;
+var pila=[{id:p.ID,sig:padres(p.ID)}];
+while(pila.length){
+var cima=pila[pila.length-1],n=cima.sig.pop();
+if(n===undefined){estado[cima.id]=2;pila.pop();continue;}
+if(estado[n]===1){var ids=pila.map(function(x){return x.id;});ciclos.push(ids.slice(ids.indexOf(n)));}
+else if(!estado[n]){estado[n]=1;pila.push({id:n,sig:padres(n)});}
+}
+});
+return ciclos;
+}
 function detectarInconsistencias(obtenerAnio){
 /* obtenerAnio: función (persona)->año|null usada SOLO para las comprobaciones de edad.
 Por defecto es getYear (NACA->ANOCALC local; APROX no se usa), igual que siempre. El Gestor
@@ -1978,7 +1999,8 @@ if(padre.SEXO&&padre.SEXO!=='Hombre'){
 problemas.push({
 icono:'fa-venus-mars',
 etiqueta:'Posible problema de género',
-mensaje:esc(fn(padre))+' figura como padre de '+esc(fn(p))+', pero su sexo registrado es "'+esc(padre.SEXO)+'".',
+mensaje:esc(fn(padre))+' figura como padre de '+esc(fn(p))+', pero su sexo registrado es "'+esc(padre.SEXO)+'". Antes de cambiar el sexo comprueba que padre y madre no estén intercambiados.',
+soloManual:true,
 aplicar:function(){return aplicarFixGenero(p.PADRE,'Hombre');},
 verId:p.PADRE
 });
@@ -1990,7 +2012,8 @@ if(madre.SEXO&&madre.SEXO!=='Mujer'){
 problemas.push({
 icono:'fa-venus-mars',
 etiqueta:'Posible problema de género',
-mensaje:esc(fn(madre))+' figura como madre de '+esc(fn(p))+', pero su sexo registrado es "'+esc(madre.SEXO)+'".',
+mensaje:esc(fn(madre))+' figura como madre de '+esc(fn(p))+', pero su sexo registrado es "'+esc(madre.SEXO)+'". Antes de cambiar el sexo comprueba que padre y madre no estén intercambiados.',
+soloManual:true,
 aplicar:function(){return aplicarFixGenero(p.MADRE,'Mujer');},
 verId:p.MADRE
 });
@@ -2003,7 +2026,7 @@ if(p.MADRE&&p.MADRE===p.ID){
 problemas.push({icono:'fa-user-slash',etiqueta:'Posible inconsistencia: persona como su propio progenitor',mensaje:esc(fn(p))+' figura como madre de sí misma.',verId:p.ID});
 }
 if(p.PADRE&&p.MADRE&&p.PADRE===p.MADRE){
-problemas.push({icono:'fa-people-pulling',etiqueta:'Posible inconsistencia: mismo padre y madre',mensaje:esc(fn(p))+' tiene a '+esc(fn(PI[p.PADRE]))+' registrado a la vez como padre y como madre.',verId:p.ID});
+problemas.push({icono:'fa-people-pulling',etiqueta:'Posible inconsistencia: mismo padre y madre',mensaje:esc(fn(p))+' tiene a '+esc(PI[p.PADRE]?fn(PI[p.PADRE]):p.PADRE)+' registrado a la vez como padre y como madre.',verId:p.ID});
 }
 CAMPOS_CONYUGE.forEach(function(campo){if(p[campo]&&p[campo]===p.ID){problemas.push({icono:'fa-ring',etiqueta:'Posible inconsistencia: cónyuge de sí mismo/a',mensaje:esc(fn(p))+' figura como su propio/a cónyuge ('+campo+').',verId:p.ID});}});
 var yHijo=obtenerAnio(p);
@@ -2017,6 +2040,16 @@ gesLimitesDuros/contaminado). Se avisa aquí UNA vez, señalando a la persona co
 con el conflicto real, en vez de dejar que el síntoma se reparta en una alarma
 distinta por cada hijo o cónyuge afectado. */
 var yPropiaReal=getYearReal(p);
+if(yPropiaReal!==null&&yDefPropia!==null&&yDefPropia<yPropiaReal){
+problemas.push({icono:'fa-calendar-xmark',etiqueta:'Posible inconsistencia: defunción anterior al nacimiento',mensaje:esc(fn(p))+' nace en '+yPropiaReal+' y figura fallecido/a en '+yDefPropia+'.',verId:p.ID,calculado:false});
+}
+[['NAC','nacimiento'],['DEF','defunción']].forEach(function(f){
+var d=parseInt(p[f[0]+'D'],10),m=parseInt(p[f[0]+'M'],10),a=parseInt(p[f[0]+'A'],10);
+if(!d&&!m)return;
+var bis=!a||(a%4===0&&(a<1583||a%100!==0||a%400===0));
+var tope=[31,bis?29:28,31,30,31,30,31,31,30,31,30,31][m-1];
+if((m&&!tope)||(d&&(d<1||d>(tope||31))))problemas.push({icono:'fa-calendar-xmark',etiqueta:'Posible inconsistencia: fecha imposible',mensaje:esc(fn(p))+' tiene una fecha de '+f[1]+' que no existe: '+(d||'?')+'/'+(m||'?')+'/'+(a||'?')+'.',verId:p.ID,calculado:false});
+});
 if(yPropiaReal!==null&&yDefPropia!==null){
 var edadAlMorir=yDefPropia-yPropiaReal;
 if(edadAlMorir>=0&&edadAlMorir<EDAD_MIN_PROGENITOR){
@@ -2066,11 +2099,11 @@ año aproximado o estimado automáticamente, el caso queda para revisión manual
 para no romper un vínculo familiar real por culpa de una estimación. */
 if(!notaEst)prob.aplicar=function(){return aplicarFixEdadDesvincular(p.ID,campo);};
 problemas.push(prob);
-} else if(diff>ANIOS_MAX_PADRE_HIJO){
+} else if(diff>(rel==='madre'?EDAD_MAX_MADRE:EDAD_MAX_PADRE)&&!algunoAnioNoConfirmado(p,prog)){
 problemas.push({
 icono:'fa-calendar-xmark',
 etiqueta:'Posible inconsistencia: diferencia de edad extraordinaria',
-mensaje:esc(fn(p))+' ('+yHijo+') nace '+diff+' años después que su '+rel+' '+esc(fn(prog))+' ('+yProg+'), más de '+ANIOS_MAX_PADRE_HIJO+' años de diferencia.'+notaAnioNoConfirmado(p,prog),
+mensaje:esc(fn(p))+' ('+yHijo+') nace '+diff+' años después que su '+rel+' '+esc(fn(prog))+' ('+yProg+'), más de '+(rel==='madre'?EDAD_MAX_MADRE:EDAD_MAX_PADRE)+' años de diferencia.'+notaAnioNoConfirmado(p,prog),
 verId:p.ID,
 calculado:algunoAnioNoConfirmado(p,prog)
 });
@@ -2131,6 +2164,9 @@ problemas.push({icono:'fa-hourglass-half',etiqueta:'Posible inconsistencia: pers
 }
 }
 });
+gesDetectarCiclos().forEach(function(ciclo){
+problemas.push({icono:'fa-rotate',etiqueta:'Posible inconsistencia: persona antepasada de sí misma',mensaje:'Hay un bucle de filiación (cada uno figura como hijo/a del siguiente): '+ciclo.concat(ciclo[0]).map(function(id){return esc(fn(PI[id]))+' ('+esc(id)+')';}).join(' → ')+'.',verId:ciclo[0],calculado:false});
+});
 var yaComparados={};
 D.forEach(function(p){
 if(!p.PADRE||!p.MADRE)return;
@@ -2145,7 +2181,7 @@ var fechaH=fechaCompletaNac(h);
 if(!fechaH)return;
 var diasMs=Math.abs(fechaP.getTime()-fechaH.getTime());
 var dias=Math.round(diasMs/86400000);
-if(dias>0&&dias<DIAS_MIN_ENTRE_HERMANOS){
+if(dias>2&&dias<DIAS_MIN_ENTRE_HERMANOS){/* 1 o 2 días: gemelos a caballo de la medianoche */
 problemas.push({icono:'fa-baby',etiqueta:'Posible inconsistencia: hermanos con nacimientos demasiado próximos',mensaje:esc(fn(p))+' y '+esc(fn(h))+', hijos de la misma madre, nacen con solo '+dias+' dia(s) de diferencia (menos de '+DIAS_MIN_ENTRE_HERMANOS+'), salvo que sean mellizos o gemelos nacidos el mismo dia.',verId:p.ID,calculado:false/*fechaCompletaNac() exige NACD+NACM+NACA los tres presentes: nunca cae a ANOCALC, así que este aviso es siempre sobre datos INGRESADOS reales*/});
 }
 });
@@ -2727,14 +2763,20 @@ mensaje:esc(fn(p))+' tiene el mismo texto en Nombre y en Primer apellido («'+es
 verId:p.ID
 });
 }
-if(p.APELLIDO1&&p.APELLIDO2&&normTxt(p.APELLIDO1)===normTxt(p.APELLIDO2)){
-problemas.push({
-icono:'fa-clone',
-etiqueta:'Primer y segundo apellido idénticos',
-mensaje:esc(fn(p))+' tiene el mismo texto en Primer y Segundo apellido («'+esc(p.APELLIDO1)+'»). Puede ser real (apellidos coincidentes) o un error de captura.',
-verId:p.ID
-});
-}
+(function(){
+var a=normTxt(p.APELLIDO1),f=p.PADRE?PI[p.PADRE]:null,m=p.MADRE?PI[p.MADRE]:null;
+if(!a||a!==normTxt(p.APELLIDO2)||!f||!m)return;
+var fa=normTxt(f.APELLIDO1),ma=normTxt(m.APELLIDO1);
+if(!fa||!ma||(fa===a&&ma===a))return;
+var clave=apcClaveIgn(p)+'|iguales';
+if(APC_IGNORADOS[clave])return;
+var acc=[];
+if(fa===a)acc.push({etiqueta:'Poner «'+m.APELLIDO1+'» como segundo apellido',aplicar:function(){p.APELLIDO2=m.APELLIDO1;return true;}});
+acc.push({etiqueta:'No es un error',ignorarClave:clave});
+problemas.push({icono:'fa-clone',etiqueta:'Apellidos iguales que no cuadran con los padres',
+mensaje:esc(fn(p))+' tiene «'+esc(p.APELLIDO1)+'» en los dos apellidos, pero su padre es '+esc(fn(f))+' y su madre '+esc(fn(m))+'.',
+verId:p.ID,verId2:m.ID,ver2:'Ver madre',acciones:acc});
+})();
 function compararConProgenitor(campoPropio,prog,campoProg,rel,etiquetaDistinto){
 var propio=p[campoPropio],deProg=prog&&prog[campoProg];
 if(!propio||!deProg)return;
@@ -2952,6 +2994,39 @@ partes.push(hijos+' hijo(s) registrado(s)');
 if(p.OBSERVACIONES)partes.push('Obs: '+p.OBSERVACIONES.slice(0,80)+(p.OBSERVACIONES.length>80?'…':''));
 return partes.join(' · ');
 }
+/* Une en pM las fechas y los matrimonios de pE sin mezclar datos de sucesos distintos (lo usan la fusión real y la simulada). */
+function gesFundirFechasYConyuges(pM,pE,idM,idE){
+function vac(v){return v===''||v===null||v===undefined;}
+/* Día, mes y año van juntos: solo se completa si lo que ya hay coincide con la otra ficha. */
+[['NACD','NACM','NACA'],['DEFD','DEFM','DEFA']].forEach(function(bloque){
+var compatible=bloque.every(function(c){return vac(pM[c])||vac(pE[c])||Number(pM[c])===Number(pE[c]);});
+if(compatible)bloque.forEach(function(c){if(vac(pM[c])&&!vac(pE[c]))pM[c]=pE[c];});
+});
+['PADRE','MADRE'].forEach(function(c){if(pM[c]===idE||pM[c]===idM)pM[c]='';});
+function leer(p,i){return{id:p['M'+i]||'',ml:p['ML'+i]||'',mf:p['MF'+i]||''};}
+function poner(i,m){pM['M'+i]=m.id;pM['ML'+i]=m.ml;pM['MF'+i]=m.mf;}
+var i,j;
+for(i=1;i<=6;i++)if(pM['M'+i]===idE||pM['M'+i]===idM)poner(i,{id:'',ml:'',mf:''});
+for(i=1;i<=6;i++){
+var m=leer(pE,i);
+if(m.id===idM||m.id===idE)continue;
+if(!m.id&&!m.ml&&!m.mf)continue;
+var destino=0,libre=0;
+for(j=1;j<=6;j++){
+var x=leer(pM,j);
+if(!x.id&&!x.ml&&!x.mf){if(!libre)libre=j;continue;}
+var mismo=m.id&&x.id===m.id;
+var completa=(!m.id||!x.id)&&m.mf&&String(x.mf)===String(m.mf);
+if(mismo||completa){destino=j;break;}
+}
+if(destino){var y=leer(pM,destino);poner(destino,{id:y.id||m.id,ml:y.ml||m.ml,mf:y.mf||m.mf});}
+else if(libre)poner(libre,m);
+else pM.OBSERVACIONES=(pM.OBSERVACIONES?pM.OBSERVACIONES+'\n':'')+'[Matrimonio sin hueco al fusionar: ID '+m.id+' '+m.mf+' '+m.ml+']';
+}
+['PADRE','MADRE'].forEach(function(c){if(vac(pM[c])&&!vac(pE[c])&&pE[c]!==idM&&pE[c]!==idE)pM[c]=pE[c];});
+}
+/* Campos que se rellenan uno a uno; fechas, padres y matrimonios los trata gesFundirFechasYConyuges. */
+function gesCampoSuelto(c){return !/^(NAC[DMA]|DEF[DMA]|M[LF]?[1-6]|PADRE|MADRE)$/.test(c);}
 async function fusionarPersonas(idMantener,idEliminar,sinReindexar){
 if(!(await exigirIdentidadGoogle()))return false;
 var pM=PI[idMantener],pE=PI[idEliminar];
@@ -2959,7 +3034,7 @@ if(!pM||!pE)return false;
 if(idMantener===idEliminar)return false;
 var camposRellenar=['APROX','MotivoAprox','ANOCALC','ANOCALC_MOTIVO','ANOCALC_DISTANCIA','APELLIDO1','APELLIDO2','NOMBRE','PADRE','MADRE','LUGARNAC','LUGARDEF','SEXO','NACD','NACM','NACA','DEFD','DEFM','DEFA','ML1','MF1','ML2','MF2','ML3','MF3','ML4','MF4','ML5','MF5','ML6','MF6','FALLECIDO','FOTO'];
 var fotoPasaAMantener=(!tieneFotoP(pM)&&tieneFotoP(pE));
-camposRellenar.forEach(function(c){
+camposRellenar.filter(gesCampoSuelto).forEach(function(c){
 var vaM=pM[c],vaE=pE[c];
 var vacioM=(vaM===''||vaM===null||vaM===undefined);
 var vacioE=(vaE===''||vaE===null||vaE===undefined);
@@ -2984,7 +3059,7 @@ if(pE.OBSERVACIONES&&pE.OBSERVACIONES.trim()&&pE.OBSERVACIONES.trim()!==(pM.OBSE
 pM.OBSERVACIONES=(pM.OBSERVACIONES?pM.OBSERVACIONES+'\n---\n':'')+pE.OBSERVACIONES;
 }
 pM.OBSERVACIONES=(pM.OBSERVACIONES?pM.OBSERVACIONES+'\n':'')+'[Fusionado con el registro ID '+idEliminar+' el '+new Date().toISOString().slice(0,10)+']';
-CAMPOS_CONYUGE.forEach(function(c){if(pM[c]===idEliminar)pM[c]='';});
+gesFundirFechasYConyuges(pM,pE,idMantener,idEliminar);
 D.forEach(function(x){
 if(x.ID===idEliminar)return;
 if(x.PADRE===idEliminar)x.PADRE=idMantener;
@@ -2993,6 +3068,7 @@ if(x.FOTO_BASE===idEliminar)x.FOTO_BASE=(x.ID===idMantener)?'':idMantener;
 CAMPOS_CONYUGE.forEach(function(c){if(x[c]===idEliminar)x[c]=idMantener;});
 });
 D=D.filter(function(x){return x.ID!==idEliminar;});
+gesLimpiarConyugesRepetidos(idMantener);
 if(!sinReindexar)bIdx(D);
 return true;
 }
@@ -3045,8 +3121,8 @@ return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase
 }
 function gesMetaCat(etq){
 var sev='revision',icono='fa-triangle-exclamation';
-var t=String(etq||'').toLowerCase();
-if(t.indexOf('genero')>=0||t.indexOf('progenitor')>=0||t.indexOf('conyuge de si')>=0||t.indexOf('reciproco')>=0||t.indexOf('edad incoherente')>=0||t.indexOf('mismo padre y madre')>=0||t.indexOf('infancia')>=0)sev='critica';
+var t=String(etq||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+if(t.indexOf('genero')>=0||t.indexOf('progenitor')>=0||t.indexOf('conyuge de si')>=0||t.indexOf('reciproco')>=0||t.indexOf('edad incoherente')>=0||t.indexOf('mismo padre y madre')>=0||t.indexOf('infancia')>=0||t.indexOf('antepasada')>=0||t.indexOf('anterior al nacimiento')>=0||t.indexOf('fecha imposible')>=0)sev='critica';
 if(t.indexOf('matrimonio')>=0||t.indexOf('defuncion')>=0||t.indexOf('hermanos')>=0||t.indexOf('temprana')>=0||t.indexOf('edad')>=0)icono='fa-calendar-xmark';
 if(t.indexOf('genero')>=0)icono='fa-venus-mars';
 if(t.indexOf('reciproco')>=0||t.indexOf('conyuge')>=0)icono='fa-link-slash';
@@ -3678,18 +3754,17 @@ descripcion:descCompleta,
 nCalculado:conFlag.length?nCalculado:null,
 nIngresado:conFlag.length?nIngresado:null,
 items:lista.map(function(pr){return{verId:pr.verId,mensaje:pr.mensaje,icono:pr.icono,aplicar:pr.aplicar,calculado:pr.calculado};}),
-accionMasiva:todasAplicables?{etiqueta:'Solucionar todas ('+lista.length+')'}:null
+accionMasiva:todasAplicables&&!lista.some(function(x){return x.soloManual;})?{etiqueta:'Solucionar todas ('+lista.length+')'}:null
 });
 });
 yield cats;
 /* §4.2 Duplicados por nivel de confianza (mismos cortes y limite de 150 que el antiguo modal) */
 var todos=gesOculto('duplicados')?[]:detectarDuplicados();
-var pares=todos.filter(function(pr){return !DUP_IGNORADOS[pr.a.ID+'|'+pr.b.ID];}).slice(0,GES_CFG.LIMITE_DUPLICADOS);
+var pares=todos.filter(function(pr){return (pr.seguro||pr.score>=65)&&!DUP_IGNORADOS[pr.a.ID+'|'+pr.b.ID];}).slice(0,GES_CFG.LIMITE_DUPLICADOS);
 var niveles=[
 {id:'dup_seguro',titulo:'Duplicados seguros (se arreglan con un botón)',sev:'critica',min:-Infinity,max:Infinity,color:'#1e8449',soloSeguros:true},
 {id:'dup_muy_probable',titulo:'Duplicados muy probables',sev:'critica',min:90,max:Infinity,color:'#C4653A'},
 {id:'dup_posible',titulo:'Duplicados posibles',sev:'revision',min:65,max:90,color:'var(--blue)'},
-{id:'dup_baja_confianza',titulo:'Duplicados de baja confianza',sev:'info',min:-Infinity,max:65,color:'var(--muted)'}
 ];
 niveles.forEach(function(nv){
 var sub=pares.filter(function(pr){if(nv.soloSeguros)return pr.seguro;if(pr.seguro)return false;return pr.score>=nv.min&&pr.score<nv.max;});
@@ -4533,7 +4608,7 @@ if(idM===idE)return false;
 var pM=gesSimEditable(sim,idM),pE=gesSimVer(sim,idE);
 if(!pM||!pE)return false;
 var fotoPasa=(!tieneFotoP(pM)&&tieneFotoP(pE));
-GES_GEN_CAMPOS_RELLENAR.forEach(function(c){
+GES_GEN_CAMPOS_RELLENAR.filter(gesCampoSuelto).forEach(function(c){
 var vaM=pM[c],vaE=pE[c];
 var vacioM=(vaM===''||vaM===null||vaM===undefined);
 var vacioE=(vaE===''||vaE===null||vaE===undefined);
@@ -4555,7 +4630,8 @@ if(pE.OBSERVACIONES&&pE.OBSERVACIONES.trim()&&pE.OBSERVACIONES.trim()!==(pM.OBSE
 pM.OBSERVACIONES=(pM.OBSERVACIONES?pM.OBSERVACIONES+'\n---\n':'')+pE.OBSERVACIONES;
 }
 pM.OBSERVACIONES=(pM.OBSERVACIONES?pM.OBSERVACIONES+'\n':'')+'[Fusionado con el registro ID '+idE+' el '+sim.hoy+']';
-CAMPOS_CONYUGE.forEach(function(c){if(pM[c]===idE)pM[c]='';});
+gesFundirFechasYConyuges(pM,pE,idM,idE);
+['PADRE','MADRE','M1','M2','M3','M4','M5','M6'].forEach(function(c){gesSimAnota(sim,pM[c],idM);});
 /* Quien apuntaba a la ficha eliminada pasa a apuntar a la conservada (padre, madre y cónyuges). */
 Object.keys(sim.refs[idE]||{}).forEach(function(q){
 if(q===idE||sim.elim[q])return;
@@ -4572,6 +4648,7 @@ gesSimAnota(sim,idM,q);
 delete sim.mod[idE];
 sim.elim[idE]=idM;
 sim.fusionadas.push({keep:idM,del:idE});
+gesSimLimpiarConyuges(sim,idM);
 return true;
 }
 /* Réplica de gesLimpiarConyugesRepetidos(): quien tenía a la ficha conservada como cónyuge dos veces se queda con una. */
