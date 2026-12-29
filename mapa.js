@@ -1,7 +1,7 @@
-/* Mapa histórico de la Galería de Ilustres. Versión 2026.12.29.3 (paso 3: mapa para el móvil).
+/* Mapa histórico de la Galería de Ilustres. Versión 2026.12.29.4 (paso 4: diseño).
    Solo lo carga index_linajes.html al entrar en la pestaña; usa el puente window.GAL_MAPA. */
 (function(){
-  var G=window.GAL_MAPA, ZONAS={iberia:'Península Ibérica'}, T=null, T_P=null, ANIO=1500, ZONA='iberia', PEDIDO=0;
+  var G=window.GAL_MAPA, ZONAS={iberia:'Península Ibérica'}, T=null, T_P=null, ANIO=1500, ZONA='iberia', PEDIDO=0, RELOJ=null;
 
   var css=document.createElement('style');
   css.textContent='.mp-top{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;margin-bottom:10px}'+
@@ -15,7 +15,7 @@
   '.mp-foto img,.mp-foto svg{width:100%;height:100%;object-fit:cover;object-position:top;display:block}'+
   '.mp-esc{display:block;width:32px;height:38px;margin:0 auto 4px}.mp-esc img,.mp-esc svg{width:100%;height:100%;object-fit:contain}'+
   '.mp-nom{font-family:var(--serif);font-size:17px;line-height:1.15;font-weight:700}.mp-ter{font-size:12.5px;color:var(--muted);margin-top:4px}'+
-  '@media(min-width:641px){.mp-tira{flex-wrap:wrap;justify-content:center;overflow:visible}}';
+  '';
   css.textContent+='.mp-mapa{position:relative;height:56vh;min-height:300px;max-width:760px;margin:0 auto;overflow:hidden;touch-action:none;user-select:none;border:1.5px solid var(--border);border-radius:var(--radio);background:var(--card)}'+
   '.mp-mapa svg{display:block}.mp-mapa path{stroke:var(--text);stroke-width:.8;stroke-opacity:.55;vector-effect:non-scaling-stroke}'+
   '.mp-marca{position:absolute;transform:translate(-50%,-22px);display:flex;justify-content:center;align-items:center;pointer-events:none}'+
@@ -23,7 +23,29 @@
   '.mp-marca button+button{margin-left:-12px}.mp-marca img,.mp-marca svg{width:100%;height:100%;object-fit:cover;object-position:top;display:block;pointer-events:none}'+
   '.mp-marca span{position:absolute;top:44px;white-space:nowrap;font:700 11px/1.3 sans-serif;background:var(--card);color:var(--text);border-radius:4px;padding:0 4px}'+
   '.mp-zoom{position:absolute;right:6px;bottom:6px;display:grid;gap:6px}.mp-pie{text-align:center;font-size:11.5px;color:var(--muted);margin:4px 0 8px}.mp-pie a{color:inherit}.mp-card{cursor:pointer}';
+  css.textContent+=':root{--mp-mar:#cfdcd6;--mp-tierra:#e9d9b4;--mp-tinta:#4a3520;--mp-oro:linear-gradient(135deg,#fbe8a6,#b8862f 45%,#f3d67a 70%,#8a6220)}'+
+  'html[data-tema="muelle"]{--mp-mar:#092433;--mp-tierra:#4d5650;--mp-tinta:#e8d7ab}'+
+  '.mp-mapa{border:3px double var(--mp-tinta);background:radial-gradient(ellipse at center,transparent 55%,rgba(90,60,20,.28)),var(--mp-mar)}'+
+  '.mp-mapa path{stroke:var(--mp-tinta);stroke-width:1.1;stroke-opacity:.8;stroke-linejoin:round}'+
+  '.mp-marca button{border:3px solid transparent;background:linear-gradient(var(--card),var(--card)) padding-box,var(--mp-oro) border-box;box-shadow:0 2px 6px rgba(0,0,0,.45)}'+
+  '.mp-foto{border:4px solid transparent;background:linear-gradient(var(--card),var(--card)) padding-box,var(--mp-oro) border-box}'+
+  '.mp-marca span{font:700 11.5px/1.3 var(--serif);border:1px solid #b8862f}'+
+  '.mp-rosa{position:absolute;left:6px;bottom:6px;width:52px;height:52px;color:var(--mp-tinta);opacity:.75;pointer-events:none}'+
+  '.mp-mapa>svg:not(.mp-rosa),.mp-marcas{animation:mpVer .6s ease both}@keyframes mpVer{from{opacity:0}}'+
+  '.mp-barra{position:sticky;bottom:0;z-index:5;display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center;background:var(--bg);padding:8px 0 calc(8px + env(safe-area-inset-bottom,0px))}'+
+  '.mp-barra button{font:inherit;font-size:16px;min-width:48px;min-height:44px;border:1.5px solid var(--border);border-radius:var(--radio);background:var(--card);color:var(--text);cursor:pointer}.mp-barra button:disabled{opacity:.35}'+
+  '.mp-barra input{flex:1;min-width:0;height:44px;accent-color:var(--accent)}.mp-barra #mpRec{flex:1 0 100%;max-width:240px}'+
+  '@media(min-width:900px){.mp-cuerpo{display:grid;grid-template-columns:minmax(0,1fr) 190px;gap:12px}.mp-cuerpo .mp-tira{flex-direction:column;align-items:center;overflow-y:auto;height:56vh;min-height:300px}.mp-cuerpo .mp-card{flex:none;width:170px}}'+
+  '@media(prefers-reduced-motion:reduce){.mp-mapa>svg,.mp-marcas{animation:none!important}}';
   document.head.appendChild(css);
+  function parar(){
+    clearInterval(RELOJ);RELOJ=null;
+    var b=document.getElementById('mpRec');if(b)b.textContent='▷ Recorrer';
+  }
+  document.addEventListener('visibilitychange',function(){if(document.hidden)parar();});
+  document.addEventListener('pointerdown',function(ev){if(RELOJ&&!(ev.target.closest&&ev.target.closest('#mpRec')))parar();},true);
+  var ROSA='<svg class="mp-rosa" viewBox="-30 -30 60 60" aria-hidden="true"><circle r="17" fill="none" stroke="currentColor"/>'+
+    '<path d="M0-22L4-4 22 0 4 4 0 22-4 4-22 0-4-4Z" fill="currentColor"/><text y="-23" text-anchor="middle" font-size="8" fill="currentColor">N</text></svg>';
 
   function territorios(){
     if(!T_P)T_P=fetch('mapa/territorios.json').then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json();})
@@ -106,11 +128,11 @@
             }
           });
         });
-        paths+='<path d="'+ruta+'" fill-rule="evenodd" style="fill:'+(k?COLOR[k]||'#999':'var(--border)')+';fill-opacity:'+(k?'.6':'.45')+'"/>';
+        paths+='<path d="'+ruta+'" fill-rule="evenodd" style="fill:'+(k?COLOR[k]||'#999':'var(--mp-tierra)')+';fill-opacity:'+(k?'.78':'1')+'"/>';
       });
       nombres.forEach(function(k){var g=grupos[k];if(!g.pos){var c=T[g.noms[0]].capital;g.pos=xy([c.lon,c.lat]);g.punto=true;}});
 
-      caja.innerHTML='<svg width="100%" height="100%" aria-hidden="true"><g>'+paths+'</g></svg><div class="mp-marcas"></div>'+
+      caja.innerHTML='<svg width="100%" height="100%" aria-hidden="true"><g>'+paths+'</g></svg><div class="mp-marcas"></div>'+ROSA+
         '<div class="mp-zoom"><button type="button" data-z="1.6" aria-label="Ampliar">+</button><button type="button" data-z="0.625" aria-label="Reducir">−</button></div>';
       var gSvg=caja.querySelector('g'), marcas=caja.querySelector('.mp-marcas'), firmaM='';
       function base(){return Math.min(caja.clientWidth/W,caja.clientHeight/H);}
@@ -182,7 +204,7 @@
         var t=ev.target.closest('.mp-card');if(!t)return;
         var g=grupos[t.getAttribute('data-g')];
         V.k=Math.max(V.k,base()*2.5);V.x=caja.clientWidth/2-g.pos[0]*V.k;V.y=caja.clientHeight/2-g.pos[1]*V.k;
-        pintar();caja.scrollIntoView({block:'nearest',behavior:'smooth'});
+        pintar();caja.scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});
       });
       REDIBUJA=pintar;
       pintar();
@@ -209,10 +231,8 @@
       return orden.indexOf(a.grupo)-orden.indexOf(b.grupo)||a.rec.desde-b.rec.desde;});
     var esc=G.esc;
     var h='<div class="mp-top"><select id="mpZona" aria-label="Zona">'+Object.keys(ZONAS).map(function(z){return '<option value="'+z+'">'+ZONAS[z]+'</option>';}).join('')+'</select>'+
-      '<span class="mp-nav"><button type="button" id="mpAnt" aria-label="Cambio anterior"'+(ant===null?' disabled':'')+'>◀</button>'+
-      '<input id="mpAnio" type="number" inputmode="numeric" aria-label="Año" value="'+ANIO+'">'+
-      '<button type="button" id="mpSig" aria-label="Cambio siguiente"'+(sig===null?' disabled':'')+'>▶</button></span></div>'+
-      (aviso?'<p class="mp-nota" role="status">'+aviso+'</p>':'')+'<div class="mp-mapa"></div><p class="mp-pie"></p><div class="mp-tira">';
+      '<input id="mpAnio" type="number" inputmode="numeric" aria-label="Año" value="'+ANIO+'"></div>'+
+      (aviso?'<p class="mp-nota" role="status">'+aviso+'</p>':'')+'<div class="mp-cuerpo"><div><div class="mp-mapa"></div><p class="mp-pie"></p></div><div class="mp-tira">';
     lista.forEach(function(e,i){
       var r=e.rec;
       h+='<div class="mp-card" data-g="'+e.grupo+'"><button type="button" class="mp-foto" data-i="'+i+'" aria-label="Ficha de '+esc(r.nombre)+'">'+G.fotoHTML(r.foto,r.nombre)+'</button>'+
@@ -220,12 +240,28 @@
         '<div class="mp-nom">'+esc(r.nombre)+'</div>'+
         e.titulos.map(function(t){return '<div class="mp-ter">'+esc(t.titulo+' · '+t.reino)+'<br>'+(t.desde===t.hasta?t.desde:t.desde+'–'+t.hasta)+'</div>';}).join('')+'</div>';
     });
-    cont.innerHTML=h+'</div>';
+    cont.innerHTML=h+'</div></div><div class="mp-barra"><button type="button" id="mpAnt" aria-label="Cambio anterior"'+(ant===null?' disabled':'')+'>◀</button>'+
+      '<input id="mpLinea" type="range" aria-label="Línea del tiempo" min="'+anios[0]+'" max="'+anios[anios.length-1]+'" value="'+ANIO+'">'+
+      '<button type="button" id="mpSig" aria-label="Cambio siguiente"'+(sig===null?' disabled':'')+'>▶</button>'+
+      '<button type="button" id="mpRec">'+(RELOJ?'❚❚ Pausa':'▷ Recorrer')+'</button></div>';
     G.lfRellenar(cont);
     mapa(cont,lista);
 
     function ir(y){ANIO=y;dibujar(cont);}
     cont.querySelector('#mpZona').value=ZONA;
+    var linea=cont.querySelector('#mpLinea');
+    linea.addEventListener('input',function(){cont.querySelector('#mpAnio').value=this.value;});
+    linea.addEventListener('change',function(){ir(cercano(anios,+this.value));});
+    cont.querySelector('#mpRec').addEventListener('click',function(){
+      if(RELOJ){parar();return;}
+      RELOJ=setInterval(function(){
+        if(!cont.isConnected||!cont.offsetParent||location.hash.indexOf('#mapa')!==0){parar();return;}
+        var actual=firma(m[ANIO]), y=anios.filter(function(a){return a>ANIO&&firma(m[a])!==actual;})[0];
+        if(y===undefined)parar();else ir(y);
+      },2800);
+      this.textContent='❚❚ Pausa';
+      if(sig===null)ir(anios[0]);
+    });
     cont.querySelector('#mpAnt').addEventListener('click',function(){ir(ant);});
     cont.querySelector('#mpSig').addEventListener('click',function(){ir(sig);});
     cont.querySelector('#mpAnio').addEventListener('change',function(){var y=parseInt(this.value,10);ir(isNaN(y)?ANIO:y);});
@@ -237,6 +273,7 @@
   window.MapaHist={
     pintar:function(cont,zona,anio){
       var n=++PEDIDO, y=parseInt(anio,10);
+      parar();
       if(ZONAS[zona])ZONA=zona;
       if(!isNaN(y))ANIO=y;
       territorios().then(function(){if(n===PEDIDO)dibujar(cont);}).catch(function(){
