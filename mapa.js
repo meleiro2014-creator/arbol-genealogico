@@ -1,4 +1,4 @@
-/* Mapa histórico de la Galería de Ilustres. Versión 2026.12.29.2 (paso 2: tarjetas, aún sin mapa).
+/* Mapa histórico de la Galería de Ilustres. Versión 2026.12.29.3 (paso 3: mapa para el móvil).
    Solo lo carga index_linajes.html al entrar en la pestaña; usa el puente window.GAL_MAPA. */
 (function(){
   var G=window.GAL_MAPA, ZONAS={iberia:'Península Ibérica'}, T=null, T_P=null, ANIO=1500, ZONA='iberia', PEDIDO=0;
@@ -16,6 +16,13 @@
   '.mp-esc{display:block;width:32px;height:38px;margin:0 auto 4px}.mp-esc img,.mp-esc svg{width:100%;height:100%;object-fit:contain}'+
   '.mp-nom{font-family:var(--serif);font-size:17px;line-height:1.15;font-weight:700}.mp-ter{font-size:12.5px;color:var(--muted);margin-top:4px}'+
   '@media(min-width:641px){.mp-tira{flex-wrap:wrap;justify-content:center;overflow:visible}}';
+  css.textContent+='.mp-mapa{position:relative;height:56vh;min-height:300px;max-width:760px;margin:0 auto;overflow:hidden;touch-action:none;user-select:none;border:1.5px solid var(--border);border-radius:var(--radio);background:var(--card)}'+
+  '.mp-mapa svg{display:block}.mp-mapa path{stroke:var(--text);stroke-width:.8;stroke-opacity:.55;vector-effect:non-scaling-stroke}'+
+  '.mp-marca{position:absolute;transform:translate(-50%,-22px);display:flex;justify-content:center;align-items:center;pointer-events:none}'+
+  '.mp-marca button,.mp-zoom button{pointer-events:auto;cursor:pointer;width:44px;height:44px;flex:none;padding:0;border-radius:50%;overflow:hidden;border:2px solid var(--accent);background:var(--card);color:var(--text);font:700 15px/1 sans-serif}'+
+  '.mp-marca button+button{margin-left:-12px}.mp-marca img,.mp-marca svg{width:100%;height:100%;object-fit:cover;object-position:top;display:block;pointer-events:none}'+
+  '.mp-marca span{position:absolute;top:44px;white-space:nowrap;font:700 11px/1.3 sans-serif;background:var(--card);color:var(--text);border-radius:4px;padding:0 4px}'+
+  '.mp-zoom{position:absolute;right:6px;bottom:6px;display:grid;gap:6px}.mp-pie{text-align:center;font-size:11.5px;color:var(--muted);margin:4px 0 8px}.mp-pie a{color:inherit}.mp-card{cursor:pointer}';
   document.head.appendChild(css);
 
   function territorios(){
@@ -46,6 +53,145 @@
     return mejor;
   }
 
+  /* ===== Mapa (paso 3): polígonos en SVG y retratos en HTML, para que no cambien de tamaño al ampliar ===== */
+  var COLOR={Asturias:'#8a9a5b',Galicia:'#6f9fb0',León:'#a86f9c',Castilla:'#c65f4a',Navarra:'#b8862f',Viguera:'#8c7b6b',Aragón:'#d9a520',Barcelona:'#cf7f45',Urgel:'#7d8f8a',Mallorca:'#4f8f86',Portugal:'#4d7f5b',Córdoba:'#3f8f5f',España:'#c65f4a'};
+  var F_P=null, MAPAS={}, V=null, REDIBUJA=null, COS=Math.cos(40*Math.PI/180);
+  window.addEventListener('resize',function(){if(REDIBUJA)REDIBUJA();});
+  function json(u){return fetch(u).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json();});}
+  function fronteras(anio){
+    if(!F_P)F_P=json('mapa/fronteras.json').catch(function(e){F_P=null;throw e;});
+    return F_P.then(function(f){
+      var z=f[ZONA], a=z.anios[0];
+      z.anios.forEach(function(x){if(x<=anio)a=x;});
+      var u='mapa/'+z.patron.replace('{anio}',a);
+      if(!MAPAS[u])MAPAS[u]=json(u).catch(function(e){delete MAPAS[u];throw e;});
+      return MAPAS[u].then(function(d){return {anio:a,caja:z.caja,features:d.features};});
+    });
+  }
+  function mapa(cont,lista){
+    var caja=cont.querySelector('.mp-mapa'), pie=cont.querySelector('.mp-pie'), n=PEDIDO, anio=ANIO;
+    REDIBUJA=null;
+    fronteras(anio).then(function(d){
+      if(n!==PEDIDO||anio!==ANIO||!caja.isConnected)return;
+      var b=d.caja, W=(b[2]-b[0])*COS, H=b[3]-b[1];
+      function xy(p){return [(p[0]-b[0])*COS,b[3]-p[1]];}
+      var grupos={}, nombres=[];
+      lista.forEach(function(e,i){
+        if(!grupos[e.grupo]){grupos[e.grupo]={g:e.grupo,gente:[],noms:[]};nombres.push(e.grupo);}
+        var g=grupos[e.grupo];g.gente.push({e:e,i:i});
+        e.titulos.forEach(function(t){g.noms.push(t.reino);});
+      });
+      var dueno={};   /* polígono -> grupo */
+      nombres.forEach(function(k){
+        grupos[k].noms.forEach(function(nom){
+          var t=T[nom];
+          t.poligonos.forEach(function(p){
+            if(t.cede&&t.cede.indexOf(p)>=0&&grupos[p])return;
+            if(!dueno[p])dueno[p]=k;
+          });
+        });
+      });
+      var paths='';
+      d.features.forEach(function(f){
+        var k=dueno[f.properties.n], geo=f.geometry, polis=geo.type==='Polygon'?[geo.coordinates]:geo.coordinates, ruta='';
+        polis.forEach(function(pol){
+          pol.forEach(function(anillo,j){
+            var pts=anillo.map(xy);
+            ruta+='M'+pts.map(function(q){return q[0].toFixed(3)+' '+q[1].toFixed(3);}).join('L')+'Z';
+            if(k&&!j){
+              var a=0,cx=0,cy=0;
+              for(var i=0;i<pts.length-1;i++){var c=pts[i][0]*pts[i+1][1]-pts[i+1][0]*pts[i][1];a+=c;cx+=(pts[i][0]+pts[i+1][0])*c;cy+=(pts[i][1]+pts[i+1][1])*c;}
+              var g=grupos[k];
+              if(a&&Math.abs(a)>(g.area||0)){g.area=Math.abs(a);g.pos=[cx/(3*a),cy/(3*a)];}
+            }
+          });
+        });
+        paths+='<path d="'+ruta+'" fill-rule="evenodd" style="fill:'+(k?COLOR[k]||'#999':'var(--border)')+';fill-opacity:'+(k?'.6':'.45')+'"/>';
+      });
+      nombres.forEach(function(k){var g=grupos[k];if(!g.pos){var c=T[g.noms[0]].capital;g.pos=xy([c.lon,c.lat]);g.punto=true;}});
+
+      caja.innerHTML='<svg width="100%" height="100%" aria-hidden="true"><g>'+paths+'</g></svg><div class="mp-marcas"></div>'+
+        '<div class="mp-zoom"><button type="button" data-z="1.6" aria-label="Ampliar">+</button><button type="button" data-z="0.625" aria-label="Reducir">−</button></div>';
+      var gSvg=caja.querySelector('g'), marcas=caja.querySelector('.mp-marcas'), firmaM='';
+      function base(){return Math.min(caja.clientWidth/W,caja.clientHeight/H);}
+      function ajustar(){V={k:base(),x:(caja.clientWidth-W*base())/2,y:(caja.clientHeight-H*base())/2,w:caja.clientWidth};}
+      function limitar(){
+        var k0=base();V.k=Math.max(k0,Math.min(k0*8,V.k));
+        [['x',W,caja.clientWidth],['y',H,caja.clientHeight]].forEach(function(l){
+          var s=l[1]*V.k;V[l[0]]=s<=l[2]?(l[2]-s)/2:Math.min(0,Math.max(l[2]-s,V[l[0]]));
+        });
+      }
+      function pintar(){
+        if(!caja.isConnected||!caja.clientWidth)return;
+        if(!V||V.w!==caja.clientWidth)ajustar();
+        limitar();
+        gSvg.setAttribute('transform','translate('+V.x+' '+V.y+') scale('+V.k+')');
+        /* Los que se pisarían se juntan en uno («+N») y se separan al ampliar */
+        var cl=[];
+        nombres.forEach(function(k){
+          var g=grupos[k], x=g.pos[0]*V.k+V.x, y=g.pos[1]*V.k+V.y;
+          x=Math.max(38,Math.min(caja.clientWidth-38,x));y=Math.max(26,Math.min(caja.clientHeight-40,y));
+          var c=cl.filter(function(o){return Math.abs(o.x-x)<76&&Math.abs(o.y-y)<64;})[0];
+          if(c)c.gs.push(g);else cl.push({x:x,y:y,gs:[g]});
+        });
+        var f=cl.map(function(c){return c.gs.map(function(g){return g.g;}).join('+');}).join('|');
+        if(f!==firmaM){
+          firmaM=f;
+          marcas.innerHTML=cl.map(function(c){
+            var gente=[];c.gs.forEach(function(g){gente=gente.concat(g.gente);});
+            var solo=c.gs.length===1, ver=gente.slice(0,solo?2:1), mas=gente.length-ver.length;
+            return '<div class="mp-marca">'+ver.map(function(p){return '<button type="button" class="mp-ret" '+(solo?'data-i="'+p.i+'"':'data-c="1"')+' aria-label="'+G.esc(p.e.rec.nombre)+'">'+G.fotoHTML(p.e.rec.foto,p.e.rec.nombre)+'</button>';}).join('')+
+              (mas?'<button type="button" class="mp-mas" data-c="1">+'+mas+'</button>':'')+
+              '<span>♛ '+G.esc(c.gs[0].g)+(solo?'':'…')+'</span></div>';
+          }).join('');
+          G.lfRellenar(marcas);
+        }
+        Array.prototype.forEach.call(marcas.children,function(el,i){el.style.left=cl[i].x+'px';el.style.top=cl[i].y+'px';el._c=cl[i];});
+      }
+      function zoom(f,x,y){var k0=base(),k=Math.max(k0,Math.min(k0*8,V.k*f)),r=k/V.k;V.x=x-(x-V.x)*r;V.y=y-(y-V.y)*r;V.k=k;pintar();}
+
+      var dedos={}, movido=false;
+      function pos(ev){var r=caja.getBoundingClientRect();return [ev.clientX-r.left,ev.clientY-r.top];}
+      caja.onpointerdown=function(ev){if(!Object.keys(dedos).length)movido=false;var p=pos(ev);dedos[ev.pointerId]={p:p,ini:p};};
+      caja.onpointermove=function(ev){
+        var d=dedos[ev.pointerId];if(!d)return;
+        var p=pos(ev), ids=Object.keys(dedos);
+        if(!movido&&ids.length<2&&Math.abs(p[0]-d.ini[0])+Math.abs(p[1]-d.ini[1])<8)return;
+        movido=true;try{caja.setPointerCapture(ev.pointerId);}catch(e){}
+        if(ids.length>1){
+          var o=dedos[ids[0]===String(ev.pointerId)?ids[1]:ids[0]].p;
+          var antes=Math.hypot(d.p[0]-o[0],d.p[1]-o[1]), ahora=Math.hypot(p[0]-o[0],p[1]-o[1]);
+          V.x+=(p[0]-d.p[0])/2;V.y+=(p[1]-d.p[1])/2;d.p=p;
+          if(antes)zoom(ahora/antes,(p[0]+o[0])/2,(p[1]+o[1])/2);
+        }else{V.x+=p[0]-d.p[0];V.y+=p[1]-d.p[1];d.p=p;pintar();}
+      };
+      caja.onpointerup=caja.onpointercancel=caja.onpointerleave=function(ev){delete dedos[ev.pointerId];};
+      caja.onwheel=function(ev){ev.preventDefault();var p=pos(ev);zoom(ev.deltaY<0?1.25:0.8,p[0],p[1]);};
+      caja.onclick=function(ev){
+        var bt=ev.target.closest('button');if(!bt||(movido&&ev.detail))return;
+        if(bt.hasAttribute('data-z'))zoom(+bt.getAttribute('data-z'),caja.clientWidth/2,caja.clientHeight/2);
+        else if(bt.hasAttribute('data-i'))G.abrirFicha(lista[+bt.getAttribute('data-i')].rec);
+        else{
+          var c=bt.parentNode._c;
+          if(V.k<base()*7.9)zoom(2,c.x,c.y);
+          else{var t=cont.querySelector('.mp-card[data-g="'+c.gs[0].g+'"]');if(t)t.scrollIntoView({block:'nearest',inline:'center'});}
+        }
+      };
+      cont.querySelector('.mp-tira').addEventListener('click',function(ev){
+        if(ev.target.closest('button'))return;
+        var t=ev.target.closest('.mp-card');if(!t)return;
+        var g=grupos[t.getAttribute('data-g')];
+        V.k=Math.max(V.k,base()*2.5);V.x=caja.clientWidth/2-g.pos[0]*V.k;V.y=caja.clientHeight/2-g.pos[1]*V.k;
+        pintar();caja.scrollIntoView({block:'nearest',behavior:'smooth'});
+      });
+      REDIBUJA=pintar;
+      pintar();
+      pie.innerHTML='Fronteras de '+d.anio+' · gobernantes de '+anio+' · <a href="https://github.com/aourednik/historical-basemaps" target="_blank" rel="noopener">historical-basemaps</a> (GPL-3.0)';
+    }).catch(function(){
+      if(caja.isConnected)caja.innerHTML='<p class="mp-nota">No se pudieron cargar las fronteras. Comprueba que están en la carpeta mapa.</p>';
+    });
+  }
+
   function dibujar(cont){
     var m=indice(), anios=Object.keys(m).map(Number).sort(function(a,b){return a-b;});
     if(!anios.length){cont.innerHTML='<p class="mp-nota">Todavía no hay monarcas de la Península en tu árbol.</p>';return;}
@@ -66,16 +212,17 @@
       '<span class="mp-nav"><button type="button" id="mpAnt" aria-label="Cambio anterior"'+(ant===null?' disabled':'')+'>◀</button>'+
       '<input id="mpAnio" type="number" inputmode="numeric" aria-label="Año" value="'+ANIO+'">'+
       '<button type="button" id="mpSig" aria-label="Cambio siguiente"'+(sig===null?' disabled':'')+'>▶</button></span></div>'+
-      (aviso?'<p class="mp-nota" role="status">'+aviso+'</p>':'')+'<div class="mp-tira">';
+      (aviso?'<p class="mp-nota" role="status">'+aviso+'</p>':'')+'<div class="mp-mapa"></div><p class="mp-pie"></p><div class="mp-tira">';
     lista.forEach(function(e,i){
       var r=e.rec;
-      h+='<div class="mp-card"><button type="button" class="mp-foto" data-i="'+i+'" aria-label="Ficha de '+esc(r.nombre)+'">'+G.fotoHTML(r.foto,r.nombre)+'</button>'+
+      h+='<div class="mp-card" data-g="'+e.grupo+'"><button type="button" class="mp-foto" data-i="'+i+'" aria-label="Ficha de '+esc(r.nombre)+'">'+G.fotoHTML(r.foto,r.nombre)+'</button>'+
         '<span class="mp-esc" data-mesc="'+G.slug(r.reino)+'">'+G.escudoHTML(r.reino)+'</span>'+
         '<div class="mp-nom">'+esc(r.nombre)+'</div>'+
-        e.titulos.map(function(t){return '<div class="mp-ter">'+esc(t.titulo+' de '+t.reino)+'<br>'+(t.desde===t.hasta?t.desde:t.desde+'–'+t.hasta)+'</div>';}).join('')+'</div>';
+        e.titulos.map(function(t){return '<div class="mp-ter">'+esc(t.titulo+' · '+t.reino)+'<br>'+(t.desde===t.hasta?t.desde:t.desde+'–'+t.hasta)+'</div>';}).join('')+'</div>';
     });
     cont.innerHTML=h+'</div>';
     G.lfRellenar(cont);
+    mapa(cont,lista);
 
     function ir(y){ANIO=y;dibujar(cont);}
     cont.querySelector('#mpZona').value=ZONA;
