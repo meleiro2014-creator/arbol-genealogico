@@ -2,6 +2,10 @@
    Se carga solo al abrirlo desde index.html (cargarNovedades()). Script clásico, no módulo.
    Publicar siempre junto con index.html. */
 var APP_CHANGELOG = [
+  { version:'2026.12.30.1', fecha:'2026-12-30', cambios:[
+    'Galería de Ilustres, pestaña «Mapa»: quién gobernaba cada territorio de la Península en el año que elijas, según tu árbol.',
+    'Se cambia de año con una barra por siglos y los botones «Anterior», «Recorrer» y «Siguiente»; también puedes escribir el año.'
+  ]},
   { version:'2026.12.24.1', fecha:'2026-12-24', cambios:[
     'El Libro descarga menos al abrirse: la parte de Excel se pide solo al usar «Añadir al catálogo Excel».'
   ]},
